@@ -1,0 +1,603 @@
+use std::sync::Arc;
+
+use chrono::{FixedOffset, TimeZone};
+use serde_json::{json, Value};
+use self_manager_app::commands::dispatch_json;
+use self_manager_core::platform::{FakeClock, Platform};
+use self_manager_core::service::CoreService;
+
+fn local_ms(y: i32, m: u32, d: u32, hh: u32, mm: u32, ss: u32) -> i64 {
+    let offset = FixedOffset::east_opt(7 * 3600).unwrap();
+    offset
+        .with_ymd_and_hms(y, m, d, hh, mm, ss)
+        .single()
+        .unwrap()
+        .timestamp_millis()
+}
+
+fn load_contract() -> Value {
+    let raw = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../WebNOcode_DesignSystem.commands.json"
+    ))
+    .expect("cannot read commands.json");
+    serde_json::from_str(&raw).expect("invalid commands.json")
+}
+
+fn validate_against(contract: &Value, schema_node: &Value, instance: &Value, label: &str) {
+    let mut full_schema = json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": contract["$defs"]
+    });
+    if let Some(obj) = schema_node.as_object() {
+        let target = full_schema.as_object_mut().unwrap();
+        for (k, v) in obj {
+            target.insert(k.clone(), v.clone());
+        }
+    }
+    let validator = jsonschema::validator_for(&full_schema)
+        .unwrap_or_else(|e| panic!("failed to compile schema for {label}: {e}"));
+    let errors: Vec<String> = validator
+        .iter_errors(instance)
+        .map(|e| format!("{e}"))
+        .collect();
+    assert!(
+        errors.is_empty(),
+        "Schema validation failed for {label}:\ninstance: {instance}\nerrors: {errors:?}"
+    );
+}
+
+fn find_cmd<'a>(contract: &'a Value, name: &str) -> &'a Value {
+    contract["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"].as_str() == Some(name))
+        .unwrap_or_else(|| panic!("command {name} not found in commands.json"))
+}
+
+async fn call_ok(svc: &CoreService, contract: &Value, name: &str, input: Value) -> Value {
+    let cmd = find_cmd(contract, name);
+    validate_against(contract, &cmd["input"], &input, &format!("{name} input"));
+    let out = dispatch_json(svc, name, input)
+        .await
+        .unwrap_or_else(|e| panic!("expected {name} to succeed, got {e:?}"));
+    validate_against(contract, &cmd["output"], &out, &format!("{name} output"));
+    out
+}
+
+async fn call_err(
+    svc: &CoreService,
+    contract: &Value,
+    name: &str,
+    input: Value,
+    expected_code: &str,
+) -> Value {
+    let cmd = find_cmd(contract, name);
+    let allowed: Vec<&str> = cmd["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect();
+    assert!(
+        allowed.contains(&expected_code) || expected_code == "IO",
+        "expected code {expected_code} not in {name} allowed errors {allowed:?}"
+    );
+    let err = dispatch_json(svc, name, input)
+        .await
+        .expect_err(&format!("expected {name} to fail with {expected_code}"));
+    let err_val = serde_json::to_value(&err).unwrap();
+    validate_against(
+        contract,
+        &contract["$defs"]["Error"],
+        &err_val,
+        &format!("{name} error"),
+    );
+    assert_eq!(err_val["code"].as_str(), Some(expected_code));
+    err_val
+}
+
+async fn setup() -> (CoreService, Arc<FakeClock>, Value) {
+    let (plat, clock, _alarm, _secrets, _files, _events) = Platform::fake_windows();
+    let svc = CoreService::open_in_memory("ContractWin", Arc::new(plat))
+        .await
+        .unwrap();
+    (svc, clock, load_contract())
+}
+
+#[tokio::test]
+async fn contract_tasks_and_penalties() {
+    let (svc, clock, c) = setup().await;
+
+    // C-40 settings.update to set overdue penalty
+    call_ok(
+        &svc,
+        &c,
+        "settings.update",
+        json!({ "patch": { "default_penalty_overdue": "Không xem YouTube 2 ngày" } }),
+    )
+    .await;
+
+    // C-01 task.create
+    call_err(&svc, &c, "task.create", json!({ "title": "   " }), "VALIDATION").await;
+    let t = call_ok(&svc, &c, "task.create", json!({ "title": "Báo cáo" })).await;
+    let tid = t["id"].as_str().unwrap().to_string();
+
+    // C-02 task.update
+    call_err(
+        &svc,
+        &c,
+        "task.update",
+        json!({ "id": "missing", "patch": { "title": "X" } }),
+        "NOT_FOUND",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "task.update",
+        json!({ "id": tid, "patch": { "title": "" } }),
+        "VALIDATION",
+    )
+    .await;
+
+    // C-03 task.move
+    call_err(
+        &svc,
+        &c,
+        "task.move",
+        json!({ "id": "missing", "quadrant": "deadline" }),
+        "NOT_FOUND",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "task.move",
+        json!({ "id": tid, "quadrant": "important" }),
+        "VALIDATION",
+    )
+    .await;
+
+    let future_due = local_ms(2026, 12, 22, 21, 0, 0);
+    call_ok(
+        &svc,
+        &c,
+        "task.move",
+        json!({ "id": tid, "quadrant": "important", "due_at": future_due }),
+    )
+    .await;
+    // AC-11 clearing mandatory due fails
+    call_err(
+        &svc,
+        &c,
+        "task.update",
+        json!({ "id": tid, "patch": { "due_at": null } }),
+        "VALIDATION",
+    )
+    .await;
+
+    // C-53 task.openLink
+    call_err(&svc, &c, "task.openLink", json!({ "id": "missing" }), "NOT_FOUND").await;
+    call_err(&svc, &c, "task.openLink", json!({ "id": tid }), "VALIDATION").await;
+    call_ok(
+        &svc,
+        &c,
+        "task.update",
+        json!({ "id": tid, "patch": { "link": "ftp://bad.local" } }),
+    )
+    .await;
+    call_err(&svc, &c, "task.openLink", json!({ "id": tid }), "UNSUPPORTED").await;
+
+    // C-04 task.complete & C-05 task.restore
+    call_err(&svc, &c, "task.complete", json!({ "id": "missing" }), "NOT_FOUND").await;
+    call_ok(&svc, &c, "task.complete", json!({ "id": tid })).await;
+    call_err(&svc, &c, "task.complete", json!({ "id": tid }), "CONFLICT").await;
+    call_err(
+        &svc,
+        &c,
+        "task.move",
+        json!({ "id": tid, "quadrant": "deadline" }),
+        "CONFLICT",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "task.restore",
+        json!({ "id": "missing" }),
+        "NOT_FOUND",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "task.restore",
+        json!({ "id": tid, "quadrant": "important", "due_at": local_ms(2026, 12, 16, 10, 0, 0) }),
+        "VALIDATION",
+    )
+    .await;
+    call_ok(&svc, &c, "task.restore", json!({ "id": tid })).await;
+    call_err(&svc, &c, "task.restore", json!({ "id": tid }), "CONFLICT").await;
+
+    // C-00 task.list & C-06 penalty.serve (AC-09)
+    clock.set_local(2026, 12, 23, 0, 0, 1);
+    let list = call_ok(&svc, &c, "task.list", json!({})).await;
+    assert_eq!(list["pending_penalties"].as_array().unwrap().len(), 1);
+    let pid = list["pending_penalties"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    call_err(&svc, &c, "penalty.serve", json!({ "id": "missing" }), "NOT_FOUND").await;
+    call_ok(&svc, &c, "penalty.serve", json!({ "id": pid })).await;
+    call_err(&svc, &c, "penalty.serve", json!({ "id": pid }), "CONFLICT").await;
+    call_err(
+        &svc,
+        &c,
+        "task.list",
+        json!({ "done_cursor": "not-a-number" }),
+        "VALIDATION",
+    )
+    .await;
+
+    // C-07 task.delete
+    call_err(&svc, &c, "task.delete", json!({ "id": "missing" }), "NOT_FOUND").await;
+    call_ok(&svc, &c, "task.delete", json!({ "id": tid })).await;
+}
+
+#[tokio::test]
+async fn contract_pomodoro_and_timer() {
+    let (svc, _clock, c) = setup().await;
+
+    call_ok(&svc, &c, "smallTask.list", json!({})).await;
+    call_err(
+        &svc,
+        &c,
+        "smallTask.create",
+        json!({ "title": "" }),
+        "VALIDATION",
+    )
+    .await;
+    let l1 = call_ok(&svc, &c, "smallTask.create", json!({ "title": "A" })).await;
+    let id_a = l1["items"][0]["id"].as_str().unwrap().to_string();
+    let l2 = call_ok(&svc, &c, "smallTask.create", json!({ "title": "B" })).await;
+    let id_b = l2["items"][1]["id"].as_str().unwrap().to_string();
+
+    call_err(
+        &svc,
+        &c,
+        "smallTask.update",
+        json!({ "id": "missing", "patch": { "title": "X" } }),
+        "NOT_FOUND",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "smallTask.update",
+        json!({ "id": id_a, "patch": { "title": "  " } }),
+        "VALIDATION",
+    )
+    .await;
+    call_ok(
+        &svc,
+        &c,
+        "smallTask.update",
+        json!({ "id": id_a, "patch": { "repeats_daily": true } }),
+    )
+    .await;
+
+    // AC-18: tick A then B, undo twice in reverse, then CONFLICT
+    call_err(
+        &svc,
+        &c,
+        "smallTask.setDone",
+        json!({ "id": "missing", "done": true }),
+        "NOT_FOUND",
+    )
+    .await;
+    call_ok(
+        &svc,
+        &c,
+        "smallTask.setDone",
+        json!({ "id": id_a, "done": true }),
+    )
+    .await;
+    call_ok(
+        &svc,
+        &c,
+        "smallTask.setDone",
+        json!({ "id": id_b, "done": true }),
+    )
+    .await;
+
+    let u1 = call_ok(&svc, &c, "smallTask.undoLastTick", json!({})).await;
+    assert_eq!(u1["items"][1]["done"], json!(false));
+    assert_eq!(u1["items"][0]["done"], json!(true));
+
+    let u2 = call_ok(&svc, &c, "smallTask.undoLastTick", json!({})).await;
+    assert_eq!(u2["items"][0]["done"], json!(false));
+    assert_eq!(u2["can_undo"], json!(false));
+
+    call_err(&svc, &c, "smallTask.undoLastTick", json!({}), "CONFLICT").await;
+
+    call_err(
+        &svc,
+        &c,
+        "smallTask.reorder",
+        json!({ "id": "missing", "after_id": null }),
+        "NOT_FOUND",
+    )
+    .await;
+    call_ok(
+        &svc,
+        &c,
+        "smallTask.reorder",
+        json!({ "id": id_b, "after_id": null }),
+    )
+    .await;
+
+    call_err(
+        &svc,
+        &c,
+        "smallTask.delete",
+        json!({ "id": "missing" }),
+        "NOT_FOUND",
+    )
+    .await;
+    call_ok(&svc, &c, "smallTask.delete", json!({ "id": id_a })).await;
+
+    // Timer C-13
+    call_ok(&svc, &c, "timer.get", json!({})).await;
+    call_err(&svc, &c, "timer.pause", json!({}), "CONFLICT").await;
+    call_err(&svc, &c, "timer.resetPhase", json!({}), "CONFLICT").await;
+    call_ok(&svc, &c, "timer.start", json!({})).await;
+    call_err(&svc, &c, "timer.start", json!({}), "CONFLICT").await;
+    call_ok(&svc, &c, "timer.pause", json!({})).await;
+    call_ok(&svc, &c, "timer.resetPhase", json!({})).await;
+}
+
+#[tokio::test]
+async fn contract_timetable_roadmap_goals_settings() {
+    let (svc, _clock, c) = setup().await;
+
+    call_err(&svc, &c, "timetable.week", json!({}), "NOT_FOUND").await;
+    call_err(
+        &svc,
+        &c,
+        "timetable.create",
+        json!({ "name": "  " }),
+        "VALIDATION",
+    )
+    .await;
+    let tt = call_ok(&svc, &c, "timetable.create", json!({ "name": "HK1" })).await;
+    let tid = tt["id"].as_str().unwrap().to_string();
+
+    call_ok(&svc, &c, "timetable.list", json!({})).await;
+    call_ok(&svc, &c, "timetable.get", json!({ "id": tid })).await;
+    call_err(
+        &svc,
+        &c,
+        "timetable.get",
+        json!({ "id": "missing" }),
+        "NOT_FOUND",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "timetable.rename",
+        json!({ "id": "missing", "name": "X" }),
+        "NOT_FOUND",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "timetable.rename",
+        json!({ "id": tid, "name": "" }),
+        "VALIDATION",
+    )
+    .await;
+    call_ok(
+        &svc,
+        &c,
+        "timetable.rename",
+        json!({ "id": tid, "name": "HK1 Moi" }),
+    )
+    .await;
+
+    // Categories C-19, C-20, AC-37
+    call_err(
+        &svc,
+        &c,
+        "category.save",
+        json!({ "name": "", "color": 1 }),
+        "VALIDATION",
+    )
+    .await;
+    let cat = call_ok(
+        &svc,
+        &c,
+        "category.save",
+        json!({ "name": "Mạng máy tính", "color": 1 }),
+    )
+    .await;
+    let cid = cat["id"].as_str().unwrap().to_string();
+    call_err(
+        &svc,
+        &c,
+        "category.save",
+        json!({ "name": "mạng máy tính", "color": 2 }),
+        "CONFLICT",
+    )
+    .await;
+    call_ok(&svc, &c, "category.list", json!({})).await;
+
+    // Events C-17, C-18, AC-25
+    call_ok(
+        &svc,
+        &c,
+        "event.save",
+        json!({
+            "timetable_id": tid,
+            "category_id": cid,
+            "weekday": 1,
+            "start": "07:00",
+            "end": "09:30",
+            "note": "G3.201"
+        }),
+    )
+    .await;
+    // Touching 09:30-11:00 accepted
+    let ev2 = call_ok(
+        &svc,
+        &c,
+        "event.save",
+        json!({
+            "timetable_id": tid,
+            "category_id": cid,
+            "weekday": 1,
+            "start": "09:30",
+            "end": "11:00"
+        }),
+    )
+    .await;
+    let ev2_id = ev2["event"]["id"].as_str().unwrap().to_string();
+    // Overlapping 09:29-11:00 refused
+    call_err(
+        &svc,
+        &c,
+        "event.save",
+        json!({
+            "timetable_id": tid,
+            "category_id": cid,
+            "weekday": 1,
+            "start": "09:29",
+            "end": "11:00"
+        }),
+        "CONFLICT",
+    )
+    .await;
+    // Outside day part 11:00-12:00 refused
+    call_err(
+        &svc,
+        &c,
+        "event.save",
+        json!({
+            "timetable_id": tid,
+            "category_id": cid,
+            "weekday": 1,
+            "start": "11:00",
+            "end": "12:00"
+        }),
+        "VALIDATION",
+    )
+    .await;
+
+    // Category in use refused (AC-37)
+    call_err(&svc, &c, "category.delete", json!({ "id": cid }), "CONFLICT").await;
+
+    call_ok(&svc, &c, "timetable.activate", json!({ "id": tid })).await;
+    call_err(
+        &svc,
+        &c,
+        "timetable.delete",
+        json!({ "id": tid }),
+        "CONFLICT",
+    )
+    .await;
+    call_ok(&svc, &c, "timetable.week", json!({})).await;
+
+    call_err(&svc, &c, "event.delete", json!({ "id": "missing" }), "NOT_FOUND").await;
+    call_ok(&svc, &c, "event.delete", json!({ "id": ev2_id })).await;
+
+    // Roadmap C-22..C-24
+    call_err(
+        &svc,
+        &c,
+        "roadmap.save",
+        json!({ "title": "Rust", "priority": 2, "session_minutes": 100 }),
+        "VALIDATION",
+    )
+    .await;
+    let rm = call_ok(
+        &svc,
+        &c,
+        "roadmap.save",
+        json!({ "title": "Học AWS", "priority": 2, "session_minutes": 120 }),
+    )
+    .await;
+    let rmid = rm["item"]["id"].as_str().unwrap().to_string();
+    call_ok(&svc, &c, "roadmap.list", json!({})).await;
+    call_ok(&svc, &c, "roadmap.place", json!({ "id": rmid })).await;
+    call_err(&svc, &c, "roadmap.place", json!({ "id": "missing" }), "NOT_FOUND").await;
+    call_ok(&svc, &c, "roadmap.delete", json!({ "id": rmid })).await;
+    call_err(&svc, &c, "roadmap.delete", json!({ "id": rmid }), "NOT_FOUND").await;
+
+    // Goals C-25..C-29
+    let yg = call_ok(
+        &svc,
+        &c,
+        "goal.save",
+        json!({ "level": "year", "parent_id": null, "title": "Năm 2027" }),
+    )
+    .await;
+    let yid = yg["id"].as_str().unwrap().to_string();
+    call_ok(&svc, &c, "goal.tree", json!({})).await;
+    call_ok(
+        &svc,
+        &c,
+        "goal.setAchieved",
+        json!({ "id": yid, "achieved": true }),
+    )
+    .await;
+    let t = call_ok(&svc, &c, "goal.toTask", json!({ "id": yid })).await;
+    assert_eq!(t["source_goal_id"], json!(yid));
+    call_err(&svc, &c, "goal.toTask", json!({ "id": yid }), "CONFLICT").await;
+    call_err(
+        &svc,
+        &c,
+        "goal.delete",
+        json!({ "id": yid, "confirmed_count": 99 }),
+        "CONFLICT",
+    )
+    .await;
+    call_ok(
+        &svc,
+        &c,
+        "goal.delete",
+        json!({ "id": yid, "confirmed_count": 1 }),
+    )
+    .await;
+
+    // Settings, app.state, sync.status, device.rename
+    call_ok(&svc, &c, "settings.get", json!({})).await;
+    call_err(
+        &svc,
+        &c,
+        "settings.update",
+        json!({ "patch": { "work_minutes": 0 } }),
+        "VALIDATION",
+    )
+    .await;
+    call_ok(&svc, &c, "app.state", json!({})).await;
+    call_ok(&svc, &c, "sync.status", json!({})).await;
+    call_ok(
+        &svc,
+        &c,
+        "device.rename",
+        json!({ "name": "Laptop Moi" }),
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "system.openSettings",
+        json!({ "kind": "exact_alarm" }),
+        "UNSUPPORTED",
+    )
+    .await;
+}

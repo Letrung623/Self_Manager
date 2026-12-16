@@ -1,5 +1,176 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use self_manager_app::commands::{self, AppCoreState};
+use self_manager_app::windows_platform::{
+    make_local_qr, TauriEventSink, WindowsAlarm, WindowsDiscovery, WindowsFiles, WindowsOcr,
+    WindowsSecrets,
+};
+use self_manager_core::platform::{OsRandom, Platform, SystemClock};
+use self_manager_core::pomodoro::TimerStatus;
+use self_manager_core::service::CoreService;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{Manager, WindowEvent};
+
 fn main() {
-    println!("Self Manager starting...");
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let data_dir = handle
+                .path()
+                .app_data_dir()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let db_path = data_dir.join("selfmanager.db");
+
+            let device_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".into());
+            let alarm = Arc::new(WindowsAlarm::new(handle.clone()));
+            let plat = Arc::new(Platform {
+                clock: Arc::new(SystemClock),
+                random: Arc::new(OsRandom),
+                alarm: alarm.clone(),
+                secrets: Arc::new(WindowsSecrets),
+                ocr: Arc::new(WindowsOcr),
+                files: Arc::new(WindowsFiles),
+                discovery: Arc::new(WindowsDiscovery),
+                qr: Arc::from(make_local_qr()),
+                events: Arc::new(TauriEventSink::new(handle.clone())),
+                platform_name: "windows",
+            });
+
+            let svc = tauri::async_runtime::block_on(async {
+                CoreService::open(&db_path, &device_name, plat).await
+            })
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let svc = Arc::new(svc);
+
+            app.manage(AppCoreState { svc: svc.clone() });
+
+            // Tray icon so closing window while timer runs keeps running in tray (P-04)
+            let show_item = MenuItem::with_id(app, "show", "Mở Self Manager", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+
+            let _tray = TrayIconBuilder::new()
+                .icon(app.default_window_icon().unwrap().clone())
+                .menu(&menu)
+                .tooltip("Self Manager")
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .build(app)?;
+
+            // Background scheduler & timer reconciliation loop
+            let svc_bg = svc.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut tick = 0u64;
+                loop {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    tick += 1;
+                    if let Ok(timer) = svc_bg.timer_get().await {
+                        if timer.status == TimerStatus::Running && timer.remaining_ms == 0 {
+                            let _ = svc_bg.run_scheduler().await;
+                        }
+                    }
+                    if tick % 60 == 0 {
+                        let _ = svc_bg.run_scheduler().await;
+                    }
+                }
+            });
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppCoreState>();
+                let running = tauri::async_runtime::block_on(async {
+                    state
+                        .svc
+                        .timer_get()
+                        .await
+                        .map(|t| t.status == TimerStatus::Running)
+                        .unwrap_or(false)
+                });
+                if running {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::task_list,
+            commands::task_create,
+            commands::task_update,
+            commands::task_move,
+            commands::task_complete,
+            commands::task_restore,
+            commands::penalty_serve,
+            commands::task_delete,
+            commands::task_open_link,
+            commands::smallTask_list,
+            commands::smallTask_create,
+            commands::smallTask_update,
+            commands::smallTask_setDone,
+            commands::smallTask_undoLastTick,
+            commands::smallTask_reorder,
+            commands::smallTask_delete,
+            commands::timer_start,
+            commands::timer_pause,
+            commands::timer_resetPhase,
+            commands::timer_get,
+            commands::timetable_create,
+            commands::timetable_list,
+            commands::timetable_get,
+            commands::timetable_rename,
+            commands::timetable_delete,
+            commands::timetable_activate,
+            commands::timetable_week,
+            commands::event_save,
+            commands::event_delete,
+            commands::category_list,
+            commands::category_save,
+            commands::category_delete,
+            commands::roadmap_list,
+            commands::roadmap_save,
+            commands::roadmap_delete,
+            commands::roadmap_place,
+            commands::goal_tree,
+            commands::goal_save,
+            commands::goal_setAchieved,
+            commands::goal_delete,
+            commands::goal_toTask,
+            commands::settings_get,
+            commands::settings_update,
+            commands::app_state,
+            commands::sync_status,
+            commands::device_rename,
+            commands::system_openSettings,
+            commands::pair_offer,
+            commands::pair_stopOffer,
+            commands::pair_accept,
+            commands::pair_resolveDiary,
+            commands::pair_cancel,
+            commands::pair_revoke,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
 }
