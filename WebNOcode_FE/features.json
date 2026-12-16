@@ -1,0 +1,9 @@
+[
+  { "id": "actually-output", "ten": "Actually Output", "thu_tu": 1, "trang_thai": "xong" },
+  { "id": "pomodoro", "ten": "Pomodoro", "thu_tu": 2, "trang_thai": "xong" },
+  { "id": "thoi-khoa-bieu", "ten": "Thời khóa biểu tuần", "thu_tu": 3, "trang_thai": "xong" },
+  { "id": "lo-trinh", "ten": "Lên lộ trình dài hạn", "thu_tu": 4, "trang_thai": "xong" },
+  { "id": "muc-tieu", "ten": "Mục tiêu 3 tầng", "thu_tu": 5, "trang_thai": "xong" },
+  { "id": "nhat-ky", "ten": "Nhật ký", "thu_tu": 6, "trang_thai": "xong" },
+  { "id": "cai-dat", "ten": "Cài đặt", "thu_tu": 7, "trang_thai": "xong" }
+]
