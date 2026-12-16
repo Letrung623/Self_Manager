@@ -1,0 +1,929 @@
+use std::sync::Arc;
+
+use chrono::{FixedOffset, TimeZone};
+use proptest::prelude::*;
+use self_manager_core::error::ErrorCode;
+use self_manager_core::goals::GoalLevel;
+use self_manager_core::penalties::PenaltyState;
+use self_manager_core::platform::{FakeAlarm, FakeClock, FakeFiles, Platform};
+use self_manager_core::pomodoro::{SmallTaskPatch, TimerPhase, TimerStatus};
+use self_manager_core::service::CoreService;
+use self_manager_core::settings::{SettingsPatch, TimerMode};
+use self_manager_core::tasks::{Quadrant, TaskPatch};
+use self_manager_core::timetable::EventSaveInput;
+
+fn local_ms(y: i32, m: u32, d: u32, hh: u32, mm: u32, ss: u32) -> i64 {
+    let offset = FixedOffset::east_opt(7 * 3600).unwrap();
+    offset
+        .with_ymd_and_hms(y, m, d, hh, mm, ss)
+        .single()
+        .unwrap()
+        .timestamp_millis()
+}
+
+async fn setup() -> (
+    CoreService,
+    Arc<FakeClock>,
+    Arc<FakeAlarm>,
+    Arc<FakeFiles>,
+) {
+    let (plat, clock, alarm, _secrets, files, _events) = Platform::fake_windows();
+    let svc = CoreService::open_in_memory("TestLaptop", Arc::new(plat))
+        .await
+        .unwrap();
+    (svc, clock, alarm, files)
+}
+
+#[tokio::test]
+async fn ac_01_move_to_important_sets_due() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("Viết phương pháp").await.unwrap();
+    let due = local_ms(2026, 12, 22, 21, 0, 0);
+    let moved = svc
+        .task_move(&t.id, Quadrant::Important, Some(due), None)
+        .await
+        .unwrap();
+    assert_eq!(moved.quadrant, Quadrant::Important);
+    assert_eq!(moved.due_at, Some(due));
+
+    let list = svc.task_list(None).await.unwrap();
+    assert_eq!(list.inbox.len(), 0);
+    assert_eq!(list.important.len(), 1);
+}
+
+#[tokio::test]
+async fn ac_02_cancel_or_past_due_keeps_inbox() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("Task 1").await.unwrap();
+    let past_due = local_ms(2026, 12, 16, 12, 59, 0);
+    let err = svc
+        .task_move(&t.id, Quadrant::Important, Some(past_due), None)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+    let list = svc.task_list(None).await.unwrap();
+    assert_eq!(list.inbox.len(), 1);
+    assert_eq!(list.important.len(), 0);
+}
+
+#[tokio::test]
+async fn ac_03_due_within_72h_lands_in_deadline() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("IPv4").await.unwrap();
+    let due = local_ms(2026, 12, 18, 7, 0, 0);
+    let moved = svc
+        .task_move(&t.id, Quadrant::Important, Some(due), None)
+        .await
+        .unwrap();
+    assert_eq!(moved.quadrant, Quadrant::Deadline);
+    assert_eq!(moved.auto_pushed_from, Some(Quadrant::Important));
+}
+
+#[tokio::test]
+async fn ac_04_auto_push_at_exactly_72h() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("Boundary 72h").await.unwrap();
+    let due = local_ms(2026, 12, 22, 21, 0, 0);
+    svc.task_move(&t.id, Quadrant::Important, Some(due), None)
+        .await
+        .unwrap();
+
+    clock.set_local(2026, 12, 19, 20, 59, 0);
+    svc.run_scheduler().await.unwrap();
+    let list1 = svc.task_list(None).await.unwrap();
+    assert_eq!(list1.important.len(), 1);
+    assert_eq!(list1.deadline.len(), 0);
+
+    clock.set_local(2026, 12, 19, 21, 0, 0);
+    svc.run_scheduler().await.unwrap();
+    let list2 = svc.task_list(None).await.unwrap();
+    assert_eq!(list2.important.len(), 0);
+    assert_eq!(list2.deadline.len(), 1);
+    assert_eq!(list2.deadline[0].auto_pushed_from, Some(Quadrant::Important));
+}
+
+#[tokio::test]
+async fn ac_05_delegated_never_pushed_or_overdue() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("Nhờ Đức").await.unwrap();
+    let due = local_ms(2026, 12, 17, 9, 0, 0);
+    svc.task_move(&t.id, Quadrant::Delegated, Some(due), None)
+        .await
+        .unwrap();
+
+    clock.set_local(2026, 12, 18, 12, 0, 0);
+    let created = svc.run_scheduler().await.unwrap();
+    assert!(created.is_empty());
+    let list = svc.task_list(None).await.unwrap();
+    assert_eq!(list.delegated.len(), 1);
+    assert!(!list.delegated[0].overdue);
+    assert!(list.pending_penalties.is_empty());
+}
+
+#[tokio::test]
+async fn ac_06_overdue_one_second_after_due() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("Deadline check").await.unwrap();
+    let due = local_ms(2026, 12, 16, 23, 59, 0);
+    svc.task_move(&t.id, Quadrant::Deadline, Some(due), None)
+        .await
+        .unwrap();
+
+    clock.set_local(2026, 12, 16, 23, 59, 0);
+    let list_eq = svc.task_list(None).await.unwrap();
+    assert!(!list_eq.deadline[0].overdue);
+
+    clock.set_local(2026, 12, 16, 23, 59, 1);
+    let list_after = svc.task_list(None).await.unwrap();
+    assert!(list_after.deadline[0].overdue);
+}
+
+#[tokio::test]
+async fn ac_07_default_and_own_penalty_fire() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    svc.settings_update(SettingsPatch {
+        default_penalty_overdue: Some(Some("Không xem YouTube 2 ngày".into())),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    let t = svc.task_create("Nộp báo cáo").await.unwrap();
+    let due = local_ms(2026, 12, 16, 20, 0, 0);
+    svc.task_move(&t.id, Quadrant::Deadline, Some(due), None)
+        .await
+        .unwrap();
+    svc.task_update(
+        &t.id,
+        TaskPatch {
+            penalty: Some(Some("Rửa chén 3 ngày".into())),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    clock.set_local(2026, 12, 16, 20, 0, 1);
+    let created = svc.run_scheduler().await.unwrap();
+    assert_eq!(created.len(), 2);
+    let list = svc.task_list(None).await.unwrap();
+    assert_eq!(list.pending_penalties.len(), 2);
+}
+
+#[tokio::test]
+async fn ac_08_penalty_fires_once_per_task() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    svc.settings_update(SettingsPatch {
+        default_penalty_overdue: Some(Some("Không xem YouTube 2 ngày".into())),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    let t = svc.task_create("Once per task").await.unwrap();
+    let due1 = local_ms(2026, 12, 16, 14, 0, 0);
+    svc.task_move(&t.id, Quadrant::Deadline, Some(due1), None)
+        .await
+        .unwrap();
+    svc.task_update(
+        &t.id,
+        TaskPatch {
+            penalty: Some(Some("Chống đẩy".into())),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    clock.set_local(2026, 12, 16, 14, 1, 0);
+    svc.run_scheduler().await.unwrap();
+    assert_eq!(svc.task_list(None).await.unwrap().pending_penalties.len(), 2);
+
+    // Move due to future and miss again -> still 2
+    let due2 = local_ms(2026, 12, 16, 18, 0, 0);
+    svc.task_update(
+        &t.id,
+        TaskPatch {
+            due_at: Some(Some(due2)),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    clock.set_local(2026, 12, 16, 19, 0, 0);
+    svc.run_scheduler().await.unwrap();
+    assert_eq!(svc.task_list(None).await.unwrap().pending_penalties.len(), 2);
+
+    // Complete and restore -> still 2
+    svc.task_complete(&t.id).await.unwrap();
+    svc.task_restore(&t.id, None, None).await.unwrap();
+    assert_eq!(svc.task_list(None).await.unwrap().pending_penalties.len(), 2);
+}
+
+#[tokio::test]
+async fn ac_10_overdue_found_at_next_start() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("No penalty text").await.unwrap();
+    let due = local_ms(2026, 12, 16, 14, 0, 0);
+    svc.task_move(&t.id, Quadrant::Deadline, Some(due), None)
+        .await
+        .unwrap();
+
+    clock.set_local(2026, 12, 16, 15, 0, 0);
+    let created = svc.run_scheduler().await.unwrap();
+    assert!(created.is_empty());
+    let list = svc.task_list(None).await.unwrap();
+    assert!(list.deadline[0].overdue);
+    assert!(list.pending_penalties.is_empty());
+}
+
+#[tokio::test]
+async fn ac_11_mandatory_due_and_details_persist() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("Details").await.unwrap();
+    let due = local_ms(2026, 12, 22, 21, 0, 0);
+    svc.task_move(&t.id, Quadrant::Important, Some(due), None)
+        .await
+        .unwrap();
+
+    let err = svc
+        .task_update(
+            &t.id,
+            TaskPatch {
+                due_at: Some(None),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+
+    let updated = svc
+        .task_update(
+            &t.id,
+            TaskPatch {
+                link: Some(Some("https://example.com".into())),
+                note: Some(Some("Ghi chú".into())),
+                reward: Some(Some("Trà sữa".into())),
+                penalty: Some(Some("Chạy bộ".into())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.link.as_deref(), Some("https://example.com"));
+    assert_eq!(updated.note.as_deref(), Some("Ghi chú"));
+    assert_eq!(updated.reward.as_deref(), Some("Trà sữa"));
+    assert_eq!(updated.penalty.as_deref(), Some("Chạy bộ"));
+}
+
+#[tokio::test]
+async fn ac_12_delete_task_keeps_penalty() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    svc.settings_update(SettingsPatch {
+        default_penalty_overdue: Some(Some("Phạt mặc định".into())),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let t = svc.task_create("Delete me").await.unwrap();
+    let due = local_ms(2026, 12, 16, 14, 0, 0);
+    svc.task_move(&t.id, Quadrant::Deadline, Some(due), None)
+        .await
+        .unwrap();
+    clock.set_local(2026, 12, 16, 14, 1, 0);
+    svc.run_scheduler().await.unwrap();
+
+    svc.task_delete(&t.id).await.unwrap();
+    let list = svc.task_list(None).await.unwrap();
+    assert!(list.deadline.is_empty());
+    assert_eq!(list.pending_penalties.len(), 1);
+}
+
+#[tokio::test]
+async fn ac_13_complete_and_restore() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("Minor task").await.unwrap();
+    let due = local_ms(2026, 12, 22, 21, 0, 0);
+    svc.task_move(&t.id, Quadrant::Minor, Some(due), None)
+        .await
+        .unwrap();
+    let done = svc.task_complete(&t.id).await.unwrap();
+    assert_eq!(done.completed_from, Some(Quadrant::Minor));
+    let restored = svc.task_restore(&t.id, None, None).await.unwrap();
+    assert_eq!(restored.quadrant, Quadrant::Minor);
+    assert!(restored.completed_at.is_none());
+}
+
+#[tokio::test]
+async fn ac_14_restore_after_due_is_overdue() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("Restore overdue").await.unwrap();
+    let due = local_ms(2026, 12, 22, 21, 0, 0);
+    svc.task_move(&t.id, Quadrant::Important, Some(due), None)
+        .await
+        .unwrap();
+    svc.task_complete(&t.id).await.unwrap();
+
+    clock.set_local(2026, 12, 23, 10, 0, 0);
+    let restored = svc.task_restore(&t.id, None, None).await.unwrap();
+    assert_eq!(restored.quadrant, Quadrant::Deadline);
+    assert!(restored.overdue);
+}
+
+#[tokio::test]
+async fn ac_15_rollover_list_state() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    let a = svc.small_task_create("A done").await.unwrap().items[0].id.clone();
+    let b = svc.small_task_create("B open").await.unwrap().items[1].id.clone();
+    let c = svc.small_task_create("C done repeat").await.unwrap().items[2].id.clone();
+    let d = svc.small_task_create("D open repeat").await.unwrap().items[3].id.clone();
+
+    svc.small_task_update(&c, SmallTaskPatch { repeats_daily: Some(true), ..Default::default() })
+        .await
+        .unwrap();
+    svc.small_task_update(&d, SmallTaskPatch { repeats_daily: Some(true), ..Default::default() })
+        .await
+        .unwrap();
+
+    svc.small_task_set_done(&a, true).await.unwrap();
+    svc.small_task_set_done(&c, true).await.unwrap();
+
+    clock.set_local(2026, 12, 17, 0, 0, 1);
+    svc.run_scheduler().await.unwrap();
+
+    let list = svc.small_task_list().await.unwrap();
+    let ids: Vec<&str> = list.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, vec![b.as_str(), c.as_str(), d.as_str()]);
+    assert!(list.items.iter().all(|i| !i.done));
+}
+
+#[tokio::test]
+async fn ac_16_daily_penalty_only_if_open() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    svc.settings_update(SettingsPatch {
+        default_penalty_pomodoro: Some(Some("Chống đẩy 50 cái".into())),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    // Empty list -> no penalty at midnight
+    clock.set_local(2026, 12, 17, 0, 0, 1);
+    let created_empty = svc.run_scheduler().await.unwrap();
+    assert!(created_empty.is_empty());
+
+    // 6 tasks, 5 ticked -> 1 default penalty
+    for i in 0..6 {
+        let res = svc.small_task_create(&format!("ST {i}")).await.unwrap();
+        if i < 5 {
+            svc.small_task_set_done(&res.items[i].id, true).await.unwrap();
+        }
+    }
+    clock.set_local(2026, 12, 18, 0, 0, 1);
+    let created_one = svc.run_scheduler().await.unwrap();
+    assert_eq!(created_one.len(), 1);
+    assert_eq!(created_one[0].for_date.as_deref(), Some("2026-12-17"));
+
+    // Tick the last one -> next midnight creates none
+    let list = svc.small_task_list().await.unwrap();
+    assert_eq!(list.items.len(), 1);
+    svc.small_task_set_done(&list.items[0].id, true).await.unwrap();
+    clock.set_local(2026, 12, 19, 0, 0, 1);
+    let created_all_done = svc.run_scheduler().await.unwrap();
+    assert!(created_all_done.is_empty());
+}
+
+#[tokio::test]
+async fn ac_17_missed_midnights_each_closed_once() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    svc.settings_update(SettingsPatch {
+        default_penalty_pomodoro: Some(Some("Chống đẩy".into())),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let list = svc.small_task_create("Open repeat").await.unwrap();
+    let st_id = list.items[0].id.clone();
+    svc.small_task_update(
+        &st_id,
+        SmallTaskPatch {
+            repeats_daily: Some(true),
+            penalty: Some(Some("Own small task penalty".into())),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    // Closed over 3 midnights (16, 17, 18 -> now 19)
+    clock.set_local(2026, 12, 19, 8, 0, 0);
+    let created = svc.run_scheduler().await.unwrap();
+    // 3 default penalties (16, 17, 18) + 1 own penalty = 4
+    let defaults: Vec<_> = created
+        .iter()
+        .filter(|p| p.for_date.is_some() && p.id.starts_with("pomodoro_default:"))
+        .collect();
+    let owns: Vec<_> = created
+        .iter()
+        .filter(|p| p.id.starts_with("small_task_own:"))
+        .collect();
+    assert_eq!(defaults.len(), 3);
+    assert_eq!(owns.len(), 1);
+
+    // Running scheduler again produces 0 new penalties (P-05)
+    let created2 = svc.run_scheduler().await.unwrap();
+    assert!(created2.is_empty());
+}
+
+#[tokio::test]
+async fn ac_19_continuous_run_130_minutes() {
+    let (svc, clock, alarm, _files) = setup().await;
+    svc.small_task_create("Do not tick me").await.unwrap();
+    svc.timer_start().await.unwrap();
+
+    // 10 + 4 * (25 + 5) = 130 minutes
+    clock.advance_ms(130 * 60_000);
+    let timer = svc.timer_get().await.unwrap();
+    assert_eq!(timer.status, TimerStatus::Idle);
+    assert_eq!(timer.sessions_today, 4);
+    assert_eq!(timer.focus_minutes_today, 100);
+    assert_eq!(alarm.rings.lock().unwrap().len(), 9);
+    let list = svc.small_task_list().await.unwrap();
+    assert_eq!(list.done, 0);
+}
+
+#[tokio::test]
+async fn ac_20_stepwise_stops_without_prep_repeat() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    svc.settings_update(SettingsPatch {
+        timer_mode: Some(TimerMode::Stepwise),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    svc.timer_start().await.unwrap();
+    clock.advance_ms((10 + 25 + 5) * 60_000);
+    let t1 = svc.timer_get().await.unwrap();
+    assert_eq!(t1.status, TimerStatus::Waiting);
+    assert_eq!(t1.phase, Some(TimerPhase::Work));
+    assert_eq!(t1.cycle, 2);
+
+    let t2 = svc.timer_start().await.unwrap();
+    assert_eq!(t2.status, TimerStatus::Running);
+    assert_eq!(t2.phase, Some(TimerPhase::Work));
+    assert_eq!(t2.cycle, 2);
+}
+
+#[tokio::test]
+async fn ac_21_reset_phase_records_nothing() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    svc.settings_update(SettingsPatch {
+        prep_minutes: Some(0),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    svc.timer_start().await.unwrap();
+    clock.advance_ms(1000);
+    let t = svc.timer_reset_phase().await.unwrap();
+    assert_eq!(t.status, TimerStatus::Paused);
+    assert_eq!(t.remaining_ms, 25 * 60_000);
+    assert_eq!(t.sessions_today, 0);
+}
+
+#[tokio::test]
+async fn ac_23_and_ac_24_current_task_and_5_of_4() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    let l1 = svc.small_task_create("A").await.unwrap();
+    let id_a = l1.items[0].id.clone();
+    let l2 = svc.small_task_create("B").await.unwrap();
+    let id_b = l2.items[1].id.clone();
+    assert_eq!(l2.current_id.as_deref(), Some(id_a.as_str()));
+
+    svc.settings_update(SettingsPatch {
+        prep_minutes: Some(0),
+        default_reward_pomodoro: Some(Some("Game 1h".into())),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    // Run 1 full 4-cycle run + 1 more work session = 5 sessions
+    svc.timer_start().await.unwrap();
+    clock.advance_ms(120 * 60_000);
+    svc.timer_get().await.unwrap();
+    svc.timer_start().await.unwrap();
+    clock.advance_ms(25 * 60_000);
+    let timer = svc.timer_get().await.unwrap();
+    assert_eq!(timer.sessions_today, 5);
+
+    // Current is still A until ticked
+    let list_before = svc.small_task_list().await.unwrap();
+    assert_eq!(list_before.current_id.as_deref(), Some(id_a.as_str()));
+
+    let list_after_a = svc.small_task_set_done(&id_a, true).await.unwrap();
+    assert_eq!(list_after_a.current_id.as_deref(), Some(id_b.as_str()));
+    let list_after_b = svc.small_task_set_done(&id_b, true).await.unwrap();
+    assert_eq!(list_after_b.done, 2);
+    assert_eq!(list_after_b.total, 2);
+    assert_eq!(list_after_b.reward_text.as_deref(), Some("Game 1h"));
+}
+
+#[tokio::test]
+async fn ac_26_and_ac_59_night_events() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let tt = svc.timetable_create(Some("Main")).await.unwrap();
+    let cat = svc.category_save(None, "Code", 1).await.unwrap();
+
+    // Night disabled -> refused
+    let err = svc
+        .event_save(EventSaveInput {
+            id: None,
+            timetable_id: tt.id.clone(),
+            category_id: cat.id.clone(),
+            weekday: 1,
+            start: "23:00".into(),
+            end: "01:00".into(),
+            note: None,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+
+    // Enable night -> accepted
+    svc.settings_update(SettingsPatch {
+        night_enabled: Some(true),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    svc.event_save(EventSaveInput {
+        id: None,
+        timetable_id: tt.id.clone(),
+        category_id: cat.id.clone(),
+        weekday: 1,
+        start: "23:00".into(),
+        end: "01:00".into(),
+        note: None,
+    })
+    .await
+    .unwrap();
+    svc.timetable_activate(&tt.id).await.unwrap();
+
+    // Turn night off -> event and Khuya row stay (AC-59)
+    svc.settings_update(SettingsPatch {
+        night_enabled: Some(false),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let week = svc.timetable_week().await.unwrap();
+    assert_eq!(week.events.len(), 1);
+    assert!(week.day_parts.iter().any(|dp| format!("{:?}", dp.key) == "Night" && dp.has_events));
+}
+
+#[tokio::test]
+async fn ac_31_timetables_kept_and_reopened() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let a = svc.timetable_create(Some("A")).await.unwrap();
+    svc.timetable_activate(&a.id).await.unwrap();
+
+    let b = svc.timetable_create(Some("B")).await.unwrap();
+    svc.timetable_activate(&b.id).await.unwrap();
+
+    // Delete active B refused
+    let err = svc.timetable_delete(&b.id).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+
+    // Reopen A
+    svc.timetable_activate(&a.id).await.unwrap();
+    let list = svc.timetable_list().await.unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list.iter().find(|t| t.id == a.id).unwrap().is_active);
+}
+
+#[tokio::test]
+async fn ac_32_33_34_36_38_roadmap_and_figures() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let tt = svc.timetable_create(Some("TKB")).await.unwrap();
+    svc.timetable_activate(&tt.id).await.unwrap();
+
+    // AC-32: 3 sessions on 3 distinct days
+    let r = svc.roadmap_save(None, "Học Rust", 3, 120).await.unwrap();
+    assert_eq!(r.placement.placed.len(), 3);
+    assert_eq!(r.placement.missing, 0);
+    let days: std::collections::HashSet<i64> =
+        r.placement.placed.iter().map(|s| s.weekday).collect();
+    assert_eq!(days.len(), 3);
+
+    // Clean up and test AC-38: 19h50 (1190m) fixed + 12h (720m) roadmap => 49h15 (2955m) free
+    svc.roadmap_delete(&r.item.id).await.unwrap();
+    let cat = svc.category_save(None, "Fixed", 2).await.unwrap();
+    // Add 1190 minutes of fixed events: e.g. 4 x 260m + 1 x 150m = 1040 + 150 = 1190m
+    for wd in 1..=4 {
+        svc.event_save(EventSaveInput {
+            id: None,
+            timetable_id: tt.id.clone(),
+            category_id: cat.id.clone(),
+            weekday: wd,
+            start: "07:00".into(),
+            end: "11:20".into(), // 260 min
+            note: None,
+        })
+        .await
+        .unwrap();
+    }
+    svc.event_save(EventSaveInput {
+        id: None,
+        timetable_id: tt.id.clone(),
+        category_id: cat.id.clone(),
+        weekday: 5,
+        start: "18:30".into(),
+        end: "21:00".into(), // 150 min
+        note: None,
+    })
+    .await
+    .unwrap();
+    // 12h roadmap = 3 items x 2 sessions x 120 min = 720 min
+    svc.roadmap_save(None, "R1", 2, 120).await.unwrap();
+    svc.roadmap_save(None, "R2", 2, 120).await.unwrap();
+    svc.roadmap_save(None, "R3", 2, 120).await.unwrap();
+    let rm_list = svc.roadmap_list().await.unwrap();
+    assert_eq!(rm_list.figures.fixed_min, 1190);
+    assert_eq!(rm_list.figures.roadmap_min, 720);
+    assert_eq!(rm_list.figures.free_min, 2955);
+
+    // AC-36: fixed event displaces roadmap event
+    let target_slot = rm_list.items[0].slots[0].clone();
+    let save_res = svc
+        .event_save(EventSaveInput {
+            id: None,
+            timetable_id: tt.id.clone(),
+            category_id: cat.id.clone(),
+            weekday: target_slot.weekday,
+            start: target_slot.start.clone(),
+            end: target_slot.end.clone(),
+            note: Some("Fixed override".into()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(save_res.moved.len(), 1);
+    assert_eq!(save_res.moved[0].placed.len(), 1);
+}
+
+#[tokio::test]
+async fn ac_33_and_34_partial_and_full() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let tt = svc.timetable_create(Some("Full")).await.unwrap();
+    let cat = svc.category_save(None, "Busy", 3).await.unwrap();
+
+    // Fill every day part on days 1..=7 except Mon morning (275m) and Tue afternoon (270m) -> only 2 gaps of 120m
+    for wd in 1..=7 {
+        if wd != 1 {
+            svc.event_save(EventSaveInput {
+                id: None,
+                timetable_id: tt.id.clone(),
+                category_id: cat.id.clone(),
+                weekday: wd,
+                start: "07:00".into(),
+                end: "11:35".into(),
+                note: None,
+            })
+            .await
+            .unwrap();
+        }
+        if wd != 2 {
+            svc.event_save(EventSaveInput {
+                id: None,
+                timetable_id: tt.id.clone(),
+                category_id: cat.id.clone(),
+                weekday: wd,
+                start: "13:00".into(),
+                end: "17:30".into(),
+                note: None,
+            })
+            .await
+            .unwrap();
+        }
+        svc.event_save(EventSaveInput {
+            id: None,
+            timetable_id: tt.id.clone(),
+            category_id: cat.id.clone(),
+            weekday: wd,
+            start: "18:30".into(),
+            end: "21:00".into(),
+            note: None,
+        })
+        .await
+        .unwrap();
+    }
+    // Also reduce Mon morning to 120m free (09:00..11:35 occupied) and Tue afternoon to 120m free (15:00..17:30 occupied)
+    svc.event_save(EventSaveInput {
+        id: None,
+        timetable_id: tt.id.clone(),
+        category_id: cat.id.clone(),
+        weekday: 1,
+        start: "09:00".into(),
+        end: "11:35".into(),
+        note: None,
+    })
+    .await
+    .unwrap();
+    svc.event_save(EventSaveInput {
+        id: None,
+        timetable_id: tt.id.clone(),
+        category_id: cat.id.clone(),
+        weekday: 2,
+        start: "15:00".into(),
+        end: "17:30".into(),
+        note: None,
+    })
+    .await
+    .unwrap();
+
+    svc.timetable_activate(&tt.id).await.unwrap();
+
+    let res = svc.roadmap_save(None, "Partial", 3, 120).await.unwrap();
+    assert_eq!(res.placement.placed.len(), 2);
+    assert_eq!(res.placement.missing, 1);
+
+    // Now timetable is full -> next item places 0 and is kept (AC-34)
+    let res2 = svc.roadmap_save(None, "FullItem", 2, 120).await.unwrap();
+    assert_eq!(res2.placement.placed.len(), 0);
+    assert_eq!(res2.placement.missing, 2);
+    assert_eq!(svc.roadmap_list().await.unwrap().items.len(), 2);
+}
+
+#[tokio::test]
+async fn ac_39_40_41_goals_and_p08() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let y = svc.goal_save(None, GoalLevel::Year, None, "Year 1").await.unwrap();
+    let q = svc
+        .goal_save(None, GoalLevel::Quarter, Some(&y.id), "Quarter 1")
+        .await
+        .unwrap();
+    assert_eq!(q.progress_percent, None);
+
+    // P-08: week under year -> VALIDATION
+    let err = svc
+        .goal_save(None, GoalLevel::Week, Some(&y.id), "Bad parent")
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+
+    let w1 = svc
+        .goal_save(None, GoalLevel::Week, Some(&q.id), "Week 1")
+        .await
+        .unwrap();
+    let w2 = svc
+        .goal_save(None, GoalLevel::Week, Some(&q.id), "Week 2")
+        .await
+        .unwrap();
+    let w3 = svc
+        .goal_save(None, GoalLevel::Week, Some(&q.id), "Week 3")
+        .await
+        .unwrap();
+
+    svc.goal_set_achieved(&w1.id, true).await.unwrap();
+    let tree = svc.goal_tree().await.unwrap();
+    let q_now = tree.iter().find(|g| g.id == q.id).unwrap();
+    assert_eq!(q_now.progress_percent, Some(33));
+
+    svc.goal_set_achieved(&w2.id, true).await.unwrap();
+    svc.goal_set_achieved(&w3.id, true).await.unwrap();
+    let tree2 = svc.goal_tree().await.unwrap();
+    let q_now2 = tree2.iter().find(|g| g.id == q.id).unwrap();
+    assert_eq!(q_now2.progress_percent, Some(100));
+    assert!(!q_now2.achieved);
+
+    // AC-40: goal_to_task once
+    let w4 = svc
+        .goal_save(None, GoalLevel::Week, Some(&q.id), "Week 4")
+        .await
+        .unwrap();
+    let t = svc.goal_to_task(&w4.id).await.unwrap();
+    let dup = svc.goal_to_task(&w4.id).await.unwrap_err();
+    assert_eq!(dup.code, ErrorCode::Conflict);
+    svc.task_move(&t.id, Quadrant::Deadline, None, None)
+        .await
+        .unwrap();
+    svc.task_complete(&t.id).await.unwrap();
+    let tree3 = svc.goal_tree().await.unwrap();
+    // Completing task doesn't auto-tick goal
+    let w4_after = tree3.iter().find(|g| g.id == w4.id).unwrap();
+    assert!(!w4_after.achieved);
+    assert_eq!(tree3.len(), 6);
+
+    // AC-41: delete year cascades 1 + 1 + 4 = 6 goals
+    let wrong_cnt = svc.goal_delete(&y.id, 1).await.unwrap_err();
+    assert_eq!(wrong_cnt.code, ErrorCode::Conflict);
+    assert_eq!(wrong_cnt.details.count, Some(6));
+
+    let deleted = svc.goal_delete(&y.id, 6).await.unwrap();
+    assert_eq!(deleted, 6);
+    assert!(svc.goal_tree().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn p_01_p_02_p_03() {
+    let (svc, clock, _alarm, files) = setup().await;
+
+    // P-01
+    let t = svc.task_create("No due").await.unwrap();
+    let err = svc
+        .task_move(&t.id, Quadrant::Important, None, None)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+
+    // P-02
+    svc.task_update(
+        &t.id,
+        TaskPatch {
+            link: Some(Some("javascript:alert(1)".into())),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let bad_link = svc.task_open_link(&t.id).await.unwrap_err();
+    assert_eq!(bad_link.code, ErrorCode::Unsupported);
+    assert!(files.opened_urls.lock().unwrap().is_empty());
+
+    svc.task_update(
+        &t.id,
+        TaskPatch {
+            link: Some(Some("https://rust-lang.org".into())),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    svc.task_open_link(&t.id).await.unwrap();
+    assert_eq!(files.opened_urls.lock().unwrap().len(), 1);
+
+    // P-03
+    svc.settings_update(SettingsPatch {
+        default_penalty_overdue: Some(Some("Phạt".into())),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let due = local_ms(2026, 12, 16, 14, 0, 0);
+    svc.task_move(&t.id, Quadrant::Deadline, Some(due), None)
+        .await
+        .unwrap();
+    clock.set_local(2026, 12, 16, 14, 0, 1);
+    svc.run_scheduler().await.unwrap();
+    let list = svc.task_list(None).await.unwrap();
+    let pid = list.pending_penalties[0].id.clone();
+    let served = svc.penalty_serve(&pid).await.unwrap();
+    assert_eq!(served.state, PenaltyState::Served);
+    let err_again = svc.penalty_serve(&pid).await.unwrap_err();
+    assert_eq!(err_again.code, ErrorCode::Conflict);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(24))]
+    #[test]
+    fn p_07_placement_invariants(
+        seed in 1u64..1000,
+        priority in 1i64..=3,
+        session_slots in 2i64..=8, // 30..=120 min in 15m steps
+        night in any::<bool>(),
+    ) {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let (mut plat, _clock, _alarm, _secrets, _files, _events) = Platform::fake_windows();
+            plat.random = Arc::new(self_manager_core::platform::FakeRandom::new(seed));
+            let svc = CoreService::open_in_memory("PropWin", Arc::new(plat)).await.unwrap();
+            svc.settings_update(SettingsPatch { night_enabled: Some(night), ..Default::default() }).await.unwrap();
+            let tt = svc.timetable_create(Some("TT")).await.unwrap();
+            let cat = svc.category_save(None, "Fixed", 1).await.unwrap();
+            let fixed = svc.event_save(EventSaveInput {
+                id: None,
+                timetable_id: tt.id.clone(),
+                category_id: cat.id,
+                weekday: 1,
+                start: "07:00".into(),
+                end: "09:00".into(),
+                note: None,
+            }).await.unwrap();
+            svc.timetable_activate(&tt.id).await.unwrap();
+
+            let mins = session_slots * 15;
+            let _res = svc.roadmap_save(None, "PropItem", priority, mins).await.unwrap();
+            let week = svc.timetable_week().await.unwrap();
+
+            // Fixed event untouched
+            prop_assert!(week.events.iter().any(|e| e.id == fixed.event.id && e.start.as_deref() == Some("07:00")));
+            // No event has any issues (no overlap, no outside day part)
+            for ev in &week.events {
+                prop_assert!(ev.issues.is_empty(), "event has issues: {:?}", ev.issues);
+            }
+            Ok(())
+        })?;
+    }
+}

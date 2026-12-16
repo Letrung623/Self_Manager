@@ -1,0 +1,402 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use chrono::{DateTime, FixedOffset, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use rand::RngExt;
+
+use crate::error::{AppError, AppResult};
+
+pub trait Clock: Send + Sync {
+    fn now_ms(&self) -> i64;
+    fn local_offset_secs(&self) -> i32;
+
+    fn local_datetime(&self) -> DateTime<FixedOffset> {
+        let offset = FixedOffset::east_opt(self.local_offset_secs())
+            .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+        let dt = DateTime::<Utc>::from_timestamp_millis(self.now_ms())
+            .unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap());
+        dt.with_timezone(&offset)
+    }
+
+    fn today(&self) -> NaiveDate {
+        self.local_datetime().date_naive()
+    }
+
+    fn today_str(&self) -> String {
+        self.today().format("%Y-%m-%d").to_string()
+    }
+
+    fn date_of_ms(&self, utc_ms: i64) -> NaiveDate {
+        let offset = FixedOffset::east_opt(self.local_offset_secs())
+            .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+        let dt = DateTime::<Utc>::from_timestamp_millis(utc_ms)
+            .unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap());
+        dt.with_timezone(&offset).date_naive()
+    }
+
+    fn date_str_of_ms(&self, utc_ms: i64) -> String {
+        self.date_of_ms(utc_ms).format("%Y-%m-%d").to_string()
+    }
+
+    fn midnight_ms(&self, date: NaiveDate) -> i64 {
+        let offset = FixedOffset::east_opt(self.local_offset_secs())
+            .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+        let naive = NaiveDateTime::new(date, NaiveTime::from_hms_opt(0, 0, 0).unwrap());
+        offset
+            .from_local_datetime(&naive)
+            .earliest()
+            .unwrap_or_else(|| offset.from_utc_datetime(&naive))
+            .timestamp_millis()
+    }
+}
+
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now_ms(&self) -> i64 {
+        Utc::now().timestamp_millis()
+    }
+
+    fn local_offset_secs(&self) -> i32 {
+        Local::now().offset().local_minus_utc()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FakeClock {
+    now_ms: Arc<AtomicI64>,
+    offset_secs: i32,
+}
+
+impl FakeClock {
+    pub fn new(now_ms: i64, offset_secs: i32) -> Self {
+        Self {
+            now_ms: Arc::new(AtomicI64::new(now_ms)),
+            offset_secs,
+        }
+    }
+
+    /// Wed 16/12/2026 13:00 local (+07:00)
+    pub fn spec_default() -> Self {
+        let offset = 7 * 3600;
+        let fixed = FixedOffset::east_opt(offset).unwrap();
+        let dt = fixed
+            .with_ymd_and_hms(2026, 12, 16, 13, 0, 0)
+            .single()
+            .unwrap();
+        Self::new(dt.timestamp_millis(), offset)
+    }
+
+    pub fn set_ms(&self, ms: i64) {
+        self.now_ms.store(ms, Ordering::SeqCst);
+    }
+
+    pub fn advance_ms(&self, delta_ms: i64) {
+        self.now_ms.fetch_add(delta_ms, Ordering::SeqCst);
+    }
+
+    pub fn set_local(&self, y: i32, m: u32, d: u32, hh: u32, mm: u32, ss: u32) {
+        let fixed = FixedOffset::east_opt(self.offset_secs).unwrap();
+        let dt = fixed
+            .with_ymd_and_hms(y, m, d, hh, mm, ss)
+            .single()
+            .unwrap();
+        self.set_ms(dt.timestamp_millis());
+    }
+}
+
+impl Clock for FakeClock {
+    fn now_ms(&self) -> i64 {
+        self.now_ms.load(Ordering::SeqCst)
+    }
+
+    fn local_offset_secs(&self) -> i32 {
+        self.offset_secs
+    }
+}
+
+pub trait RandomSource: Send + Sync {
+    fn fill_bytes(&self, dest: &mut [u8]);
+    fn gen_range_usize(&self, upper_exclusive: usize) -> usize;
+    fn new_uuid_v7(&self, now_ms: i64) -> String;
+}
+
+pub struct OsRandom;
+
+impl RandomSource for OsRandom {
+    fn fill_bytes(&self, dest: &mut [u8]) {
+        rand::rng().fill(dest);
+    }
+
+    fn gen_range_usize(&self, upper_exclusive: usize) -> usize {
+        if upper_exclusive <= 1 {
+            return 0;
+        }
+        rand::rng().random_range(0..upper_exclusive)
+    }
+
+    fn new_uuid_v7(&self, now_ms: i64) -> String {
+        let secs = (now_ms.max(0) as u64) / 1000;
+        let nanos = ((now_ms.max(0) as u64) % 1000) * 1_000_000;
+        let ts = uuid::Timestamp::from_unix(uuid::NoContext, secs, nanos as u32);
+        uuid::Uuid::new_v7(ts).to_string()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FakeRandom {
+    counter: Arc<AtomicU64>,
+}
+
+impl FakeRandom {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            counter: Arc::new(AtomicU64::new(seed)),
+        }
+    }
+}
+
+impl RandomSource for FakeRandom {
+    fn fill_bytes(&self, dest: &mut [u8]) {
+        for b in dest.iter_mut() {
+            let v = self.counter.fetch_add(1, Ordering::SeqCst);
+            *b = ((v.wrapping_mul(6364136223846793005).wrapping_add(1)) >> 32) as u8;
+        }
+    }
+
+    fn gen_range_usize(&self, upper_exclusive: usize) -> usize {
+        if upper_exclusive <= 1 {
+            return 0;
+        }
+        let v = self.counter.fetch_add(1, Ordering::SeqCst) as usize;
+        v % upper_exclusive
+    }
+
+    fn new_uuid_v7(&self, now_ms: i64) -> String {
+        let seq = self.counter.fetch_add(1, Ordering::SeqCst);
+        let mut bytes = [0u8; 16];
+        let ts = now_ms.max(0) as u64;
+        bytes[0] = ((ts >> 40) & 0xff) as u8;
+        bytes[1] = ((ts >> 32) & 0xff) as u8;
+        bytes[2] = ((ts >> 24) & 0xff) as u8;
+        bytes[3] = ((ts >> 16) & 0xff) as u8;
+        bytes[4] = ((ts >> 8) & 0xff) as u8;
+        bytes[5] = (ts & 0xff) as u8;
+        bytes[6] = 0x70 | (((seq >> 8) & 0x0f) as u8);
+        bytes[7] = (seq & 0xff) as u8;
+        bytes[8] = 0x80;
+        bytes[9..16].copy_from_slice(&seq.to_be_bytes()[1..8]);
+        uuid::Uuid::from_bytes(bytes).to_string()
+    }
+}
+
+pub trait Alarm: Send + Sync {
+    fn schedule_phase_ends(&self, ends_at_ms: &[i64]);
+    fn cancel_all(&self);
+    fn ring_and_notify(&self, title: &str, body: &str);
+    fn is_ready(&self) -> bool;
+}
+
+#[derive(Default)]
+pub struct FakeAlarm {
+    pub scheduled: Mutex<Vec<i64>>,
+    pub rings: Mutex<Vec<(String, String)>>,
+    pub ready: Mutex<bool>,
+}
+
+impl FakeAlarm {
+    pub fn new(ready: bool) -> Self {
+        Self {
+            scheduled: Mutex::new(Vec::new()),
+            rings: Mutex::new(Vec::new()),
+            ready: Mutex::new(ready),
+        }
+    }
+}
+
+impl Alarm for FakeAlarm {
+    fn schedule_phase_ends(&self, ends_at_ms: &[i64]) {
+        *self.scheduled.lock().unwrap() = ends_at_ms.to_vec();
+    }
+
+    fn cancel_all(&self) {
+        self.scheduled.lock().unwrap().clear();
+    }
+
+    fn ring_and_notify(&self, title: &str, body: &str) {
+        self.rings
+            .lock()
+            .unwrap()
+            .push((title.to_string(), body.to_string()));
+    }
+
+    fn is_ready(&self) -> bool {
+        *self.ready.lock().unwrap()
+    }
+}
+
+pub trait Secrets: Send + Sync {
+    fn get_secret(&self, name: &str) -> AppResult<Option<Vec<u8>>>;
+    fn set_secret(&self, name: &str, value: &[u8]) -> AppResult<()>;
+    fn delete_secret(&self, name: &str) -> AppResult<()>;
+}
+
+#[derive(Default)]
+pub struct FakeSecrets {
+    store: Mutex<HashMap<String, Vec<u8>>>,
+}
+
+impl Secrets for FakeSecrets {
+    fn get_secret(&self, name: &str) -> AppResult<Option<Vec<u8>>> {
+        Ok(self.store.lock().unwrap().get(name).cloned())
+    }
+
+    fn set_secret(&self, name: &str, value: &[u8]) -> AppResult<()> {
+        self.store
+            .lock()
+            .unwrap()
+            .insert(name.to_string(), value.to_vec());
+        Ok(())
+    }
+
+    fn delete_secret(&self, name: &str) -> AppResult<()> {
+        self.store.lock().unwrap().remove(name);
+        Ok(())
+    }
+}
+
+pub trait Ocr: Send + Sync {
+    fn extract_text_cells(&self, image_bytes: &[u8]) -> AppResult<Vec<OcrCell>>;
+}
+
+#[derive(Debug, Clone)]
+pub struct OcrCell {
+    pub row: usize,
+    pub col: usize,
+    pub row_span: usize,
+    pub text: String,
+}
+
+pub struct UnavailableOcr;
+
+impl Ocr for UnavailableOcr {
+    fn extract_text_cells(&self, _image_bytes: &[u8]) -> AppResult<Vec<OcrCell>> {
+        Err(AppError::unsupported(
+            "Máy chưa cài bộ đọc ảnh Tesseract. In lịch ra PDF rồi tải file sẽ đọc chính xác hơn.",
+            "ocr_unavailable",
+        ))
+    }
+}
+
+#[derive(Default)]
+pub struct FakeOcr {
+    pub cells: Mutex<Vec<OcrCell>>,
+}
+
+impl Ocr for FakeOcr {
+    fn extract_text_cells(&self, _image_bytes: &[u8]) -> AppResult<Vec<OcrCell>> {
+        Ok(self.cells.lock().unwrap().clone())
+    }
+}
+
+pub trait Files: Send + Sync {
+    fn open_external_url(&self, url: &str) -> AppResult<()>;
+    fn open_system_settings(&self, kind: &str) -> AppResult<()>;
+}
+
+#[derive(Default)]
+pub struct FakeFiles {
+    pub opened_urls: Mutex<Vec<String>>,
+}
+
+impl Files for FakeFiles {
+    fn open_external_url(&self, url: &str) -> AppResult<()> {
+        self.opened_urls.lock().unwrap().push(url.to_string());
+        Ok(())
+    }
+
+    fn open_system_settings(&self, kind: &str) -> AppResult<()> {
+        Err(AppError::unsupported(
+            format!("Không hỗ trợ mở cài đặt '{kind}' trong môi trường kiểm thử"),
+            "unsupported_settings",
+        ))
+    }
+}
+
+pub trait Discovery: Send + Sync {
+    fn is_supported(&self) -> bool {
+        false
+    }
+}
+
+pub struct NoopDiscovery;
+impl Discovery for NoopDiscovery {}
+
+pub trait Qr: Send + Sync {
+    fn render_svg(&self, payload: &str) -> AppResult<String>;
+}
+
+pub struct LocalQr;
+impl Qr for LocalQr {
+    fn render_svg(&self, payload: &str) -> AppResult<String> {
+        let code = qrcode::QrCode::new(payload.as_bytes())
+            .map_err(|_| AppError::validation("Không thể tạo mã QR", "qr_encode_failed"))?;
+        Ok(code.render::<qrcode::render::svg::Color>().build())
+    }
+}
+
+pub trait EventSink: Send + Sync {
+    fn emit(&self, event_name: &str, payload: serde_json::Value);
+}
+
+#[derive(Default)]
+pub struct RecordingEventSink {
+    pub events: Mutex<Vec<(String, serde_json::Value)>>,
+}
+
+impl EventSink for RecordingEventSink {
+    fn emit(&self, event_name: &str, payload: serde_json::Value) {
+        self.events
+            .lock()
+            .unwrap()
+            .push((event_name.to_string(), payload));
+    }
+}
+
+pub struct Platform {
+    pub clock: Arc<dyn Clock>,
+    pub random: Arc<dyn RandomSource>,
+    pub alarm: Arc<dyn Alarm>,
+    pub secrets: Arc<dyn Secrets>,
+    pub ocr: Arc<dyn Ocr>,
+    pub files: Arc<dyn Files>,
+    pub discovery: Arc<dyn Discovery>,
+    pub qr: Arc<dyn Qr>,
+    pub events: Arc<dyn EventSink>,
+    pub platform_name: &'static str,
+}
+
+impl Platform {
+    pub fn fake_windows() -> (Self, Arc<FakeClock>, Arc<FakeAlarm>, Arc<FakeSecrets>, Arc<FakeFiles>, Arc<RecordingEventSink>) {
+        let clock = Arc::new(FakeClock::spec_default());
+        let random = Arc::new(FakeRandom::new(1));
+        let alarm = Arc::new(FakeAlarm::new(true));
+        let secrets = Arc::new(FakeSecrets::default());
+        let files = Arc::new(FakeFiles::default());
+        let events = Arc::new(RecordingEventSink::default());
+        let plat = Self {
+            clock: clock.clone(),
+            random,
+            alarm: alarm.clone(),
+            secrets: secrets.clone(),
+            ocr: Arc::new(UnavailableOcr),
+            files: files.clone(),
+            discovery: Arc::new(NoopDiscovery),
+            qr: Arc::new(LocalQr),
+            events: events.clone(),
+            platform_name: "windows",
+        };
+        (plat, clock, alarm, secrets, files, events)
+    }
+}
