@@ -1,0 +1,25 @@
+[package]
+name = "self_manager_app"
+version.workspace = true
+edition.workspace = true
+
+[build-dependencies]
+tauri-build = "2.5.6"
+
+[dependencies]
+self_manager_core = { path = "../core" }
+tauri = { version = "2.13.1", features = ["tray-icon"] }
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-notification = "2.8.1"
+tauri-plugin-single-instance = "2.5.5"
+keyring = { version = "4.2.0", features = ["windows-native-keyring-store"] }
+tokio = { version = "1.54.2", features = ["full"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+chrono = "0.4.46"
+uuid = { version = "1.29.3", features = ["v7"] }
+url = "2"
+
+[dev-dependencies]
+jsonschema = "0.66.1"
+tempfile = "3"
