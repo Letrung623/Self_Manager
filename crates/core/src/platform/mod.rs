@@ -342,14 +342,29 @@ impl Files for FakeFiles {
     }
 }
 
+/// Called with the first 16 hex digits of a certificate fingerprint and where it was seen.
+pub type PeerFound = Box<dyn Fn(String, Vec<std::net::SocketAddr>) + Send + Sync>;
+
+/// Finds other devices on the local network. Nothing but the id and the port is announced.
 pub trait Discovery: Send + Sync {
-    fn is_supported(&self) -> bool {
-        false
-    }
+    fn start(&self, id: &str, port: u16, found: PeerFound) -> AppResult<()>;
+    fn stop(&self);
+    /// Addresses of this device on local networks.
+    fn local_addresses(&self) -> Vec<std::net::IpAddr>;
 }
 
 pub struct NoopDiscovery;
-impl Discovery for NoopDiscovery {}
+impl Discovery for NoopDiscovery {
+    fn start(&self, _id: &str, _port: u16, _found: PeerFound) -> AppResult<()> {
+        Ok(())
+    }
+
+    fn stop(&self) {}
+
+    fn local_addresses(&self) -> Vec<std::net::IpAddr> {
+        vec![std::net::Ipv4Addr::LOCALHOST.into()]
+    }
+}
 
 pub trait Qr: Send + Sync {
     fn render_svg(&self, payload: &str) -> AppResult<String>;

@@ -56,7 +56,7 @@ fn find_cmd<'a>(contract: &'a Value, name: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("command {name} not found in commands.json"))
 }
 
-async fn call_ok(svc: &CoreService, contract: &Value, name: &str, input: Value) -> Value {
+async fn call_ok(svc: &Arc<CoreService>, contract: &Value, name: &str, input: Value) -> Value {
     let cmd = find_cmd(contract, name);
     validate_against(contract, &cmd["input"], &input, &format!("{name} input"));
     let out = dispatch_json(svc, name, input)
@@ -67,7 +67,7 @@ async fn call_ok(svc: &CoreService, contract: &Value, name: &str, input: Value) 
 }
 
 async fn call_err(
-    svc: &CoreService,
+    svc: &Arc<CoreService>,
     contract: &Value,
     name: &str,
     input: Value,
@@ -98,12 +98,12 @@ async fn call_err(
     err_val
 }
 
-async fn setup() -> (CoreService, Arc<FakeClock>, Value) {
+async fn setup() -> (Arc<CoreService>, Arc<FakeClock>, Value) {
     let (plat, clock, _alarm, _secrets, _files, _events) = Platform::fake_windows();
     let svc = CoreService::open_in_memory("ContractWin", Arc::new(plat))
         .await
         .unwrap();
-    (svc, clock, load_contract())
+    (Arc::new(svc), clock, load_contract())
 }
 
 #[tokio::test]
@@ -771,4 +771,88 @@ async fn contract_timetable_import() {
         &svc, &c, "timetable.import", json!({ "source": blank.to_str().unwrap() }), "VALIDATION",
     )
     .await;
+}
+
+/// Shows the pairing code itself instead of a picture of it.
+struct PlainQr;
+impl self_manager_core::platform::Qr for PlainQr {
+    fn render_svg(&self, payload: &str) -> self_manager_core::error::AppResult<String> {
+        Ok(payload.to_string())
+    }
+}
+
+struct NoNetwork;
+impl self_manager_core::platform::Discovery for NoNetwork {
+    fn start(
+        &self,
+        _id: &str,
+        _port: u16,
+        _found: self_manager_core::platform::PeerFound,
+    ) -> self_manager_core::error::AppResult<()> {
+        Ok(())
+    }
+    fn stop(&self) {}
+    fn local_addresses(&self) -> Vec<std::net::IpAddr> {
+        Vec::new()
+    }
+}
+
+async fn device(name: &str, online: bool) -> Arc<CoreService> {
+    let (mut plat, ..) = Platform::fake_windows();
+    plat.random = Arc::new(self_manager_core::platform::OsRandom);
+    plat.qr = Arc::new(PlainQr);
+    if !online {
+        plat.discovery = Arc::new(NoNetwork);
+    }
+    Arc::new(CoreService::open_in_memory(name, Arc::new(plat)).await.unwrap())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn contract_pairing() {
+    let c = load_contract();
+    let (a, b) = (device("Laptop", true).await, device("Máy bàn", true).await);
+    let offline = device("Không mạng", false).await;
+    call_err(&offline, &c, "pair.offer", json!({}), "NETWORK").await;
+
+    let qr = call_ok(&a, &c, "pair.offer", json!({})).await["qr_svg"].as_str().unwrap().to_string();
+    call_err(&b, &c, "pair.accept", json!({ "qr": "xin chào" }), "VALIDATION").await;
+    let newer = qr.replacen("\"v\":1", "\"v\":2", 1);
+    call_err(&b, &c, "pair.accept", json!({ "qr": newer }), "VERSION").await;
+    let mut closed: Value = serde_json::from_str(&qr).unwrap();
+    closed["fingerprint"] = json!("cd".repeat(32));
+    call_err(&b, &c, "pair.accept", json!({ "qr": closed.to_string() }), "NETWORK").await;
+    call_ok(&a, &c, "pair.stopOffer", json!({})).await;
+    call_err(&b, &c, "pair.accept", json!({ "qr": qr }), "AUTH_FAILED").await;
+
+    for (svc, pin) in [(&a, "111111"), (&b, "222222")] {
+        call_ok(svc, &c, "diary.setup", json!({ "pin": pin })).await;
+    }
+    let offer = call_ok(&a, &c, "pair.offer", json!({})).await;
+    let accepted = call_ok(&b, &c, "pair.accept", json!({ "qr": offer["qr_svg"] })).await;
+    assert_eq!(accepted["state"], "diary_pins_required");
+    let id = &accepted["pairing_id"];
+    let pins = |id: &Value, other: &str| {
+        json!({ "pairing_id": id, "own_pin": "222222", "other_pin": other })
+    };
+    call_err(&b, &c, "pair.resolveDiary", pins(&json!("khong-co"), "111111"), "NOT_FOUND").await;
+    call_err(&b, &c, "pair.resolveDiary", pins(id, "999999"), "AUTH_FAILED").await;
+    call_ok(&b, &c, "pair.resolveDiary", pins(id, "111111")).await;
+    call_err(&b, &c, "pair.cancel", json!({ "pairing_id": id }), "NOT_FOUND").await;
+
+    let status = call_ok(&b, &c, "sync.status", json!({})).await;
+    let device_id = status["devices"][0]["id"].clone();
+    call_ok(&b, &c, "pair.revoke", json!({ "device_id": device_id })).await;
+    call_err(&b, &c, "pair.revoke", json!({ "device_id": device_id }), "NOT_FOUND").await;
+}
+
+#[tokio::test]
+async fn every_contract_command_is_dispatched() {
+    let (svc, _clock, c) = setup().await;
+    for cmd in c["commands"].as_array().unwrap() {
+        let name = cmd["name"].as_str().unwrap();
+        // An unknown field is refused before anything happens.
+        let err = dispatch_json(&svc, name, json!({ "khong_co": 1 })).await.unwrap_err();
+        let err = serde_json::to_value(&err).unwrap();
+        assert_eq!(err["code"], "VALIDATION", "{name}: {err}");
+    }
 }

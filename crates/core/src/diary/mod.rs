@@ -462,7 +462,10 @@ impl CoreService {
             AppError::conflict("Không có trang nhật ký nào cần gộp", "nothing_to_unify")
         })?;
         drop(tx);
-        let (old, new) = self.open_both(&stray, own_pin, &primary, other_pin).await?;
+        let secret = |k: &KeyRow| keys::device_secret(self.plat.secrets.as_ref(), k);
+        let (own, other) = (secret(&stray)?, secret(&primary)?);
+        let (old, new) =
+            self.open_both((&stray, own, own_pin), (&primary, other, other_pin)).await?;
         let mut tx = self.pool.begin().await?;
         pages::rekey(&mut tx, (&stray.id, &old), (&primary.id, &new), &self.plat).await?;
         keys::set_status(&mut tx, &stray.id, "retired", now).await?;
@@ -475,17 +478,15 @@ impl CoreService {
     /// Checks two PINs as one attempt, so that neither can be guessed separately.
     pub(crate) async fn open_both(
         &self,
-        own: &KeyRow,
-        own_pin: &str,
-        other: &KeyRow,
-        other_pin: &str,
+        own: (&KeyRow, Option<Vec<u8>>, &str),
+        other: (&KeyRow, Option<Vec<u8>>, &str),
     ) -> AppResult<(Key, Key)> {
         let now = self.plat.clock.now_ms();
         let mut tx = self.pool.begin().await?;
         check_allowed(&mut tx, Attempt::Pin, now).await?;
         let mut opened = Vec::new();
-        for (row, pin) in [(own, own_pin), (other, other_pin)] {
-            if let Some(secret) = keys::device_secret(self.plat.secrets.as_ref(), row)? {
+        for (row, secret, pin) in [own, other] {
+            if let Some(secret) = secret {
                 opened.extend(keys::unwrap_with_pin(row, &secret, pin).await?);
             }
         }

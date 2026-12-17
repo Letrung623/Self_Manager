@@ -128,15 +128,6 @@ fn backup_primary(rows: &[TableRow]) -> Option<&TableRow> {
         .min_by_key(|r| (r.row.get("created_at").and_then(Value::as_i64), col(r, "id").to_string()))
 }
 
-fn key_row(r: &TableRow) -> Option<keys::KeyRow> {
-    Some(keys::KeyRow {
-        id: col(r, "id").to_string(),
-        pin_wrap: None,
-        recovery_wrap: r.row.get("recovery_wrap")?.as_str().and_then(crypto::unhex),
-        kdf: serde_json::from_str(col(r, "kdf")).ok()?,
-    })
-}
-
 impl CoreService {
     pub async fn backup_export(&self, password: &str, destination: &str) -> AppResult<bool> {
         if !(8..=200).contains(&password.chars().count()) {
@@ -185,7 +176,7 @@ impl CoreService {
         let mut tx = self.pool.begin().await?;
         let local = keys::primary(&mut tx).await?;
         Ok(match (local, backup_primary(&content.rows)) {
-            (Some(l), Some(b)) if l.id != col(b, "id") => match key_row(b) {
+            (Some(l), Some(b)) if l.id != col(b, "id") => match keys::from_table_row(b) {
                 Some(k) if k.recovery_wrap.is_some() => DiaryPlan::Convert(Box::new(k)),
                 _ => DiaryPlan::Unreadable,
             },

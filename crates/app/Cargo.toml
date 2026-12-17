@@ -22,6 +22,8 @@ url = "2"
 image = { version = "0.25.10", default-features = false }
 libloading = "0.9.1"
 pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "image_latest", "thread_safe"] }
+mdns-sd = "0.23.0"
+if-addrs = "0.16.0"
 
 [dev-dependencies]
 jsonschema = "0.66.1"

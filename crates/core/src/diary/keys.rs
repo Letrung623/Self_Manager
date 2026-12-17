@@ -10,7 +10,7 @@ use crate::crypto::{self, KdfParams, Key};
 use crate::db::{device_id, make_stamp, next_local_seq, stamp_map};
 use crate::error::{AppError, AppResult};
 use crate::platform::{Platform, RandomSource, Secrets};
-use crate::sync::merge::{stamp_update, WRAPS_UNIT};
+use crate::sync::merge::{stamp_update, TableRow, WRAPS_UNIT};
 
 const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -52,6 +52,13 @@ pub async fn primary(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Option<KeyRo
     r.map(to_row).transpose()
 }
 
+/// Every key that still opens something.
+pub async fn live_ids(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar("SELECT id FROM diary_key WHERE status != 'erased' ORDER BY id")
+        .fetch_all(&mut **tx)
+        .await?)
+}
+
 pub async fn get(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<Option<KeyRow>> {
     let r: Option<KeyDbRow> = sqlx::query_as(
         "SELECT id, pin_wrap, recovery_wrap, kdf FROM diary_key WHERE id = ? AND status != 'erased'",
@@ -60,6 +67,17 @@ pub async fn get(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<Option
     .fetch_optional(&mut **tx)
     .await?;
     r.map(to_row).transpose()
+}
+
+/// Reads a key that came from a backup or a peer and is not in the database.
+pub fn from_table_row(r: &TableRow) -> Option<KeyRow> {
+    let text = |c: &str| r.row.get(c).and_then(Value::as_str);
+    Some(KeyRow {
+        id: text("id")?.to_string(),
+        pin_wrap: text("pin_wrap").and_then(crypto::unhex),
+        recovery_wrap: text("recovery_wrap").and_then(crypto::unhex),
+        kdf: serde_json::from_str(text("kdf")?).ok()?,
+    })
 }
 
 pub fn secret_name(key_id: &str) -> String {

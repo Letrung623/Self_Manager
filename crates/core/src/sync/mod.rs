@@ -1,5 +1,9 @@
-//! Device sync: row merge, pairing and the LAN engine.
+//! Device sync: row merge, pairing and the local-network engine.
 
+pub mod engine;
 pub mod merge;
+pub mod pairing;
+pub mod tls;
+pub mod wire;
 
-pub struct SyncEngine;
+pub use engine::SyncEngine;

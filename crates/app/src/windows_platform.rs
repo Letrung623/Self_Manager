@@ -1,10 +1,12 @@
+use std::net::{IpAddr, SocketAddr};
 use std::process::Command;
 use std::sync::Mutex;
 
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{
-    Alarm, Discovery, EventSink, Files, Qr, LocalQr, Secrets,
+    Alarm, Discovery, EventSink, Files, LocalQr, PeerFound, Qr, Secrets,
 };
+use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 
@@ -157,8 +159,68 @@ impl Files for WindowsFiles {
     }
 }
 
-pub struct WindowsDiscovery;
-impl Discovery for WindowsDiscovery {}
+const SERVICE_TYPE: &str = "_selfmanager._tcp.local.";
+
+/// Announces and finds devices over mDNS. The announcement holds an id and a port, never a name.
+#[derive(Default)]
+pub struct WindowsDiscovery {
+    daemon: Mutex<Option<ServiceDaemon>>,
+}
+
+fn mdns_error(e: mdns_sd::Error) -> AppError {
+    AppError::network(format!("Không tìm được thiết bị trong mạng: {e}"), "mdns_failed")
+}
+
+impl Discovery for WindowsDiscovery {
+    fn start(&self, id: &str, port: u16, found: PeerFound) -> AppResult<()> {
+        let daemon = ServiceDaemon::new().map_err(mdns_error)?;
+        let props = [("v", "1"), ("id", id)];
+        let info = ServiceInfo::new(SERVICE_TYPE, id, &format!("{id}.local."), "", port, &props[..])
+            .map_err(mdns_error)?
+            .enable_addr_auto();
+        let events = daemon.browse(SERVICE_TYPE).map_err(mdns_error)?;
+        daemon.register(info).map_err(mdns_error)?;
+        let own = id.to_string();
+        std::thread::spawn(move || {
+            // Ends when the daemon shuts down.
+            while let Ok(event) = events.recv() {
+                let ServiceEvent::ServiceResolved(peer) = event else { continue };
+                let Some(peer_id) = peer.get_property_val_str("id") else { continue };
+                if peer_id == own {
+                    continue;
+                }
+                let addrs: Vec<SocketAddr> = peer
+                    .get_addresses_v4()
+                    .into_iter()
+                    .map(|ip| SocketAddr::new(ip.into(), peer.get_port()))
+                    .collect();
+                if !addrs.is_empty() {
+                    found(peer_id.to_string(), addrs);
+                }
+            }
+        });
+        if let Some(old) = self.daemon.lock().unwrap().replace(daemon) {
+            let _ = old.shutdown();
+        }
+        Ok(())
+    }
+
+    fn stop(&self) {
+        if let Some(daemon) = self.daemon.lock().unwrap().take() {
+            let _ = daemon.shutdown();
+        }
+    }
+
+    fn local_addresses(&self) -> Vec<IpAddr> {
+        if_addrs::get_if_addrs()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|i| !i.is_loopback() && !i.is_link_local())
+            .map(|i| i.ip())
+            .filter(|ip| matches!(ip, IpAddr::V4(v4) if v4.is_private()))
+            .collect()
+    }
+}
 
 pub struct TauriEventSink {
     app: AppHandle,

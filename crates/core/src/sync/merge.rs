@@ -157,11 +157,25 @@ pub async fn export_rows(
             .fetch_all(&mut **tx)
             .await?;
         for (raw,) in rows {
-            let row = serde_json::from_str(&raw).map_err(|_| bad_row("row_not_json"))?;
+            let mut row = serde_json::from_str(&raw).map_err(|_| bad_row("row_not_json"))?;
+            derive_updated(&mut row)?;
             out.push(TableRow { table: t.name.to_string(), row });
         }
     }
     Ok(out)
+}
+
+/// `updated_at` follows from the newest stamp, so that equal data is equal on every device even
+/// when a clock was corrected in between.
+fn derive_updated(row: &mut Row) -> AppResult<()> {
+    let versions = versions_of(row)?;
+    if let Some(stamp) = versions.values().max()
+        && let (Some(wall), Some(device)) = (stamp_wall(stamp), stamp.splitn(3, ':').nth(2))
+    {
+        row.insert("updated_at".into(), wall.into());
+        row.insert("updated_by".into(), device.into());
+    }
+    Ok(())
 }
 
 fn versions_of(row: &Row) -> AppResult<BTreeMap<String, String>> {
@@ -276,6 +290,16 @@ async fn load_row(
         .await?;
     raw.map(|(s,)| serde_json::from_str(&s).map_err(|_| bad_row("row_not_json")))
         .transpose()
+}
+
+/// One row as it would be exported.
+pub async fn row_of(
+    tx: &mut Transaction<'_, Sqlite>,
+    name: &'static str,
+    id: &str,
+) -> AppResult<Option<TableRow>> {
+    let t = table(name).ok_or_else(|| bad_row("unknown_table"))?;
+    Ok(load_row(tx, t, id).await?.map(|row| TableRow { table: name.to_string(), row }))
 }
 
 async fn write_row(tx: &mut Transaction<'_, Sqlite>, t: &Table, row: &Row) -> AppResult<()> {

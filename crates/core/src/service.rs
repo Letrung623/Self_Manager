@@ -34,30 +34,28 @@ pub struct CoreService {
 }
 
 impl CoreService {
-    pub async fn open(db_path: &Path, device_name: &str, plat: Arc<Platform>) -> AppResult<Self> {
-        let pool = db::open_db(db_path, device_name, plat.clock.as_ref(), plat.random.as_ref()).await?;
-        let svc = Self {
+    /// A core over an already migrated database.
+    pub fn from_pool(pool: SqlitePool, plat: Arc<Platform>) -> Self {
+        Self {
             pool,
             plat,
             write_lock: Mutex::new(()),
             diary: Mutex::new(None),
             changes: watch::Sender::new(0),
             sync: OnceLock::new(),
-        };
+        }
+    }
+
+    pub async fn open(db_path: &Path, device_name: &str, plat: Arc<Platform>) -> AppResult<Self> {
+        let pool = db::open_db(db_path, device_name, plat.clock.as_ref(), plat.random.as_ref()).await?;
+        let svc = Self::from_pool(pool, plat);
         svc.run_scheduler().await?;
         Ok(svc)
     }
 
     pub async fn open_in_memory(device_name: &str, plat: Arc<Platform>) -> AppResult<Self> {
         let pool = db::open_in_memory(device_name, plat.clock.as_ref(), plat.random.as_ref()).await?;
-        let svc = Self {
-            pool,
-            plat,
-            write_lock: Mutex::new(()),
-            diary: Mutex::new(None),
-            changes: watch::Sender::new(0),
-            sync: OnceLock::new(),
-        };
+        let svc = Self::from_pool(pool, plat);
         svc.run_scheduler().await?;
         Ok(svc)
     }
@@ -579,21 +577,13 @@ impl CoreService {
         settings::app_state(&self.plat)
     }
 
-    pub async fn sync_status(&self) -> AppResult<SyncStatus> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = settings::get_sync_status(&mut tx).await?;
-        tx.commit().await?;
-        Ok(res)
-    }
-
     pub async fn device_rename(&self, name: &str) -> AppResult<SyncStatus> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
-        let res = settings::rename_device(&mut tx, name).await?;
+        settings::rename_device(&mut tx, name).await?;
         tx.commit().await?;
         self.emit_data_changed(&["sync"]);
-        Ok(res)
+        self.sync_status().await
     }
 
     pub fn system_open_settings(&self, kind: &str) -> AppResult<()> {

@@ -55,6 +55,32 @@ pub struct TaskMoveInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct PairAcceptInput {
+    pub qr: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairResolveInput {
+    pub pairing_id: String,
+    pub own_pin: String,
+    pub other_pin: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairCancelInput {
+    pub pairing_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairRevokeInput {
+    pub device_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct IdInput {
     pub id: String,
 }
@@ -601,6 +627,12 @@ dispatched! {
     diary_get => "diary.get",
     diary_save => "diary.save",
     diary_unify => "diary.unify",
+    pair_offer => "pair.offer",
+    pair_stopOffer => "pair.stopOffer",
+    pair_accept => "pair.accept",
+    pair_resolveDiary => "pair.resolveDiary",
+    pair_cancel => "pair.cancel",
+    pair_revoke => "pair.revoke",
     backup_export => "backup.export",
     backup_inspect => "backup.inspect",
     backup_restore => "backup.restore",
@@ -700,7 +732,7 @@ fn parse_input<T: for<'de> Deserialize<'de>>(val: Value, default_field: &str) ->
 }
 
 /// Pure JSON dispatcher used by contract tests against WebNOcode_DesignSystem.commands.json.
-pub async fn dispatch_json(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
+pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> AppResult<Value> {
     let to_val = |r: serde_json::Result<Value>| {
         r.map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))
     };
@@ -1009,6 +1041,35 @@ pub async fn dispatch_json(svc: &CoreService, name: &str, input: Value) -> AppRe
         "diary.unify" => {
             let inp: UnifyInput = parse_input(input, "own_pin")?;
             svc.diary_unify(&inp.own_pin, &inp.other_pin).await?;
+            Ok(json!({}))
+        }
+        "pair.offer" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            to_val(serde_json::to_value(svc.pair_offer().await?))
+        }
+        "pair.stopOffer" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            svc.pair_stop_offer().await;
+            Ok(json!({}))
+        }
+        "pair.accept" => {
+            let inp: PairAcceptInput = parse_input(input, "qr")?;
+            to_val(serde_json::to_value(svc.pair_accept(&inp.qr).await?))
+        }
+        "pair.resolveDiary" => {
+            let inp: PairResolveInput = parse_input(input, "own_pin")?;
+            to_val(serde_json::to_value(
+                svc.pair_resolve_diary(&inp.pairing_id, &inp.own_pin, &inp.other_pin).await?,
+            ))
+        }
+        "pair.cancel" => {
+            let inp: PairCancelInput = parse_input(input, "pairing_id")?;
+            svc.pair_cancel(&inp.pairing_id).await?;
+            Ok(json!({}))
+        }
+        "pair.revoke" => {
+            let inp: PairRevokeInput = parse_input(input, "device_id")?;
+            svc.pair_revoke(&inp.device_id).await?;
             Ok(json!({}))
         }
         "backup.export" => {

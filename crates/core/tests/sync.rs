@@ -1,0 +1,536 @@
+//! Several cores in one process, talking over real TLS on the loopback address.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use self_manager_core::diary::DiaryState;
+use self_manager_core::error::{AppResult, ErrorCode};
+use self_manager_core::platform::{
+    Clock, FakeClock, FakeSecrets, OsRandom, Platform, Qr, RecordingEventSink, Secrets,
+};
+use self_manager_core::service::CoreService;
+use self_manager_core::settings::{SettingsPatch, SyncProblem, SyncState};
+use self_manager_core::sync::merge::{export_rows, merge_rows, TableRow};
+use self_manager_core::sync::pairing::PairState;
+use self_manager_core::tasks::{Quadrant, TaskPatch};
+
+struct PlainQr;
+impl Qr for PlainQr {
+    fn render_svg(&self, payload: &str) -> AppResult<String> {
+        Ok(payload.to_string())
+    }
+}
+
+struct Node {
+    svc: Arc<CoreService>,
+    clock: Arc<FakeClock>,
+    secrets: Arc<FakeSecrets>,
+    events: Arc<RecordingEventSink>,
+}
+
+async fn node(name: &str) -> Node {
+    let (mut plat, clock, _a, secrets, _f, events) = Platform::fake_windows();
+    plat.qr = Arc::new(PlainQr);
+    plat.random = Arc::new(OsRandom);
+    let svc = Arc::new(CoreService::open_in_memory(name, Arc::new(plat)).await.unwrap());
+    Node { svc, clock, secrets, events }
+}
+
+/// Every synced row without this device's own bookkeeping.
+async fn dump(n: &Node) -> Vec<TableRow> {
+    let mut tx = n.svc.pool.begin().await.unwrap();
+    let mut rows = export_rows(&mut tx, 0).await.unwrap();
+    rows.sort_by(|a, b| (&a.table, a.row["id"].as_str()).cmp(&(&b.table, b.row["id"].as_str())));
+    rows
+}
+
+async fn until(what: &str, mut ok: impl AsyncFnMut() -> bool) {
+    for _ in 0..200 {
+        if ok().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("timed out: {what}");
+}
+
+async fn same_data(nodes: &[&Node]) {
+    until("devices hold the same data", async || {
+        let first = dump(nodes[0]).await;
+        for n in &nodes[1..] {
+            if dump(n).await != first {
+                return false;
+            }
+        }
+        true
+    })
+    .await;
+}
+
+async fn pair(shower: &Node, scanner: &Node) {
+    let qr = shower.svc.pair_offer().await.unwrap().qr_svg;
+    let r = scanner.svc.pair_accept(&qr).await.unwrap();
+    assert_eq!(r.state, PairState::Paired);
+}
+
+async fn title(n: &Node, id: &str) -> (String, Option<String>) {
+    let l = n.svc.task_list(None).await.unwrap();
+    let t = l.inbox.iter().find(|t| t.id == id).unwrap();
+    (t.title.clone(), t.note.clone())
+}
+
+fn patch(title: Option<&str>, note: Option<&str>) -> TaskPatch {
+    TaskPatch {
+        title: title.map(Into::into),
+        note: note.map(|n| Some(n.to_string())),
+        ..Default::default()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ac_49_two_devices_identical() {
+    let (a, b) = (node("Laptop").await, node("Máy bàn").await);
+    a.svc.task_create("Việc của A").await.unwrap();
+    b.svc.task_create("Việc của B").await.unwrap();
+    b.svc.timetable_create(Some("HK1")).await.unwrap();
+    a.svc.diary_setup("482913").await.unwrap();
+    a.svc.diary_save("2026-12-16", "Trang chung").await.unwrap();
+
+    assert_eq!(a.svc.sync_status().await.unwrap().state, SyncState::Unpaired);
+    pair(&a, &b).await;
+    same_data(&[&a, &b]).await;
+    for n in [&a, &b] {
+        until("status is synced", async || {
+            let s = n.svc.sync_status().await.unwrap();
+            s.state == SyncState::Synced && s.devices[0].connected
+        })
+        .await;
+    }
+    assert!(b.events.events.lock().unwrap().iter().any(|(n, _)| n == "sync_status_changed"));
+    assert_eq!(a.svc.sync_status().await.unwrap().devices[0].name, "Máy bàn");
+
+    // The diary opens with the same PIN on the other device.
+    until("the diary secret has arrived", async || {
+        b.svc.diary_status().await.unwrap().state == DiaryState::Locked
+    })
+    .await;
+    b.svc.diary_unlock("482913").await.unwrap();
+    assert_eq!(b.svc.diary_get("2026-12-16").await.unwrap().text, "Trang chung");
+
+    // Later changes arrive live, in both directions.
+    let t = b.svc.task_create("Thêm sau").await.unwrap();
+    until("live push", async || {
+        a.svc.task_list(None).await.unwrap().inbox.iter().any(|x| x.id == t.id)
+    })
+    .await;
+    a.svc.diary_change_pin("482913", "111222").await.unwrap();
+    b.svc.diary_lock("user").await;
+    until("the new PIN arrives", async || b.svc.diary_unlock("111222").await.is_ok()).await;
+    same_data(&[&a, &b]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ac_50_field_level_merge() {
+    let (a, b) = (node("A").await, node("B").await);
+    let t = a.svc.task_create("Gốc").await.unwrap();
+    pair(&a, &b).await;
+    same_data(&[&a, &b]).await;
+    // Offline on both sides.
+    a.svc.sync_stop();
+    b.svc.sync_stop();
+    a.clock.advance_ms(1000);
+    a.svc.task_update(&t.id, patch(Some("Tên mới"), None)).await.unwrap();
+    b.clock.advance_ms(2000);
+    b.svc.task_update(&t.id, patch(None, Some("Ghi chú"))).await.unwrap();
+    exchange(&a, &b).await;
+    for n in [&a, &b] {
+        assert_eq!(title(n, &t.id).await, ("Tên mới".into(), Some("Ghi chú".into())));
+    }
+    a.clock.advance_ms(10_000);
+    b.clock.advance_ms(20_000);
+    b.svc.task_update(&t.id, patch(Some("Của B, sau"), None)).await.unwrap();
+    a.svc.task_update(&t.id, patch(Some("Của A, trước"), None)).await.unwrap();
+    exchange(&a, &b).await;
+    for n in [&a, &b] {
+        assert_eq!(title(n, &t.id).await.0, "Của B, sau");
+    }
+}
+
+/// Merges everything both ways without the network.
+async fn exchange(a: &Node, b: &Node) {
+    for _ in 0..2 {
+        for (from, to) in [(a, b), (b, a)] {
+            let rows = dump(from).await;
+            let mut tx = to.svc.pool.begin().await.unwrap();
+            merge_rows(&mut tx, &rows, &to.svc.plat).await.unwrap();
+            tx.commit().await.unwrap();
+        }
+    }
+    assert_eq!(dump(a).await, dump(b).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ac_51_both_diary_edits_kept() {
+    let (a, b) = (node("Laptop").await, node("Máy bàn").await);
+    a.svc.diary_setup("482913").await.unwrap();
+    a.svc.diary_save("2026-12-16", "Đầu").await.unwrap();
+    pair(&a, &b).await;
+    same_data(&[&a, &b]).await;
+    until("locked", async || {
+        b.svc.diary_status().await.unwrap().state == DiaryState::Locked
+    })
+    .await;
+    b.svc.diary_unlock("482913").await.unwrap();
+    a.svc.sync_stop();
+    b.svc.sync_stop();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    for (n, text) in [(&a, "Viết trên laptop"), (&b, "Viết trên máy bàn")] {
+        n.clock.advance_ms(60_000);
+        n.svc.diary_get("2026-12-16").await.unwrap();
+        n.svc.diary_save("2026-12-16", text).await.unwrap();
+    }
+    exchange(&a, &b).await;
+    let ta = a.svc.diary_get("2026-12-16").await.unwrap().text;
+    let tb = b.svc.diary_get("2026-12-16").await.unwrap().text;
+    assert_eq!(ta, tb);
+    assert!(ta.contains("Viết trên laptop") && ta.contains("Viết trên máy bàn"), "{ta}");
+    assert!(ta.contains("--- Bản từ "));
+    exchange(&a, &b).await;
+    assert_eq!(a.svc.diary_get("2026-12-16").await.unwrap().text, ta);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ac_52_late_sync_voids_penalty() {
+    let (a, b) = (node("Laptop").await, node("Máy bàn").await);
+    a.svc
+        .settings_update(SettingsPatch {
+            default_penalty_overdue: Some(Some("Nhịn trà sữa".into())),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let t = a.svc.task_create("Nộp bài").await.unwrap();
+    let due = a.clock.now_ms() + 3_600_000;
+    a.svc.task_move(&t.id, Quadrant::Deadline, Some(due), None).await.unwrap();
+    exchange(&a, &b).await;
+    b.svc.task_complete(&t.id).await.unwrap(); // in time, offline
+    a.clock.advance_ms(2 * 3_600_000);
+    b.clock.advance_ms(2 * 3_600_000);
+    a.svc.run_scheduler().await.unwrap();
+    assert_eq!(a.svc.task_list(None).await.unwrap().pending_penalties.len(), 1);
+    pair(&a, &b).await;
+    until("the penalty is voided", async || {
+        a.svc.task_list(None).await.unwrap().pending_penalties.is_empty()
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ac_53_and_p_11_untrusted_peers_refused() {
+    let (a, b, c) = (node("A").await, node("B").await, node("C").await);
+    a.svc.task_create("Bí mật").await.unwrap();
+
+    for bad in ["", "xin chào", "{\"v\":1}"] {
+        assert_eq!(b.svc.pair_accept(bad).await.unwrap_err().code, ErrorCode::Validation);
+    }
+    // Another network address in a QR code is never dialled.
+    let qr = a.svc.pair_offer().await.unwrap().qr_svg;
+    let outside = qr.replace("127.0.0.1", "8.8.8.8");
+    assert_eq!(b.svc.pair_accept(&outside).await.unwrap_err().code, ErrorCode::Validation);
+    let newer = qr.replacen("\"v\":1", "\"v\":2", 1);
+    assert_eq!(b.svc.pair_accept(&newer).await.unwrap_err().code, ErrorCode::Version);
+    // A wrong fingerprint means another machine answers.
+    let mut fake: serde_json::Value = serde_json::from_str(&qr).unwrap();
+    fake["fingerprint"] = "ab".repeat(32).into();
+    assert_eq!(
+        b.svc.pair_accept(&fake.to_string()).await.unwrap_err().code,
+        ErrorCode::Network
+    );
+
+    // Expired on the scanner, and expired on the showing device.
+    b.clock.advance_ms(6 * 60_000);
+    assert_eq!(b.svc.pair_accept(&qr).await.unwrap_err().code, ErrorCode::Validation);
+    b.clock.advance_ms(-6 * 60_000);
+    a.clock.advance_ms(6 * 60_000);
+    assert_eq!(b.svc.pair_accept(&qr).await.unwrap_err().code, ErrorCode::AuthFailed);
+
+    // A token works once; a stopped offer not at all.
+    let qr = a.svc.pair_offer().await.unwrap().qr_svg;
+    b.svc.pair_accept(&qr).await.unwrap();
+    assert_eq!(c.svc.pair_accept(&qr).await.unwrap_err().code, ErrorCode::AuthFailed);
+    let qr = a.svc.pair_offer().await.unwrap().qr_svg;
+    a.svc.pair_stop_offer().await;
+    assert_eq!(c.svc.pair_accept(&qr).await.unwrap_err().code, ErrorCode::AuthFailed);
+    assert!(c.svc.task_list(None).await.unwrap().inbox.is_empty());
+    same_data(&[&a, &b]).await;
+
+    // Revoked: the connection ends and later changes stay here.
+    let b_id = a.svc.sync_status().await.unwrap().devices[0].id.clone();
+    a.svc.pair_revoke(&b_id).await.unwrap();
+    assert_eq!(a.svc.pair_revoke(&b_id).await.unwrap_err().code, ErrorCode::NotFound);
+    a.svc.task_create("Sau khi gỡ").await.unwrap();
+    until("B sees the disconnection", async || {
+        b.svc.sync_status().await.unwrap().state == SyncState::Disconnected
+    })
+    .await;
+    tokio::time::sleep(Duration::from_secs(6)).await; // B redials meanwhile
+    assert_eq!(b.svc.task_list(None).await.unwrap().inbox.len(), 1);
+    assert_eq!(b.svc.sync_status().await.unwrap().state, SyncState::Disconnected);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ac_55_clock_skew_applies_nothing_until_fixed() {
+    let (a, b) = (node("A").await, node("B").await);
+    pair(&a, &b).await;
+    same_data(&[&a, &b]).await;
+    a.svc.sync_stop();
+    b.svc.sync_stop();
+    // The next start of both apps, one with a wrong clock.
+    let (a2, b2) = (reopen(&a), reopen(&b));
+    b.clock.advance_ms(2 * 3_600_000);
+    let t = a2.task_create("Chỉ ở A").await.unwrap();
+    a2.sync_start().await.unwrap();
+    b2.sync_start().await.unwrap();
+    until("the skew is reported", async || {
+        b2.sync_status().await.unwrap().problem == SyncProblem::ClockSkew
+    })
+    .await;
+    assert!(b2.task_list(None).await.unwrap().inbox.is_empty());
+    b.clock.advance_ms(-2 * 3_600_000);
+    until("sync resumes", async || {
+        b2.task_list(None).await.unwrap().inbox.iter().any(|x| x.id == t.id)
+    })
+    .await;
+}
+
+fn reopen(n: &Node) -> Arc<CoreService> {
+    Arc::new(CoreService::from_pool(n.svc.pool.clone(), n.svc.plat.clone()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ac_56_both_diaries_paired_with_both_pins() {
+    let (a, b) = (node("Hiện mã").await, node("Quét mã").await);
+    a.svc.diary_setup("111111").await.unwrap();
+    a.svc.diary_save("2026-12-15", "Trang của A").await.unwrap();
+    b.svc.diary_setup("222222").await.unwrap();
+    b.svc.diary_save("2026-12-16", "Trang của B").await.unwrap();
+
+    let qr = a.svc.pair_offer().await.unwrap().qr_svg;
+    let r = b.svc.pair_accept(&qr).await.unwrap();
+    assert_eq!(r.state, PairState::DiaryPinsRequired);
+    // Cancelling changes nothing on either side.
+    let before = (dump(&a).await, dump(&b).await);
+    b.svc.pair_cancel(&r.pairing_id).await.unwrap();
+    assert_eq!(
+        b.svc.pair_cancel(&r.pairing_id).await.unwrap_err().code,
+        ErrorCode::NotFound
+    );
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    for n in [&a, &b] {
+        assert_eq!(n.svc.sync_status().await.unwrap().state, SyncState::Unpaired);
+    }
+    assert!((dump(&a).await, dump(&b).await) == before);
+
+    let qr = a.svc.pair_offer().await.unwrap().qr_svg;
+    let r = b.svc.pair_accept(&qr).await.unwrap();
+    let id = &r.pairing_id;
+    assert_eq!(
+        b.svc.pair_resolve_diary(id, "222222", "999999").await.unwrap_err().code,
+        ErrorCode::AuthFailed
+    );
+    b.svc.pair_resolve_diary(id, "222222", "111111").await.unwrap();
+    same_data(&[&a, &b]).await;
+    a.svc.diary_lock("user").await;
+    for n in [&a, &b] {
+        n.svc.diary_unlock("111111").await.unwrap();
+        assert_eq!(n.svc.diary_list(None).await.unwrap().lines.len(), 2);
+        assert_eq!(n.svc.diary_get("2026-12-16").await.unwrap().text, "Trang của B");
+        assert_eq!(n.svc.diary_get("2026-12-15").await.unwrap().text, "Trang của A");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn diaries_created_offline_are_unified_later() {
+    let (a, b) = (node("A").await, node("B").await);
+    pair(&a, &b).await;
+    same_data(&[&a, &b]).await;
+    a.svc.sync_stop();
+    b.svc.sync_stop();
+    a.svc.diary_setup("111111").await.unwrap();
+    a.svc.diary_save("2026-12-16", "Của A").await.unwrap();
+    b.clock.advance_ms(5000);
+    b.svc.diary_setup("222222").await.unwrap();
+    b.svc.diary_save("2026-12-16", "Của B").await.unwrap();
+    let secret_of = |n: &Node, id: &str| {
+        n.secrets.get_secret(&format!("diary_secret:{id}")).unwrap().unwrap()
+    };
+    let a_key: String =
+        sqlx::query_scalar("SELECT id FROM diary_key").fetch_one(&a.svc.pool).await.unwrap();
+    exchange(&a, &b).await;
+    b.secrets.set_secret(&format!("diary_secret:{a_key}"), &secret_of(&a, &a_key)).unwrap();
+    b.svc.diary_lock("user").await;
+    assert_eq!(b.svc.diary_status().await.unwrap().state, DiaryState::NeedsUnify);
+    assert_eq!(
+        b.svc.diary_unify("222222", "000000").await.unwrap_err().code,
+        ErrorCode::AuthFailed
+    );
+    b.svc.diary_unify("222222", "111111").await.unwrap();
+    let text = b.svc.diary_get("2026-12-16").await.unwrap().text;
+    assert!(text.contains("Của A") && text.contains("Của B"), "{text}");
+    exchange(&a, &b).await;
+    assert_eq!(a.svc.diary_status().await.unwrap().state, DiaryState::Unlocked);
+    assert_eq!(a.svc.diary_get("2026-12-16").await.unwrap().text, text);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_travel_through_a_common_device() {
+    let (a, b, c) = (node("A").await, node("B").await, node("C").await);
+    pair(&a, &b).await;
+    pair(&b, &c).await;
+    let t = a.svc.task_create("Đi vòng").await.unwrap();
+    until("C gets it through B", async || {
+        c.svc.task_list(None).await.unwrap().inbox.iter().any(|x| x.id == t.id)
+    })
+    .await;
+    same_data(&[&a, &b, &c]).await;
+}
+
+/// P-12: any order and repetition of merges converges, and no change escapes its stamp.
+#[tokio::test(flavor = "multi_thread")]
+async fn p_12_three_device_convergence() {
+    for seed in 0..40u64 {
+        let nodes = [node("A").await, node("B").await, node("C").await];
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut dice = |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n as u64) as usize
+        };
+        for _ in 0..35 {
+            let n = &nodes[dice(3)];
+            n.clock.advance_ms(dice(90_000) as i64);
+            let s = &n.svc;
+            let list = s.task_list(None).await.unwrap();
+            let open: Vec<_> = [&list.inbox, &list.deadline, &list.important, &list.minor]
+                .into_iter()
+                .flatten()
+                .map(|t| t.id.clone())
+                .collect();
+            let pick = (!open.is_empty()).then(|| open[dice(open.len())].clone());
+            let small = s.small_task_list().await.unwrap();
+            let tables = s.timetable_list().await.unwrap();
+            let goals = s.goal_tree().await.unwrap();
+            let name = format!("Tên {}", dice(5));
+            let due = n.clock.now_ms() + dice(200) as i64 * 3_600_000 + 60_000;
+            match (dice(16), pick) {
+                (0 | 1, _) => drop(s.task_create(&name).await),
+                (2, Some(t)) => drop(s.task_update(&t, patch(Some(&name), None)).await),
+                (3, Some(t)) => drop(s.task_move(&t, Quadrant::Important, Some(due), None).await),
+                (4, Some(t)) => drop(s.task_complete(&t).await),
+                (5, Some(t)) => drop(s.task_delete(&t).await),
+                (6, _) => drop(s.small_task_create(&name).await),
+                (7, _) if !small.items.is_empty() => {
+                    let i = &small.items[dice(small.items.len())];
+                    drop(s.small_task_set_done(&i.id, !i.done).await)
+                }
+                (8, _) => drop(s.category_save(None, &name, 1 + dice(9) as i64).await),
+                (9, _) => {
+                    let t = s.timetable_create(Some(&name)).await.unwrap();
+                    if dice(2) == 0 {
+                        drop(s.timetable_activate(&t.id).await)
+                    }
+                }
+                (10, _) if !tables.is_empty() => {
+                    drop(s.timetable_delete(&tables[dice(tables.len())].id).await)
+                }
+                (11, _) => drop(s.roadmap_save(None, &name, 1 + dice(3) as i64, 60).await),
+                (12, _) => {
+                    let items = s.roadmap_list().await.unwrap().items;
+                    if !items.is_empty() {
+                        let i = &items[dice(items.len())];
+                        if dice(2) == 0 {
+                            drop(s.roadmap_delete(&i.id).await)
+                        } else {
+                            drop(s.roadmap_save(Some(&i.id), &i.title, 1 + dice(3) as i64, 60).await)
+                        }
+                    }
+                }
+                (13, _) => {
+                    use self_manager_core::goals::GoalLevel;
+                    if goals.is_empty() || dice(3) == 0 {
+                        drop(s.goal_save(None, GoalLevel::Year, None, &name).await)
+                    } else {
+                        let g = &goals[dice(goals.len())];
+                        drop(s.goal_delete(&g.id, 1).await)
+                    }
+                }
+                _ => {
+                    // One-way merge, possibly repeated.
+                    let from = dump(&nodes[dice(3)]).await;
+                    for _ in 0..=dice(2) {
+                        let mut tx = n.svc.pool.begin().await.unwrap();
+                        merge_rows(&mut tx, &from, &n.svc.plat).await.unwrap();
+                        tx.commit().await.unwrap();
+                    }
+                }
+            }
+        }
+        let mut rounds = 0;
+        loop {
+            for (i, j) in [(0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)] {
+                let rows = dump(&nodes[i]).await;
+                let mut tx = nodes[j].svc.pool.begin().await.unwrap();
+                merge_rows(&mut tx, &rows, &nodes[j].svc.plat).await.unwrap();
+                tx.commit().await.unwrap();
+            }
+            let d = [dump(&nodes[0]).await, dump(&nodes[1]).await, dump(&nodes[2]).await];
+            if d[0] == d[1] && d[1] == d[2] {
+                break;
+            }
+            rounds += 1;
+            assert!(rounds < 6, "seed {seed} does not converge: {:#?}", diff(&d[0], &d[1]));
+        }
+        // Afterwards nothing changes any more.
+        let before = dump(&nodes[0]).await;
+        let rows = dump(&nodes[1]).await;
+        let mut tx = nodes[0].svc.pool.begin().await.unwrap();
+        assert!(merge_rows(&mut tx, &rows, &nodes[0].svc.plat).await.unwrap().is_empty());
+        tx.commit().await.unwrap();
+        assert!(dump(&nodes[0]).await == before);
+    }
+}
+
+fn diff(a: &[TableRow], b: &[TableRow]) -> Vec<(TableRow, Option<TableRow>)> {
+    a.iter()
+        .filter_map(|x| {
+            let y = b.iter().find(|y| y.table == x.table && y.row["id"] == x.row["id"]);
+            (y != Some(x)).then(|| (x.clone(), y.cloned()))
+        })
+        .take(3)
+        .collect()
+}
+
+/// AC-55: a transfer cut in the middle leaves nothing half applied, and the next one completes.
+#[tokio::test(flavor = "multi_thread")]
+async fn ac_55_interrupted_transfer() {
+    let (a, b) = (node("A").await, node("B").await);
+    let all = 1500;
+    for i in 0..all {
+        a.svc.small_task_create(&format!("Việc {i}")).await.unwrap();
+    }
+    let qr = a.svc.pair_offer().await.unwrap().qr_svg;
+    b.svc.pair_accept(&qr).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(15)).await;
+    b.svc.sync_stop();
+    a.svc.sync_stop();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let got = b.svc.small_task_list().await.unwrap().items.len();
+    assert!(got == 0 || got == all, "half a transfer was applied: {got}");
+    let (a2, b2) = (reopen(&a), reopen(&b));
+    a2.sync_start().await.unwrap();
+    b2.sync_start().await.unwrap();
+    same_data(&[&a, &b]).await;
+    assert_eq!(b2.small_task_list().await.unwrap().items.len(), all);
+}

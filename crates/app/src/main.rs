@@ -14,7 +14,7 @@ use self_manager_core::pomodoro::TimerStatus;
 use self_manager_core::service::CoreService;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 const DIARY_BACKGROUND_LIMIT: Duration = Duration::from_secs(60);
 
@@ -47,7 +47,7 @@ fn main() {
                 ocr: Arc::new(TesseractReader::new(&reading)),
                 pdf: Arc::new(PdfiumReader::new(&reading)),
                 files: Arc::new(WindowsFiles),
-                discovery: Arc::new(WindowsDiscovery),
+                discovery: Arc::new(WindowsDiscovery::default()),
                 qr: Arc::from(make_local_qr()),
                 events: Arc::new(TauriEventSink::new(handle.clone())),
                 platform_name: "windows",
@@ -60,6 +60,12 @@ fn main() {
             let svc = Arc::new(svc);
 
             app.manage(AppCoreState { svc: svc.clone() });
+
+            // Without a paired device this opens nothing on the network.
+            let svc_sync = svc.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = svc_sync.sync_start().await;
+            });
 
             // Tray icon so closing window while timer runs keeps running in tray (P-04)
             let show_item = MenuItem::with_id(app, "show", "Mở Self Manager", true, None::<&str>)?;
@@ -194,10 +200,21 @@ fn main() {
             commands::diary_get,
             commands::diary_save,
             commands::diary_unify,
+            commands::pair_offer,
+            commands::pair_stopOffer,
+            commands::pair_accept,
+            commands::pair_resolveDiary,
+            commands::pair_cancel,
+            commands::pair_revoke,
             commands::backup_export,
             commands::backup_inspect,
             commands::backup_restore,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<AppCoreState>().svc.sync_stop();
+            }
+        });
 }
