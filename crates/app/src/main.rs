@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use self_manager_app::commands::{self, AppCoreState};
 use self_manager_app::windows_platform::{
@@ -14,6 +14,8 @@ use self_manager_core::service::CoreService;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Manager, WindowEvent};
+
+const DIARY_BACKGROUND_LIMIT: Duration = Duration::from_secs(60);
 
 fn main() {
     tauri::Builder::default()
@@ -83,9 +85,21 @@ fn main() {
             let svc_bg = svc.clone();
             tauri::async_runtime::spawn(async move {
                 let mut tick = 0u64;
+                let mut away_since: Option<Instant> = None;
                 loop {
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     tick += 1;
+                    // AC-42: the diary closes after 60 s in the background.
+                    let in_front = handle
+                        .get_webview_window("main")
+                        .is_some_and(|w| w.is_focused().unwrap_or(false));
+                    if in_front {
+                        away_since = None;
+                    } else if away_since.get_or_insert_with(Instant::now).elapsed()
+                        >= DIARY_BACKGROUND_LIMIT
+                    {
+                        svc_bg.diary_lock("background").await;
+                    }
                     if let Ok(timer) = svc_bg.timer_get().await {
                         if timer.status == TimerStatus::Running && timer.remaining_ms == 0 {
                             let _ = svc_bg.run_scheduler().await;
@@ -125,7 +139,7 @@ fn main() {
             commands::task_restore,
             commands::penalty_serve,
             commands::task_delete,
-            commands::task_open_link,
+            commands::task_openLink,
             commands::smallTask_list,
             commands::smallTask_create,
             commands::smallTask_update,
@@ -164,12 +178,21 @@ fn main() {
             commands::sync_status,
             commands::device_rename,
             commands::system_openSettings,
-            commands::pair_offer,
-            commands::pair_stopOffer,
-            commands::pair_accept,
-            commands::pair_resolveDiary,
-            commands::pair_cancel,
-            commands::pair_revoke,
+            commands::diary_status,
+            commands::diary_setup,
+            commands::diary_unlock,
+            commands::diary_lock,
+            commands::diary_changePin,
+            commands::diary_newRecoveryCode,
+            commands::diary_recover,
+            commands::diary_erase,
+            commands::diary_list,
+            commands::diary_get,
+            commands::diary_save,
+            commands::diary_unify,
+            commands::backup_export,
+            commands::backup_inspect,
+            commands::backup_restore,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

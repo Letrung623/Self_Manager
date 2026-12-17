@@ -255,7 +255,7 @@ pub async fn task_delete(
 }
 
 #[tauri::command]
-pub async fn task_open_link(
+pub async fn task_openLink(
     state: State<'_, AppCoreState>,
     input: IdInput,
 ) -> Result<Value, AppError> {
@@ -573,51 +573,113 @@ pub async fn system_openSettings(
     Ok(json!({}))
 }
 
-// ---- Pairing stubs (skipped per scope) ----
+// ---- Commands that go straight through the JSON dispatcher ----
 
-#[tauri::command]
-pub async fn pair_offer() -> Result<Value, AppError> {
-    Err(AppError::network(
-        "Đồng bộ thiết bị LAN và mã QR chưa được bật trên bản dựng này",
-        "sync_not_implemented",
-    ))
+macro_rules! dispatched {
+    ($($fn_name:ident => $wire:literal,)*) => {$(
+        #[tauri::command]
+        pub async fn $fn_name(
+            state: State<'_, AppCoreState>,
+            input: Option<Value>,
+        ) -> Result<Value, AppError> {
+            dispatch_json(&state.svc, $wire, input.unwrap_or_else(|| json!({}))).await
+        }
+    )*};
 }
 
-#[tauri::command]
-pub async fn pair_stopOffer() -> Result<Value, AppError> {
-    Ok(json!({}))
+dispatched! {
+    diary_status => "diary.status",
+    diary_setup => "diary.setup",
+    diary_unlock => "diary.unlock",
+    diary_lock => "diary.lock",
+    diary_changePin => "diary.changePin",
+    diary_newRecoveryCode => "diary.newRecoveryCode",
+    diary_recover => "diary.recover",
+    diary_erase => "diary.erase",
+    diary_list => "diary.list",
+    diary_get => "diary.get",
+    diary_save => "diary.save",
+    diary_unify => "diary.unify",
+    backup_export => "backup.export",
+    backup_inspect => "backup.inspect",
+    backup_restore => "backup.restore",
 }
 
-#[tauri::command]
-pub async fn pair_accept() -> Result<Value, AppError> {
-    Err(AppError::network(
-        "Đồng bộ thiết bị LAN và mã QR chưa được bật trên bản dựng này",
-        "sync_not_implemented",
-    ))
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PinInput {
+    pin: String,
 }
 
-#[tauri::command]
-pub async fn pair_resolveDiary() -> Result<Value, AppError> {
-    Err(AppError::network(
-        "Đồng bộ thiết bị LAN chưa được bật trên bản dựng này",
-        "sync_not_implemented",
-    ))
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangePinInput {
+    current_pin: String,
+    new_pin: String,
 }
 
-#[tauri::command]
-pub async fn pair_cancel() -> Result<Value, AppError> {
-    Err(AppError::not_found(
-        "Không có phiên ghép đôi đang mở",
-        "pairing_not_found",
-    ))
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecoverInput {
+    code: String,
+    new_pin: String,
 }
 
-#[tauri::command]
-pub async fn pair_revoke() -> Result<Value, AppError> {
-    Err(AppError::not_found(
-        "Không tìm thấy thiết bị đã ghép",
-        "device_not_found",
-    ))
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EraseInput {
+    phrase: String,
+    new_pin: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnifyInput {
+    own_pin: String,
+    other_pin: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DiaryListInput {
+    #[serde(default)]
+    cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DateInput {
+    date: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DiarySaveInput {
+    date: String,
+    text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BackupExportInput {
+    password: String,
+    destination: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BackupInspectInput {
+    source: String,
+    password: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BackupRestoreInput {
+    source: String,
+    password: String,
+    #[serde(default)]
+    recovery_code: Option<String>,
 }
 
 fn parse_input<T: for<'de> Deserialize<'de>>(val: Value, default_field: &str) -> AppResult<T> {
@@ -887,15 +949,73 @@ pub async fn dispatch_json(svc: &CoreService, name: &str, input: Value) -> AppRe
             svc.system_open_settings(&inp.kind)?;
             Ok(json!({}))
         }
-        "pair.offer" => pair_offer().await,
-        "pair.stopOffer" => {
+        "diary.status" => {
             let _: EmptyInput = parse_input(input, "input")?;
-            pair_stopOffer().await
+            to_val(serde_json::to_value(svc.diary_status().await?))
         }
-        "pair.accept" => pair_accept().await,
-        "pair.resolveDiary" => pair_resolveDiary().await,
-        "pair.cancel" => pair_cancel().await,
-        "pair.revoke" => pair_revoke().await,
+        "diary.setup" => {
+            let inp: PinInput = parse_input(input, "pin")?;
+            Ok(json!({ "recovery_code": svc.diary_setup(&inp.pin).await? }))
+        }
+        "diary.unlock" => {
+            let inp: PinInput = parse_input(input, "pin")?;
+            Ok(json!({ "today": svc.diary_unlock(&inp.pin).await? }))
+        }
+        "diary.lock" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            svc.diary_lock("user").await;
+            Ok(json!({}))
+        }
+        "diary.changePin" => {
+            let inp: ChangePinInput = parse_input(input, "new_pin")?;
+            svc.diary_change_pin(&inp.current_pin, &inp.new_pin).await?;
+            Ok(json!({}))
+        }
+        "diary.newRecoveryCode" => {
+            let inp: PinInput = parse_input(input, "pin")?;
+            Ok(json!({ "recovery_code": svc.diary_new_recovery_code(&inp.pin).await? }))
+        }
+        "diary.recover" => {
+            let inp: RecoverInput = parse_input(input, "code")?;
+            Ok(json!({ "today": svc.diary_recover(&inp.code, &inp.new_pin).await? }))
+        }
+        "diary.erase" => {
+            let inp: EraseInput = parse_input(input, "phrase")?;
+            Ok(json!({ "recovery_code": svc.diary_erase(&inp.phrase, &inp.new_pin).await? }))
+        }
+        "diary.list" => {
+            let inp: DiaryListInput = parse_input(input, "cursor")?;
+            to_val(serde_json::to_value(svc.diary_list(inp.cursor.as_deref()).await?))
+        }
+        "diary.get" => {
+            let inp: DateInput = parse_input(input, "date")?;
+            to_val(serde_json::to_value(svc.diary_get(&inp.date).await?))
+        }
+        "diary.save" => {
+            let inp: DiarySaveInput = parse_input(input, "text")?;
+            Ok(json!({ "saved_at": svc.diary_save(&inp.date, &inp.text).await? }))
+        }
+        "diary.unify" => {
+            let inp: UnifyInput = parse_input(input, "own_pin")?;
+            svc.diary_unify(&inp.own_pin, &inp.other_pin).await?;
+            Ok(json!({}))
+        }
+        "backup.export" => {
+            let inp: BackupExportInput = parse_input(input, "password")?;
+            let has_code = svc.backup_export(&inp.password, &inp.destination).await?;
+            Ok(json!({ "warning": if has_code { "none" } else { "no_recovery_code" } }))
+        }
+        "backup.inspect" => {
+            let inp: BackupInspectInput = parse_input(input, "source")?;
+            to_val(serde_json::to_value(svc.backup_inspect(&inp.source, &inp.password).await?))
+        }
+        "backup.restore" => {
+            let inp: BackupRestoreInput = parse_input(input, "source")?;
+            to_val(serde_json::to_value(
+                svc.backup_restore(&inp.source, &inp.password, inp.recovery_code.as_deref())
+                    .await?,
+            ))
+        }
         _ => Err(AppError::unsupported(
             format!("Lệnh '{name}' chưa được hỗ trợ"),
             "unknown_command",

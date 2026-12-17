@@ -1,10 +1,12 @@
+use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use sqlx::SqlitePool;
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
 
 use crate::db;
+use crate::diary::Unlocked;
 use crate::error::AppResult;
 use crate::goals::{self, Goal, GoalLevel};
 use crate::penalties::{self, Penalty};
@@ -12,6 +14,8 @@ use crate::platform::Platform;
 use crate::pomodoro::{self, SmallTaskList, SmallTaskPatch, Timer};
 use crate::roadmap::{self, Placement, RoadmapListResponse, RoadmapSaveResponse};
 use crate::settings::{self, AppState, Settings, SettingsPatch, SyncStatus};
+use crate::sync::merge;
+use crate::sync::SyncEngine;
 use crate::tasks::{self, Quadrant, Task, TaskListResponse, TaskPatch};
 use crate::timetable::{
     self, Category, EventSaveInput, EventSaveResponse, Timetable, TimetableActivateResponse,
@@ -21,7 +25,12 @@ use crate::timetable::{
 pub struct CoreService {
     pub pool: SqlitePool,
     pub plat: Arc<Platform>,
-    write_lock: Mutex<()>,
+    pub(crate) write_lock: Mutex<()>,
+    /// Taken after `write_lock` when both are needed.
+    pub(crate) diary: Mutex<Option<Unlocked>>,
+    /// Bumped after every local or merged change, so that the sync engine can push it.
+    pub(crate) changes: watch::Sender<u64>,
+    pub(crate) sync: OnceLock<Arc<SyncEngine>>,
 }
 
 impl CoreService {
@@ -31,6 +40,9 @@ impl CoreService {
             pool,
             plat,
             write_lock: Mutex::new(()),
+            diary: Mutex::new(None),
+            changes: watch::Sender::new(0),
+            sync: OnceLock::new(),
         };
         svc.run_scheduler().await?;
         Ok(svc)
@@ -42,12 +54,43 @@ impl CoreService {
             pool,
             plat,
             write_lock: Mutex::new(()),
+            diary: Mutex::new(None),
+            changes: watch::Sender::new(0),
+            sync: OnceLock::new(),
         };
         svc.run_scheduler().await?;
         Ok(svc)
     }
 
-    fn emit_data_changed(&self, areas: &[&str]) {
+    pub(crate) fn bump_changes(&self) {
+        self.changes.send_modify(|n| *n += 1);
+    }
+
+    /// Runs after rows were merged and committed: rules first, then voiding (BR-05).
+    pub(crate) async fn after_merge(&self, areas: BTreeSet<&'static str>) -> AppResult<()> {
+        if areas.is_empty() {
+            return Ok(());
+        }
+        self.run_scheduler().await?;
+        {
+            let _guard = self.write_lock.lock().await;
+            let mut tx = self.pool.begin().await?;
+            merge::void_unearned_penalties(&mut tx, self.plat.clock.now_ms()).await?;
+            // A diary opened with a key that the merge retired or erased must close.
+            let open = self.diary.lock().await.as_ref().map(|o| o.key_id.clone());
+            let primary = crate::diary::keys::primary(&mut tx).await?.map(|k| k.id);
+            tx.commit().await?;
+            if open.is_some() && open != primary {
+                self.diary_lock("keys_changed").await;
+            }
+        }
+        let areas: Vec<&str> = areas.into_iter().collect();
+        self.emit_data_changed(&areas);
+        Ok(())
+    }
+
+    pub(crate) fn emit_data_changed(&self, areas: &[&str]) {
+        self.bump_changes();
         self.plat.events.emit(
             "data_changed",
             serde_json::json!({ "areas": areas }),
@@ -67,10 +110,15 @@ impl CoreService {
     pub async fn run_scheduler(&self) -> AppResult<Vec<Penalty>> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
+        let before = db::change_counter(&mut tx).await?;
         let (timer_dto, ended_phases) = pomodoro::reconcile_timer(&mut tx, &self.plat).await?;
         let task_penalties = tasks::evaluate_rules(&mut tx, &self.plat).await?;
         let (day_changed, pomo_penalties) = pomodoro::close_missed_days(&mut tx, &self.plat).await?;
+        let changed = db::change_counter(&mut tx).await? != before;
         tx.commit().await?;
+        if changed {
+            self.emit_data_changed(&["tasks", "pomodoro"]);
+        }
 
         for phase in ended_phases {
             self.plat.events.emit(

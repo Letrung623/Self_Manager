@@ -352,7 +352,7 @@ pub async fn save_category(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
 
     let id = match id_opt {
         Some(eid) => {
@@ -459,7 +459,7 @@ pub async fn delete_category(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&versions, &["deleted_at"], &stamp);
 
     sqlx::query(
@@ -494,7 +494,7 @@ pub async fn create_timetable(
     let id = plat.random.new_uuid_v7(now_ms);
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let versions = stamp_map(&["name"], &stamp);
 
     sqlx::query(
@@ -587,7 +587,7 @@ pub async fn rename_timetable(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&versions, &["name"], &stamp);
 
     sqlx::query(
@@ -631,7 +631,7 @@ pub async fn delete_timetable(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&versions, &["deleted_at"], &stamp);
 
     sqlx::query(
@@ -656,7 +656,7 @@ pub async fn delete_timetable(
 
     for (eid, evers) in ev_rows {
         let eseq = next_local_seq(tx).await?;
-        let estamp = make_stamp(now_ms, eseq, &dev_id);
+        let estamp = make_stamp(tx, now_ms, eseq, &dev_id).await?;
         let enew = update_stamp_map(&evers, &["deleted_at"], &estamp);
         sqlx::query(
             "UPDATE event SET deleted_at = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
@@ -711,7 +711,7 @@ pub async fn activate_timetable(
     for r in &raw_events {
         if r.9 != 0 {
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let new_vers = update_stamp_map(&r.10, &["needs_review"], &stamp);
             sqlx::query(
                 "UPDATE event SET needs_review = 0, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
@@ -876,7 +876,7 @@ pub async fn save_event(
     let mut affected_rm_items: Vec<String> = Vec::new();
     for (ev_id, rm_id, ev_vers) in displaced_roadmap {
         let seq = next_local_seq(tx).await?;
-        let stamp = make_stamp(now_ms, seq, &dev_id);
+        let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
         let new_vers = update_stamp_map(&ev_vers, &["deleted_at"], &stamp);
         sqlx::query(
             "UPDATE event SET deleted_at = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
@@ -897,7 +897,7 @@ pub async fn save_event(
     let saved_id = match existing_row {
         Some(ref er) => {
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let new_vers = update_stamp_map(
                 &er.10,
                 &[
@@ -932,7 +932,7 @@ pub async fn save_event(
         None => {
             let new_id = plat.random.new_uuid_v7(now_ms);
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let versions = stamp_map(
                 &[
                     "timetable_id",
@@ -1002,7 +1002,7 @@ pub async fn delete_event(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_vers = update_stamp_map(&versions, &["deleted_at"], &stamp);
 
     sqlx::query(

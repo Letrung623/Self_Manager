@@ -228,7 +228,7 @@ pub async fn create(
     let id = plat.random.new_uuid_v7(now_ms);
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let pos = append_position_in_quadrant(tx, "inbox").await?;
     let versions = stamp_map(
         &[
@@ -353,7 +353,7 @@ pub async fn update(
 
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&row.15, &changed_fields, &stamp);
 
     sqlx::query(
@@ -442,7 +442,7 @@ pub async fn move_task(
 
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(
         &row.15,
         &["quadrant", "due_at", "auto_pushed_from", "position"],
@@ -494,7 +494,7 @@ pub async fn complete(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&row.15, &["completed_at", "completed_from"], &stamp);
 
     sqlx::query(
@@ -561,7 +561,7 @@ pub async fn restore(
             };
 
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let new_versions = update_stamp_map(
                 &row.15,
                 &[
@@ -616,7 +616,7 @@ pub async fn restore(
             }
             // Clear completed_at first, then delegate to move_task rules
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let new_versions = update_stamp_map(&row.15, &["completed_at", "completed_from"], &stamp);
             sqlx::query(
                 "UPDATE task SET completed_at = NULL, completed_from = NULL, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
@@ -646,7 +646,7 @@ pub async fn delete_task(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&row.15, &["deleted_at"], &stamp);
 
     sqlx::query(
@@ -806,7 +806,7 @@ pub async fn evaluate_rules(
         if due_at - now_ms <= THREE_DAYS_MS {
             let pos = append_position_in_quadrant(tx, "deadline").await?;
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let new_versions =
                 update_stamp_map(&versions, &["quadrant", "auto_pushed_from", "position"], &stamp);
 

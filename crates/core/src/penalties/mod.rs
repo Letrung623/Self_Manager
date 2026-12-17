@@ -132,7 +132,7 @@ pub async fn insert_if_absent(
 
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let versions = stamp_map(
         &[
             "kind",
@@ -229,7 +229,7 @@ pub async fn serve(
 
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&versions, &["state", "served_at"], &stamp);
 
     sqlx::query(
@@ -271,7 +271,7 @@ pub async fn void_penalty(
 
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&versions, &["state"], &stamp);
 
     sqlx::query(

@@ -601,3 +601,148 @@ async fn contract_timetable_roadmap_goals_settings() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn contract_diary_and_backup() {
+    let (svc, clock, c) = setup().await;
+    let pin = "482913";
+
+    call_ok(&svc, &c, "diary.status", json!({})).await;
+    // p_09_diary_locked_commands
+    call_err(&svc, &c, "diary.list", json!({}), "LOCKED").await;
+    call_err(&svc, &c, "diary.get", json!({ "date": "2026-12-16" }), "LOCKED").await;
+    call_err(&svc, &c, "diary.save", json!({ "date": "2026-12-16", "text": "x" }), "LOCKED").await;
+    call_err(&svc, &c, "diary.unlock", json!({ "pin": pin }), "CONFLICT").await;
+    call_err(
+        &svc, &c, "diary.unify", json!({ "own_pin": pin, "other_pin": pin }), "CONFLICT",
+    )
+    .await;
+
+    call_err(&svc, &c, "diary.setup", json!({ "pin": "12ab56" }), "VALIDATION").await;
+    let code = call_ok(&svc, &c, "diary.setup", json!({ "pin": pin })).await["recovery_code"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    call_err(&svc, &c, "diary.setup", json!({ "pin": pin }), "CONFLICT").await;
+    call_ok(&svc, &c, "diary.status", json!({})).await;
+
+    call_ok(&svc, &c, "diary.save", json!({ "date": "2026-12-16", "text": "Một ngày" })).await;
+    // p_10_diary_future_date
+    call_err(
+        &svc, &c, "diary.save", json!({ "date": "2026-12-17", "text": "x" }), "VALIDATION",
+    )
+    .await;
+    call_ok(&svc, &c, "diary.get", json!({ "date": "2026-12-16" })).await;
+    call_ok(&svc, &c, "diary.get", json!({ "date": "2026-12-01" })).await;
+    call_err(&svc, &c, "diary.get", json!({ "date": "2026-13-41" }), "VALIDATION").await;
+    call_ok(&svc, &c, "diary.list", json!({})).await;
+    call_err(&svc, &c, "diary.list", json!({ "cursor": "abc" }), "VALIDATION").await;
+
+    call_err(
+        &svc, &c, "diary.changePin", json!({ "current_pin": pin, "new_pin": "12" }), "VALIDATION",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "diary.changePin",
+        json!({ "current_pin": "000000", "new_pin": "111222" }),
+        "AUTH_FAILED",
+    )
+    .await;
+    call_ok(
+        &svc, &c, "diary.changePin", json!({ "current_pin": pin, "new_pin": "111222" }),
+    )
+    .await;
+    call_err(&svc, &c, "diary.newRecoveryCode", json!({ "pin": pin }), "AUTH_FAILED").await;
+    let new_code = call_ok(&svc, &c, "diary.newRecoveryCode", json!({ "pin": "111222" })).await;
+
+    call_ok(&svc, &c, "diary.lock", json!({})).await;
+    call_err(
+        &svc, &c, "diary.recover", json!({ "code": code, "new_pin": pin }), "AUTH_FAILED",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "diary.recover",
+        json!({ "code": new_code["recovery_code"], "new_pin": "1" }),
+        "VALIDATION",
+    )
+    .await;
+    call_ok(
+        &svc,
+        &c,
+        "diary.recover",
+        json!({ "code": new_code["recovery_code"], "new_pin": pin }),
+    )
+    .await;
+
+    // Backup C-45, C-46
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("SelfManager-2026-12-16.smbackup");
+    let file = file.to_str().unwrap();
+    call_err(
+        &svc, &c, "backup.export", json!({ "password": "ngan", "destination": file }), "VALIDATION",
+    )
+    .await;
+    let out = call_ok(
+        &svc, &c, "backup.export", json!({ "password": "matkhau123", "destination": file }),
+    )
+    .await;
+    assert_eq!(out["warning"], "none");
+    call_err(
+        &svc, &c, "backup.inspect", json!({ "source": file, "password": "sai" }), "AUTH_FAILED",
+    )
+    .await;
+    call_err(
+        &svc,
+        &c,
+        "backup.inspect",
+        json!({ "source": "Z:/khong/co.smbackup", "password": "x" }),
+        "IO",
+    )
+    .await;
+    let ok = json!({ "source": file, "password": "matkhau123" });
+    call_ok(&svc, &c, "backup.inspect", ok.clone()).await;
+    call_ok(&svc, &c, "backup.restore", ok.clone()).await;
+
+    // Erase C-34 (AC-47), after which the file belongs to another diary.
+    call_err(
+        &svc, &c, "diary.erase", json!({ "phrase": "xoa nhat ky", "new_pin": pin }), "VALIDATION",
+    )
+    .await;
+    call_ok(&svc, &c, "diary.erase", json!({ "phrase": "XOA NHAT KY", "new_pin": pin })).await;
+    let out = call_ok(&svc, &c, "backup.inspect", ok.clone()).await;
+    assert_eq!(out["needs_recovery_code"], json!(true));
+    call_err(&svc, &c, "backup.restore", ok.clone(), "VALIDATION").await;
+    let mut wrong = ok.clone();
+    wrong["recovery_code"] = json!("AAAA-AAAA-AAAA-AAAA");
+    for _ in 0..5 {
+        call_err(&svc, &c, "backup.restore", wrong.clone(), "AUTH_FAILED").await;
+    }
+    call_err(&svc, &c, "backup.restore", wrong.clone(), "RATE_LIMITED").await;
+    call_err(
+        &svc,
+        &c,
+        "diary.recover",
+        json!({ "code": new_code["recovery_code"], "new_pin": pin }),
+        "RATE_LIMITED",
+    )
+    .await;
+    clock.advance_ms(3_600_000);
+
+    call_ok(&svc, &c, "diary.lock", json!({})).await;
+    for _ in 0..5 {
+        call_err(&svc, &c, "diary.unlock", json!({ "pin": "000000" }), "AUTH_FAILED").await;
+    }
+    for (name, input) in [
+        ("diary.unlock", json!({ "pin": pin })),
+        ("diary.changePin", json!({ "current_pin": pin, "new_pin": pin })),
+        ("diary.newRecoveryCode", json!({ "pin": pin })),
+    ] {
+        call_err(&svc, &c, name, input, "RATE_LIMITED").await;
+    }
+    clock.advance_ms(30_000);
+    call_ok(&svc, &c, "diary.unlock", json!({ "pin": pin })).await;
+}

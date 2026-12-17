@@ -243,7 +243,7 @@ pub async fn save(
                 .with_field("level"));
             }
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let new_vers = update_stamp_map(&versions, &["parent_id", "title"], &stamp);
             sqlx::query(
                 "UPDATE goal SET parent_id = ?, title = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
@@ -277,7 +277,7 @@ pub async fn save(
             let pos = position_after(last_pos.as_ref().map(|r| r.0.as_str()));
             let new_id = plat.random.new_uuid_v7(now_ms);
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let versions = stamp_map(&["level", "parent_id", "title", "position"], &stamp);
 
             sqlx::query(
@@ -324,7 +324,7 @@ pub async fn set_achieved(
     let achieved_at = if achieved { Some(now_ms) } else { None };
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_vers = update_stamp_map(&versions, &["achieved_at"], &stamp);
 
     sqlx::query(
@@ -384,7 +384,7 @@ pub async fn delete_goal(
     for gid in &to_delete {
         let versions = &rows.iter().find(|r| r.0 == *gid).unwrap().6;
         let seq = next_local_seq(tx).await?;
-        let stamp = make_stamp(now_ms, seq, &dev_id);
+        let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
         let new_vers = update_stamp_map(versions, &["deleted_at"], &stamp);
         sqlx::query(
             "UPDATE goal SET deleted_at = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",

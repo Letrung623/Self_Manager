@@ -189,7 +189,7 @@ pub async fn set_raw_setting(
 ) -> AppResult<()> {
     let dev_id = db::device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let versions = stamp_map(&["value"], &stamp);
     let json_val = serde_json::to_string(value).unwrap_or_else(|_| "null".to_string());
 

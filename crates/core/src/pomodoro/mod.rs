@@ -255,7 +255,7 @@ pub async fn create_small_task(
     let id = plat.random.new_uuid_v7(now_ms);
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
 
     let last_pos: Option<(String,)> = sqlx::query_as(
         "SELECT position FROM small_task WHERE deleted_at IS NULL ORDER BY position DESC, id DESC LIMIT 1",
@@ -343,7 +343,7 @@ pub async fn update_small_task(
 
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&row.9, &changed, &stamp);
 
     sqlx::query(
@@ -381,7 +381,7 @@ async fn apply_done_state(
 
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
 
     if done {
         match existing {
@@ -581,7 +581,7 @@ pub async fn reorder_small_task(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&versions, &["position"], &stamp);
 
     sqlx::query(
@@ -618,7 +618,7 @@ pub async fn delete_small_task(
     let today_str = plat.clock.today_str();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_versions = update_stamp_map(&versions, &["deleted_at", "deleted_on"], &stamp);
 
     sqlx::query(
@@ -638,6 +638,28 @@ pub async fn delete_small_task(
 }
 
 /// Closes all missed days strictly before `today`, in chronological order (BR-06, BR-07, AC-15..AC-17, P-05).
+/// Ids of the small tasks that were still open when `date` ended (BR-07).
+pub async fn open_small_tasks_at_end_of(
+    tx: &mut Transaction<'_, Sqlite>,
+    date: &str,
+) -> AppResult<Vec<String>> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT id, repeats_daily FROM small_task
+         WHERE created_on <= ? AND (deleted_on IS NULL OR deleted_on > ?)",
+    )
+    .bind(date)
+    .bind(date)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut open = Vec::new();
+    for (id, repeats) in rows {
+        if !is_done_on_or_by(tx, &id, repeats != 0, date).await? {
+            open.push(id);
+        }
+    }
+    Ok(open)
+}
+
 pub async fn close_missed_days(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
@@ -853,7 +875,7 @@ async fn record_focus_session(
 
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(ended_at_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, ended_at_ms, seq, &dev_id).await?;
     let versions = stamp_map(
         &[
             "ended_at",

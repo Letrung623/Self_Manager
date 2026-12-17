@@ -8,6 +8,8 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 use crate::error::AppResult;
 use crate::platform::{Clock, RandomSource};
 
+const HLC_META: &str = "hlc_wall";
+
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
 pub async fn open_db(db_path: &Path, device_name: &str, clock: &dyn Clock, random: &dyn RandomSource) -> AppResult<SqlitePool> {
@@ -166,8 +168,52 @@ pub async fn next_local_seq(tx: &mut Transaction<'_, Sqlite>) -> AppResult<i64> 
     Ok(next)
 }
 
-pub fn make_stamp(now_ms: i64, seq: i64, dev_id: &str) -> String {
-    format!("{now_ms:016}:{seq:08}:{dev_id}")
+/// Hybrid logical clock stamp `<wall ms>:<change counter>:<device id>`, ordered as text.
+/// The wall part never runs behind a stamp this device has already produced or merged, so an
+/// edit made after reading a peer's value always wins over it, even if the clocks differ.
+pub async fn make_stamp(
+    tx: &mut Transaction<'_, Sqlite>,
+    now_ms: i64,
+    seq: i64,
+    dev_id: &str,
+) -> AppResult<String> {
+    let seen = get_meta(tx, HLC_META)
+        .await?
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0);
+    let wall = now_ms.max(seen).max(0);
+    if wall > seen {
+        set_meta(tx, HLC_META, &wall.to_string()).await?;
+    }
+    Ok(format!("{wall:016}:{seq:010}:{dev_id}"))
+}
+
+/// Records the wall part of a merged stamp so that later local stamps sort after it.
+pub async fn observe_stamp_wall(tx: &mut Transaction<'_, Sqlite>, wall: i64) -> AppResult<()> {
+    let seen = get_meta(tx, HLC_META)
+        .await?
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0);
+    if wall >= seen {
+        set_meta(tx, HLC_META, &(wall + 1).to_string()).await?;
+    }
+    Ok(())
+}
+
+pub fn stamp_wall(stamp: &str) -> Option<i64> {
+    let (wall, rest) = stamp.split_once(':')?;
+    if wall.len() != 16 || !rest.contains(':') {
+        return None;
+    }
+    wall.parse().ok()
+}
+
+/// Value of this device's change counter at the last local or merged change.
+pub async fn change_counter(tx: &mut Transaction<'_, Sqlite>) -> AppResult<i64> {
+    Ok(get_meta(tx, "change_counter")
+        .await?
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0))
 }
 
 pub fn stamp_map(fields: &[&str], stamp: &str) -> String {

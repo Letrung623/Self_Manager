@@ -1,12 +1,17 @@
+pub mod backup;
+pub mod crypto;
 pub mod db;
+pub mod diary;
 pub mod error;
 pub mod goals;
+// pub mod import;
 pub mod penalties;
 pub mod platform;
 pub mod pomodoro;
 pub mod roadmap;
 pub mod service;
 pub mod settings;
+pub mod sync;
 pub mod tasks;
 pub mod timetable;
 pub mod util;

@@ -257,7 +257,7 @@ pub async fn place_item_in_timetable(
 
         let ev_id = plat.random.new_uuid_v7(now_ms);
         let seq = next_local_seq(tx).await?;
-        let stamp = make_stamp(now_ms, seq, &dev_id);
+        let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
         let versions = stamp_map(
             &[
                 "timetable_id",
@@ -430,7 +430,7 @@ pub async fn save_roadmap(
 
             let schedule_changed = old_prio != priority || old_mins != session_minutes;
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let new_vers =
                 update_stamp_map(&versions, &["title", "priority", "session_minutes"], &stamp);
 
@@ -458,7 +458,7 @@ pub async fn save_roadmap(
                 .await?;
                 for (ev_id, ev_vers) in evs {
                     let eseq = next_local_seq(tx).await?;
-                    let estamp = make_stamp(now_ms, eseq, &dev_id);
+                    let estamp = make_stamp(tx, now_ms, eseq, &dev_id).await?;
                     let enew = update_stamp_map(&ev_vers, &["deleted_at"], &estamp);
                     sqlx::query(
                         "UPDATE event SET deleted_at = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
@@ -480,7 +480,7 @@ pub async fn save_roadmap(
             let new_id = plat.random.new_uuid_v7(now_ms);
             let cat_id = find_or_create_category_for_item(tx, &cleaned, plat).await?;
             let seq = next_local_seq(tx).await?;
-            let stamp = make_stamp(now_ms, seq, &dev_id);
+            let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let versions = stamp_map(
                 &["title", "priority", "session_minutes", "category_id"],
                 &stamp,
@@ -585,7 +585,7 @@ pub async fn delete_roadmap(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(now_ms, seq, &dev_id);
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let new_vers = update_stamp_map(&versions, &["deleted_at"], &stamp);
 
     sqlx::query(
@@ -610,7 +610,7 @@ pub async fn delete_roadmap(
 
     for (ev_id, ev_vers) in evs {
         let eseq = next_local_seq(tx).await?;
-        let estamp = make_stamp(now_ms, eseq, &dev_id);
+        let estamp = make_stamp(tx, now_ms, eseq, &dev_id).await?;
         let enew = update_stamp_map(&ev_vers, &["deleted_at"], &estamp);
         sqlx::query(
             "UPDATE event SET deleted_at = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
