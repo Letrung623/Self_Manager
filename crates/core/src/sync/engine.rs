@@ -92,6 +92,11 @@ fn problem_of(code: &str) -> Option<SyncProblem> {
     }
 }
 
+/// A peer that stopped reading must not hold the connection forever.
+async fn send_soon<W: AsyncWrite + Unpin>(w: &mut W, m: &Message) -> Result<(), Closed> {
+    timeout(SILENCE_LIMIT, wire::send(w, m)).await.unwrap_or(Err(Closed))
+}
+
 async fn refuse<S: Stream>(stream: &mut S, code: &str) {
     let _ = timeout(REPLY_LIMIT, wire::send(stream, &Message::Error { code: code.into() })).await;
 }
@@ -424,10 +429,7 @@ impl SyncEngine {
         self.publish_status().await;
         drop(svc);
 
-        let problem = tokio::select! {
-            _ = close.notified() => None,
-            end = self.exchange(stream, &peer, id, their_received) => end,
-        };
+        let problem = self.exchange(stream, &peer, id, their_received, &close).await;
 
         {
             let mut inner = self.inner();
@@ -453,12 +455,16 @@ impl SyncEngine {
     }
 
     /// Sends local changes and merges remote ones until the connection ends.
+    ///
+    /// `close` is only looked at between steps. Dropping this future halfway would leave a
+    /// database transaction open, or skip the rules that follow a merge.
     async fn exchange<S: Stream + 'static>(
         &self,
         stream: S,
         peer: &Peer,
         id: u64,
         their_received: i64,
+        close: &Notify,
     ) -> Option<SyncProblem> {
         let mut changes = self.svc.upgrade()?.changes.subscribe();
         let (mut reader, mut writer) = tokio::io::split(stream);
@@ -484,12 +490,13 @@ impl SyncEngine {
         changes.mark_changed();
         loop {
             tokio::select! {
+                _ = close.notified() => return None,
                 changed = changes.changed() => {
                     changed.ok()?;
                     let svc = self.svc.upgrade()?;
                     let mine = svc.sync_secrets().await.ok()?;
                     if mine != secrets_sent {
-                        wire::send(&mut writer, &Message::Secrets { secrets: mine.clone() }).await.ok()?;
+                        send_soon(&mut writer, &Message::Secrets { secrets: mine.clone() }).await.ok()?;
                         secrets_sent = mine;
                     }
                     let (rows, up_to) = svc.sync_export(sent).await.ok()?;
@@ -500,7 +507,7 @@ impl SyncEngine {
                             self.publish_status().await;
                         }
                         for batch in wire::batches(rows, up_to) {
-                            wire::send(&mut writer, &batch).await.ok()?;
+                            send_soon(&mut writer, &batch).await.ok()?;
                         }
                         sent = up_to;
                     }
@@ -518,11 +525,11 @@ impl SyncEngine {
                                 let svc = self.svc.upgrade()?;
                                 let rows = std::mem::take(&mut partial);
                                 if svc.sync_merge(&peer.device_id, rows, up_to_seq).await.is_err() {
-                                    let _ = wire::send(&mut writer, &Message::Error { code: "rows".into() }).await;
+                                    let _ = send_soon(&mut writer, &Message::Error { code: "rows".into() }).await;
                                     return None;
                                 }
                                 svc.sync_take_secrets(&secrets_seen).await.ok()?;
-                                wire::send(&mut writer, &Message::Ack { seq: up_to_seq }).await.ok()?;
+                                send_soon(&mut writer, &Message::Ack { seq: up_to_seq }).await.ok()?;
                             }
                         }
                         Message::Ack { seq } => {
@@ -541,7 +548,7 @@ impl SyncEngine {
                     if heard.elapsed() > SILENCE_LIMIT {
                         return Some(SyncProblem::PeerUnreachable);
                     }
-                    wire::send(&mut writer, &Message::Ping).await.ok()?;
+                    send_soon(&mut writer, &Message::Ping).await.ok()?;
                 }
             }
         }

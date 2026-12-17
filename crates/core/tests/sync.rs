@@ -202,6 +202,30 @@ async fn ac_51_both_diary_edits_kept() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn ac_52_late_sync_voids_penalty() {
+    late_sync_voids_penalty().await;
+}
+
+/// Both devices dial at once and one connection is dropped, possibly while it merges.
+/// Many pairs side by side make that moment likely.
+#[test]
+fn penalty_is_voided_when_a_connection_is_replaced() {
+    let pairs: Vec<_> = (0..60)
+        .map(|_| {
+            std::thread::spawn(|| {
+                tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(late_sync_voids_penalty())
+            })
+        })
+        .collect();
+    let failed = pairs.into_iter().filter_map(|p| p.join().err()).count();
+    assert_eq!(failed, 0, "pairs that kept the penalty");
+}
+
+async fn late_sync_voids_penalty() {
     let (a, b) = (node("Laptop").await, node("Máy bàn").await);
     a.svc
         .settings_update(SettingsPatch {
