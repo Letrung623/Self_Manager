@@ -1,0 +1,224 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import type {
+  AppError,
+  AppStateInfo,
+  BackupSummary,
+  Category,
+  DiaryLine,
+  DiaryStatus,
+  Goal,
+  Penalty,
+  Placement,
+  Quadrant,
+  RoadmapItem,
+  Settings,
+  SettingsPatch,
+  SmallTaskList,
+  SmallTaskPatch,
+  SyncStatus,
+  Task,
+  TaskListResponse,
+  TaskPatch,
+  TimeFigures,
+  Timetable,
+  TimetableEvent,
+  TimetableImportResponse,
+  Timer,
+  DayPart
+} from './types';
+
+export type TransportFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+
+let customTransport: TransportFn | null = null;
+
+export function setApiTransport(fn: TransportFn | null) {
+  customTransport = fn;
+}
+
+async function call<T>(cmd: string, input?: Record<string, unknown>): Promise<T> {
+  if (customTransport) {
+    return customTransport<T>(cmd, input);
+  }
+  const wire = cmd.replace(/\./g, '_');
+  if (input !== undefined) {
+    return invoke<T>(wire, { input });
+  }
+  return invoke<T>(wire, {});
+}
+
+export function isAppError(err: unknown): err is AppError {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    'message' in err &&
+    'details' in err
+  );
+}
+
+export function errorMessage(err: unknown): string {
+  if (isAppError(err)) return err.message;
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'string') return err;
+  return 'Đã xảy ra lỗi không xác định';
+}
+
+export const api = {
+  appState: () => call<AppStateInfo>('app.state'),
+  settingsGet: () => call<Settings>('settings.get'),
+  settingsUpdate: (patch: SettingsPatch) => call<Settings>('settings.update', { patch }),
+  syncStatus: () => call<SyncStatus>('sync.status'),
+  deviceRename: (name: string) => call<SyncStatus>('device.rename', { name }),
+  systemOpenSettings: (kind: 'exact_alarm' | 'notifications' | 'camera' | 'battery') =>
+    call<Record<string, never>>('system.openSettings', { kind }),
+
+  taskList: (done_cursor?: string) =>
+    call<TaskListResponse>('task.list', done_cursor ? { done_cursor } : {}),
+  taskCreate: (title: string) => call<Task>('task.create', { title }),
+  taskUpdate: (id: string, patch: TaskPatch) => call<Task>('task.update', { id, patch }),
+  taskMove: (id: string, quadrant: Quadrant, due_at?: number, after_id?: string | null) =>
+    call<Task>('task.move', {
+      id,
+      quadrant,
+      ...(due_at !== undefined ? { due_at } : {}),
+      ...(after_id !== undefined ? { after_id } : {})
+    }),
+  taskComplete: (id: string) => call<Task>('task.complete', { id }),
+  taskRestore: (id: string, quadrant?: Exclude<Quadrant, 'inbox'>, due_at?: number) =>
+    call<Task>('task.restore', {
+      id,
+      ...(quadrant !== undefined ? { quadrant } : {}),
+      ...(due_at !== undefined ? { due_at } : {})
+    }),
+  taskDelete: (id: string) => call<Record<string, never>>('task.delete', { id }),
+  taskOpenLink: (id: string) => call<Record<string, never>>('task.openLink', { id }),
+  penaltyServe: (id: string) => call<Penalty>('penalty.serve', { id }),
+
+  smallTaskList: () => call<SmallTaskList>('smallTask.list'),
+  smallTaskCreate: (title: string) => call<SmallTaskList>('smallTask.create', { title }),
+  smallTaskUpdate: (id: string, patch: SmallTaskPatch) =>
+    call<SmallTaskList>('smallTask.update', { id, patch }),
+  smallTaskSetDone: (id: string, done: boolean) =>
+    call<SmallTaskList>('smallTask.setDone', { id, done }),
+  smallTaskUndoLastTick: () => call<SmallTaskList>('smallTask.undoLastTick'),
+  smallTaskReorder: (id: string, after_id: string | null) =>
+    call<SmallTaskList>('smallTask.reorder', { id, after_id }),
+  smallTaskDelete: (id: string) => call<SmallTaskList>('smallTask.delete', { id }),
+
+  timerGet: () => call<Timer>('timer.get'),
+  timerStart: () => call<Timer>('timer.start'),
+  timerPause: () => call<Timer>('timer.pause'),
+  timerResetPhase: () => call<Timer>('timer.resetPhase'),
+
+  timetableImport: (source: string) =>
+    call<TimetableImportResponse>('timetable.import', { source }),
+  timetableCreate: (name?: string) =>
+    call<Timetable>('timetable.create', name ? { name } : {}),
+  timetableList: () => call<{ timetables: Timetable[] }>('timetable.list'),
+  timetableGet: (id: string) =>
+    call<{ timetable: Timetable; events: TimetableEvent[]; can_activate: boolean }>(
+      'timetable.get',
+      { id }
+    ),
+  timetableRename: (id: string, name: string) =>
+    call<Timetable>('timetable.rename', { id, name }),
+  timetableDelete: (id: string) =>
+    call<Record<string, never>>('timetable.delete', { id }),
+  timetableActivate: (id: string) =>
+    call<{ timetable: Timetable; placements: Placement[] }>('timetable.activate', { id }),
+  timetableWeek: () =>
+    call<{
+      timetable: Timetable;
+      week_start: string;
+      today: string;
+      day_parts: DayPart[];
+      events: TimetableEvent[];
+      categories: Category[];
+    }>('timetable.week'),
+
+  eventSave: (ev: {
+    id?: string;
+    timetable_id: string;
+    category_id: string;
+    weekday: number;
+    start: string;
+    end: string;
+    note?: string | null;
+  }) => call<{ event: TimetableEvent; moved: Placement[] }>('event.save', ev),
+  eventDelete: (id: string) => call<Record<string, never>>('event.delete', { id }),
+
+  categoryList: () => call<{ categories: Category[] }>('category.list'),
+  categorySave: (cat: { id?: string; name: string; color: number }) =>
+    call<Category>('category.save', cat),
+  categoryDelete: (id: string) => call<Record<string, never>>('category.delete', { id }),
+
+  roadmapList: () => call<{ items: RoadmapItem[]; figures: TimeFigures }>('roadmap.list'),
+  roadmapSave: (item: {
+    id?: string;
+    title: string;
+    priority: number;
+    session_minutes: number;
+  }) => call<{ item: RoadmapItem; placement: Placement }>('roadmap.save', item),
+  roadmapDelete: (id: string) => call<Record<string, never>>('roadmap.delete', { id }),
+  roadmapPlace: (id: string) => call<Placement>('roadmap.place', { id }),
+
+  goalTree: () => call<{ goals: Goal[] }>('goal.tree'),
+  goalSave: (goal: {
+    id?: string;
+    level: 'year' | 'quarter' | 'week';
+    parent_id: string | null;
+    title: string;
+  }) => call<Goal>('goal.save', goal),
+  goalSetAchieved: (id: string, achieved: boolean) =>
+    call<Goal>('goal.setAchieved', { id, achieved }),
+  goalDelete: (id: string, confirmed_count: number) =>
+    call<{ deleted: number }>('goal.delete', { id, confirmed_count }),
+  goalToTask: (id: string) => call<Task>('goal.toTask', { id }),
+
+  diaryStatus: () => call<DiaryStatus>('diary.status'),
+  diarySetup: (pin: string) => call<{ recovery_code: string }>('diary.setup', { pin }),
+  diaryUnlock: (pin: string) => call<{ today: string }>('diary.unlock', { pin }),
+  diaryLock: () => call<Record<string, never>>('diary.lock'),
+  diaryChangePin: (current_pin: string, new_pin: string) =>
+    call<Record<string, never>>('diary.changePin', { current_pin, new_pin }),
+  diaryNewRecoveryCode: (pin: string) =>
+    call<{ recovery_code: string }>('diary.newRecoveryCode', { pin }),
+  diaryRecover: (code: string, new_pin: string) =>
+    call<{ today: string }>('diary.recover', { code, new_pin }),
+  diaryErase: (phrase: string, new_pin: string) =>
+    call<{ recovery_code: string }>('diary.erase', { phrase, new_pin }),
+  diaryList: (cursor?: string) =>
+    call<{ lines: DiaryLine[]; next: string | null }>(
+      'diary.list',
+      cursor ? { cursor } : {}
+    ),
+  diaryGet: (date: string) =>
+    call<{ date: string; text: string; saved_at: number | null }>('diary.get', { date }),
+  diarySave: (date: string, text: string) =>
+    call<{ saved_at: number }>('diary.save', { date, text }),
+
+  backupExport: (password: string, destination: string) =>
+    call<{ warning: 'none' | 'no_recovery_code' }>('backup.export', { password, destination }),
+  backupInspect: (source: string, password: string) =>
+    call<BackupSummary>('backup.inspect', { source, password }),
+  backupRestore: (source: string, password: string, recovery_code?: string) =>
+    call<BackupSummary>('backup.restore', {
+      source,
+      password,
+      ...(recovery_code ? { recovery_code } : {})
+    }),
+
+  onEvent: (name: string, cb: (payload: unknown) => void): Promise<UnlistenFn> => {
+    if (customTransport) {
+      return Promise.resolve(() => {});
+    }
+    return listen(name, (ev) => cb(ev.payload));
+  },
+
+  pickFile: (filters: { name: string; extensions: string[] }[]) =>
+    open({ multiple: false, filters }),
+  pickSaveFile: (defaultPath: string, filters: { name: string; extensions: string[] }[]) =>
+    save({ defaultPath, filters })
+};

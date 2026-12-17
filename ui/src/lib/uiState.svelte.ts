@@ -1,0 +1,51 @@
+export const toastState = $state({
+  visible: false,
+  message: ''
+});
+
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+export function showToast(msg: string, ms = 2600) {
+  toastState.message = msg;
+  toastState.visible = true;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => {
+    toastState.visible = false;
+  }, ms);
+}
+
+export const confirmState = $state<{
+  open: boolean;
+  title: string;
+  body: string;
+  confirmLabel: string;
+  danger: boolean;
+  onConfirm: (() => Promise<void> | void) | null;
+}>({
+  open: false,
+  title: '',
+  body: '',
+  confirmLabel: 'Xóa',
+  danger: true,
+  onConfirm: null
+});
+
+export function askConfirm(opts: {
+  title: string;
+  body: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  onConfirm: () => Promise<void> | void;
+}) {
+  confirmState.title = opts.title;
+  confirmState.body = opts.body;
+  confirmState.confirmLabel = opts.confirmLabel ?? 'Xóa';
+  confirmState.danger = opts.danger ?? true;
+  confirmState.onConfirm = opts.onConfirm;
+  confirmState.open = true;
+}
+
+export function closeConfirm() {
+  confirmState.open = false;
+  confirmState.onConfirm = null;
+}

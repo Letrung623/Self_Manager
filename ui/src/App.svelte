@@ -1,5 +1,306 @@
 <script lang="ts">
-  const title = 'Self Manager';
+  import { onMount } from 'svelte';
+  import { api, errorMessage } from './lib/api';
+  import { formatHeaderDate } from './lib/format';
+  import { toastState, showToast } from './lib/uiState.svelte';
+  import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
+
+  import ConfirmDialog from './components/ConfirmDialog.svelte';
+  import ActuallyOutputPage from './pages/ActuallyOutputPage.svelte';
+  import PomodoroPage from './pages/PomodoroPage.svelte';
+  import TimetablePage from './pages/TimetablePage.svelte';
+  import RoadmapPage from './pages/RoadmapPage.svelte';
+  import GoalsPage from './pages/GoalsPage.svelte';
+  import DiaryPage from './pages/DiaryPage.svelte';
+  import SettingsPage from './pages/SettingsPage.svelte';
+
+  type PageKey =
+    | 'actually-output'
+    | 'pomodoro'
+    | 'thoi-khoa-bieu'
+    | 'lo-trinh'
+    | 'muc-tieu'
+    | 'nhat-ky'
+    | 'cai-dat';
+
+  let currentPage = $state<PageKey>('actually-output');
+  let mobileMenuOpen = $state(false);
+
+  let appInfo = $state<AppStateInfo>({
+    today: '2026-12-16',
+    weekday: 3,
+    iso_week: 51,
+    platform: 'windows'
+  });
+  let settings = $state<Settings>({
+    owner_name: null,
+    default_reward_pomodoro: null,
+    default_penalty_overdue: null,
+    default_penalty_pomodoro: null,
+    night_enabled: false,
+    prep_minutes: 10,
+    work_minutes: 25,
+    rest_minutes: 5,
+    timer_mode: 'continuous',
+    first_launch_done: true
+  });
+  let sync = $state<SyncStatus>({
+    state: 'unpaired',
+    this_device_name: 'Windows',
+    devices: [],
+    problem: 'none',
+    problem_device_id: null
+  });
+  let sessionsToday = $state(0);
+
+  // First launch dialog S-16
+  let welcomeOpen = $state(false);
+  let welcomeName = $state('');
+
+  let diaryRef = $state<DiaryPage | undefined>(undefined);
+  let roadmapRef = $state<RoadmapPage | undefined>(undefined);
+
+  let bgTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function refreshShell() {
+    try {
+      const [info, s, sy, tm] = await Promise.all([
+        api.appState(),
+        api.settingsGet(),
+        api.syncStatus(),
+        api.timerGet()
+      ]);
+      appInfo = info;
+      settings = s;
+      sync = sy;
+      sessionsToday = tm.sessions_today;
+      if (!s.first_launch_done) {
+        welcomeName = s.owner_name ?? '';
+        welcomeOpen = true;
+      }
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  onMount(() => {
+    refreshShell();
+    let unlistenData: (() => void) | null = null;
+    let unlistenDay: (() => void) | null = null;
+    let unlistenPhase: (() => void) | null = null;
+    api.onEvent('data_changed', () => refreshShell()).then((u) => (unlistenData = u));
+    api.onEvent('day_changed', () => refreshShell()).then((u) => (unlistenDay = u));
+    api.onEvent('timer_phase_ended', () => refreshShell()).then((u) => (unlistenPhase = u));
+
+    // Lock diary after 60 s in background (UC-14 / AC-42)
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (bgTimer) clearTimeout(bgTimer);
+        bgTimer = setTimeout(() => {
+          diaryRef?.flushAndLock();
+          api.diaryLock().catch(() => {});
+        }, 60_000);
+      } else if (bgTimer) {
+        clearTimeout(bgTimer);
+        bgTimer = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unlistenData?.();
+      unlistenDay?.();
+      unlistenPhase?.();
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (bgTimer) clearTimeout(bgTimer);
+    };
+  });
+
+  async function navigateTo(target: PageKey) {
+    if (currentPage === 'nhat-ky' && target !== 'nhat-ky') {
+      await diaryRef?.flushAndLock();
+    }
+    currentPage = target;
+    mobileMenuOpen = false;
+    window.scrollTo(0, 0);
+  }
+
+  async function finishWelcome(saveName: boolean) {
+    try {
+      settings = await api.settingsUpdate({
+        owner_name: saveName ? welcomeName.trim() || null : null,
+        first_launch_done: true
+      });
+      welcomeOpen = false;
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  function syncText(): string {
+    switch (sync.state) {
+      case 'synced':
+        return 'Đã đồng bộ';
+      case 'syncing':
+        return 'Đang đồng bộ';
+      case 'disconnected':
+        return 'Mất kết nối';
+      default:
+        return 'Chưa ghép máy';
+    }
+  }
 </script>
 
-<main>{title}</main>
+<div class="khung-trang" data-id="khung-trang" data-feature="chung">
+  <aside class="thanh-ben" data-id="thanh-ben" data-feature="chung" hidden={!mobileMenuOpen}>
+    <div class="logo" data-id="logo" data-feature="chung">
+      <div class="logo-dau">SM</div>
+      <div class="logo-chu">
+        Self Manager
+        {#if settings.owner_name}
+          <small>{settings.owner_name}</small>
+        {/if}
+      </div>
+    </div>
+
+    <button
+      class="muc-menu"
+      class:dang-chon={currentPage === 'actually-output'}
+      data-id="menu-actually-output"
+      onclick={() => navigateTo('actually-output')}
+    ><span class="bieu-tuong">◩</span>Actually Output</button>
+
+    <button
+      class="muc-menu"
+      class:dang-chon={currentPage === 'pomodoro'}
+      data-id="menu-pomodoro"
+      onclick={() => navigateTo('pomodoro')}
+    ><span class="bieu-tuong">⏱</span>Pomodoro</button>
+
+    <button
+      class="muc-menu"
+      class:dang-chon={currentPage === 'thoi-khoa-bieu'}
+      data-id="menu-thoi-khoa-bieu"
+      onclick={() => navigateTo('thoi-khoa-bieu')}
+    ><span class="bieu-tuong">▦</span>Thời khóa biểu</button>
+
+    <button
+      class="muc-menu"
+      class:dang-chon={currentPage === 'lo-trinh'}
+      data-id="menu-lo-trinh"
+      onclick={() => navigateTo('lo-trinh')}
+    ><span class="bieu-tuong">🧭</span>Lộ trình dài hạn</button>
+
+    <button
+      class="muc-menu"
+      class:dang-chon={currentPage === 'muc-tieu'}
+      data-id="menu-muc-tieu"
+      onclick={() => navigateTo('muc-tieu')}
+    ><span class="bieu-tuong">◎</span>Mục tiêu</button>
+
+    <button
+      class="muc-menu"
+      class:dang-chon={currentPage === 'nhat-ky'}
+      data-id="menu-nhat-ky"
+      onclick={() => navigateTo('nhat-ky')}
+    ><span class="bieu-tuong">✎</span>Nhật ký</button>
+
+    <button
+      class="muc-menu"
+      class:dang-chon={currentPage === 'cai-dat'}
+      data-id="menu-cai-dat"
+      onclick={() => navigateTo('cai-dat')}
+    ><span class="bieu-tuong">⚙</span>Cài đặt</button>
+
+    <div class="chan-menu" data-id="chan-menu-dong-bo" data-feature="chung cai-dat">
+      <b>● {syncText()}</b>
+      {#if sync.devices.length > 0}
+        với {sync.devices[0].name}
+      {:else}
+        Dữ liệu lưu trên máy này
+      {/if}
+    </div>
+  </aside>
+
+  <main class="vung-chinh" data-id="vung-chinh" data-feature="chung">
+    <header class="dau-trang" data-id="dau-trang" data-feature="chung">
+      <div class="hang">
+        <button
+          class="nut-icon nut-menu-dt"
+          data-id="nut-mo-menu"
+          onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+        >☰</button>
+        <div data-id="ngay-hom-nay" data-feature="chung">
+          <span class="ngay">{formatHeaderDate(appInfo.today, appInfo.weekday)}</span>
+          <span class="nho an-dt">· Tuần {appInfo.iso_week}</span>
+        </div>
+      </div>
+      <div class="hang">
+        <span
+          class="chip an-dt"
+          class:chip-xanh={sync.state === 'synced'}
+          data-id="trang-thai-dong-bo"
+        >
+          <span class="den" class:den-xanh={sync.state === 'synced'} class:den-xam={sync.state !== 'synced'}></span>
+          {syncText()}
+        </span>
+        <button
+          class="chip chip-vang"
+          style="border:0;cursor:pointer"
+          data-id="chip-dem-pomo"
+          onclick={() => navigateTo('pomodoro')}
+        >⏱ {sessionsToday}/4 phiên</button>
+      </div>
+    </header>
+
+    {#if currentPage === 'actually-output'}
+      <ActuallyOutputPage />
+    {:else if currentPage === 'pomodoro'}
+      <PomodoroPage onTimerUpdated={(tm: Timer) => (sessionsToday = tm.sessions_today)} />
+    {:else if currentPage === 'thoi-khoa-bieu'}
+      <TimetablePage onNavigateSettings={() => navigateTo('cai-dat')} />
+    {:else if currentPage === 'lo-trinh'}
+      <RoadmapPage bind:this={roadmapRef} onNavigateSettings={() => navigateTo('cai-dat')} />
+    {:else if currentPage === 'muc-tieu'}
+      <GoalsPage
+        onGoalToRoadmap={async (title: string) => {
+          await navigateTo('lo-trinh');
+          roadmapRef?.openNewWithTitle(title);
+        }}
+      />
+    {:else if currentPage === 'nhat-ky'}
+      <DiaryPage bind:this={diaryRef} />
+    {:else}
+      <SettingsPage
+        onSettingsChanged={(s, sy) => {
+          settings = s;
+          sync = sy;
+        }}
+      />
+    {/if}
+  </main>
+</div>
+
+<ConfirmDialog />
+
+{#if welcomeOpen}
+  <div class="o-bat-len" data-id="o-chao-mung">
+    <div class="o-bat-len-than">
+      <div class="o-bat-len-dau">
+        <h2>Chào bạn đến với Self Manager</h2>
+        <button class="nut-icon" onclick={() => finishWelcome(false)}>✕</button>
+      </div>
+      <div class="o-bat-len-noi">
+        <p class="mo-ta">Mọi dữ liệu đều nằm trên máy của bạn, không cần tài khoản. Bạn muốn hiển thị tên gì ở góc trái?</p>
+        <input class="o-dien" placeholder="Ví dụ: Trung (có thể bỏ qua)" bind:value={welcomeName} onkeydown={(e) => { if (e.key === 'Enter') finishWelcome(true); }} />
+      </div>
+      <div class="o-bat-len-cuoi">
+        <button class="nut-phu" onclick={() => finishWelcome(false)}>Bỏ qua</button>
+        <button class="nut" onclick={() => finishWelcome(true)}>Bắt đầu</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if toastState.visible}
+  <div class="thong-bao-nho" role="status">{toastState.message}</div>
+{/if}

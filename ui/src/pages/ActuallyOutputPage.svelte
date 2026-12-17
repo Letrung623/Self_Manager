@@ -1,0 +1,684 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { api, errorMessage } from '../lib/api';
+  import {
+    formatDueShort,
+    formatTimeLeftChip,
+    fromLocalDateAndTime,
+    quadrantLabel,
+    toLocalInputDate,
+    toLocalInputTime
+  } from '../lib/format';
+  import { askConfirm, showToast } from '../lib/uiState.svelte';
+  import type { Penalty, Quadrant, Task, TaskListResponse } from '../lib/types';
+
+  let {
+    onPenaltyChange
+  }: {
+    onPenaltyChange?: (penalties: Penalty[]) => void;
+  } = $props();
+
+  let data = $state<TaskListResponse>({
+    inbox: [],
+    deadline: [],
+    important: [],
+    minor: [],
+    delegated: [],
+    done: [],
+    done_count: 0,
+    done_next: null,
+    pending_penalties: []
+  });
+
+  let quickTitle = $state('');
+  let doneExpanded = $state(false);
+  let nowMs = $state(Date.now());
+  let draggingTaskId = $state<string | null>(null);
+  let draggingFromDone = $state(false);
+
+  // Dialog o-chon-han
+  let dueDialogOpen = $state(false);
+  let dueDialogTask = $state<Task | null>(null);
+  let dueDialogTarget = $state<'important' | 'minor'>('important');
+  let dueDialogFromDone = $state(false);
+  let dueDialogDate = $state('');
+  let dueDialogTime = $state('21:00');
+  let dueDialogError = $state('');
+
+  // Dialog o-chi-tiet-viec
+  let detailOpen = $state(false);
+  let detailTask = $state<Task | null>(null);
+  let dtTitle = $state('');
+  let dtDate = $state('');
+  let dtTime = $state('');
+  let dtLink = $state('');
+  let dtNote = $state('');
+  let dtReward = $state('');
+  let dtPenalty = $state('');
+  let dtDelegate = $state('');
+  let detailError = $state('');
+
+  // Dialog o-phat-kich-hoat
+  let penaltyModalOpen = $state(false);
+  let penaltyModalItems = $state<Penalty[]>([]);
+
+  let knownPenaltyIds = new Set<string>();
+  let firstLoad = true;
+
+  export async function reload() {
+    try {
+      const res = await api.taskList();
+      data = res;
+      nowMs = Date.now();
+      onPenaltyChange?.(res.pending_penalties);
+      if (firstLoad) {
+        firstLoad = false;
+        for (const p of res.pending_penalties) knownPenaltyIds.add(p.id);
+        if (res.pending_penalties.length > 0) {
+          penaltyModalItems = res.pending_penalties;
+          penaltyModalOpen = true;
+        }
+      } else {
+        const newlyFound = res.pending_penalties.filter((p) => !knownPenaltyIds.has(p.id));
+        for (const p of res.pending_penalties) knownPenaltyIds.add(p.id);
+        if (newlyFound.length > 0) {
+          penaltyModalItems = newlyFound;
+          penaltyModalOpen = true;
+        }
+      }
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  onMount(() => {
+    reload();
+    const tick = setInterval(() => {
+      nowMs = Date.now();
+    }, 30000);
+    let unlistenData: (() => void) | null = null;
+    let unlistenPenalty: (() => void) | null = null;
+    api.onEvent('data_changed', () => reload()).then((u) => (unlistenData = u));
+    api
+      .onEvent('penalty_created', (payload) => {
+        const p = (payload as { penalties?: Penalty[] })?.penalties ?? [];
+        if (p.length > 0) {
+          for (const item of p) knownPenaltyIds.add(item.id);
+          penaltyModalItems = p;
+          penaltyModalOpen = true;
+        }
+        reload();
+      })
+      .then((u) => (unlistenPenalty = u));
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        dueDialogOpen = false;
+        detailOpen = false;
+        penaltyModalOpen = false;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      clearInterval(tick);
+      unlistenData?.();
+      unlistenPenalty?.();
+      window.removeEventListener('keydown', onKey);
+    };
+  });
+
+  async function addQuickTask() {
+    const trimmed = quickTitle.trim();
+    if (!trimmed) return;
+    try {
+      await api.taskCreate(trimmed);
+      quickTitle = '';
+      await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function moveTaskTo(
+    task: Task,
+    target: Exclude<Quadrant, 'inbox'>,
+    fromDone = false
+  ) {
+    if (target === 'important' || target === 'minor') {
+      dueDialogTask = task;
+      dueDialogTarget = target;
+      dueDialogFromDone = fromDone;
+      dueDialogDate = toLocalInputDate(task.due_at);
+      dueDialogTime = toLocalInputTime(task.due_at) || '21:00';
+      dueDialogError = '';
+      dueDialogOpen = true;
+      return;
+    }
+    try {
+      const res = fromDone
+        ? await api.taskRestore(task.id, target)
+        : await api.taskMove(task.id, target);
+      if (res.quadrant !== target) {
+        showToast('Còn dưới 3 ngày nên việc vào thẳng ô Deadline');
+      } else {
+        showToast(`Đã chuyển sang ô ${quadrantLabel(target)}`);
+      }
+      await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function confirmDueDialog() {
+    if (!dueDialogTask) return;
+    const dueMs = fromLocalDateAndTime(dueDialogDate, dueDialogTime);
+    if (!dueMs) {
+      dueDialogError = 'Vui lòng chọn ngày và giờ hạn chót';
+      return;
+    }
+    if (dueMs <= Date.now()) {
+      dueDialogError = 'Hạn chót phải ở tương lai';
+      return;
+    }
+    try {
+      const res = dueDialogFromDone
+        ? await api.taskRestore(dueDialogTask.id, dueDialogTarget, dueMs)
+        : await api.taskMove(dueDialogTask.id, dueDialogTarget, dueMs);
+      dueDialogOpen = false;
+      if (res.quadrant === 'deadline' && dueDialogTarget !== 'deadline') {
+        showToast('Còn dưới 3 ngày nên việc vào thẳng ô Deadline');
+      } else {
+        showToast(`Đã chuyển sang ô ${quadrantLabel(res.quadrant)}`);
+      }
+      await reload();
+    } catch (e) {
+      dueDialogError = errorMessage(e);
+    }
+  }
+
+  function openDetail(task: Task) {
+    detailTask = task;
+    dtTitle = task.title;
+    dtDate = toLocalInputDate(task.due_at);
+    dtTime = toLocalInputTime(task.due_at);
+    dtLink = task.link ?? '';
+    dtNote = task.note ?? '';
+    dtReward = task.reward ?? '';
+    dtPenalty = task.penalty ?? '';
+    dtDelegate = task.delegate_name ?? '';
+    detailError = '';
+    detailOpen = true;
+  }
+
+  async function saveDetail() {
+    if (!detailTask) return;
+    const dueAt = dtDate ? fromLocalDateAndTime(dtDate, dtTime || '23:59') : null;
+    try {
+      await api.taskUpdate(detailTask.id, {
+        title: dtTitle,
+        due_at: dueAt,
+        link: dtLink || null,
+        note: dtNote || null,
+        reward: dtReward || null,
+        penalty: dtPenalty || null,
+        ...(detailTask.quadrant === 'delegated' ? { delegate_name: dtDelegate || null } : {})
+      });
+      detailOpen = false;
+      await reload();
+    } catch (e) {
+      detailError = errorMessage(e);
+    }
+  }
+
+  function confirmDeleteDetail() {
+    if (!detailTask) return;
+    const target = detailTask;
+    askConfirm({
+      title: 'Xóa việc',
+      body: `Bạn chắc chắn muốn xóa “${target.title}”? Các hình phạt đã kích hoạt vẫn giữ nguyên.`,
+      onConfirm: async () => {
+        await api.taskDelete(target.id);
+        detailOpen = false;
+        showToast('Đã xóa việc');
+        await reload();
+      }
+    });
+  }
+
+  async function completeTask(task: Task) {
+    try {
+      await api.taskComplete(task.id);
+      if (task.reward) {
+        showToast(`🎁 Thưởng: ${task.reward}`);
+      } else {
+        showToast('Đã hoàn thành việc');
+      }
+      await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function restoreTask(task: Task) {
+    try {
+      await api.taskRestore(task.id);
+      showToast(`Đã trả “${task.title}” về ô ${quadrantLabel(task.completed_from)}`);
+      await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function servePenalty(id: string) {
+    try {
+      await api.penaltyServe(id);
+      penaltyModalOpen = false;
+      showToast('Đã ghi nhận: bạn đã chịu phạt');
+      await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function loadMoreDone() {
+    if (!data.done_next) return;
+    try {
+      const more = await api.taskList(data.done_next);
+      data = {
+        ...data,
+        done: [...data.done, ...more.done],
+        done_next: more.done_next
+      };
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  function onDragStart(e: DragEvent, task: Task, fromDone = false) {
+    draggingTaskId = task.id;
+    draggingFromDone = fromDone;
+    e.dataTransfer?.setData('text/plain', task.id);
+  }
+
+  async function onDropQuadrant(e: DragEvent, target: Exclude<Quadrant, 'inbox'>) {
+    e.preventDefault();
+    const id = draggingTaskId || e.dataTransfer?.getData('text/plain');
+    if (!id) return;
+    const all = [
+      ...data.inbox,
+      ...data.deadline,
+      ...data.important,
+      ...data.minor,
+      ...data.delegated,
+      ...data.done
+    ];
+    const task = all.find((t) => t.id === id);
+    const fromDone = draggingFromDone;
+    draggingTaskId = null;
+    draggingFromDone = false;
+    if (!task) return;
+    await moveTaskTo(task, target, fromDone);
+  }
+
+  function canOpenHttp(link: string): boolean {
+    const low = link.trim().toLowerCase();
+    return low.startsWith('http://') || low.startsWith('https://');
+  }
+
+  const oldestPenalty = $derived(data.pending_penalties[0] ?? null);
+  const extraPenaltyCount = $derived(Math.max(0, data.pending_penalties.length - 1));
+</script>
+
+<section data-page data-id="trang-actually-output" data-feature="actually-output">
+  <div class="trang">
+    <div class="tieu-de-trang" data-id="ao-tieu-de" data-feature="actually-output">
+      <div>
+        <h1>Actually Output</h1>
+        <p class="mo-ta">Chỉ ghi việc có đầu ra kiểm chứng được. “Học tiếng Anh” không tính, “Học xong 3 câu giao tiếp” mới tính.</p>
+      </div>
+    </div>
+
+    {#if oldestPenalty}
+      <div class="dai dai-phat" data-id="dai-dang-chiu-phat" data-feature="actually-output cai-dat">
+        <span class="bieu">⚡</span>
+        <div class="gian">
+          Đang chịu phạt: <b>{oldestPenalty.text}</b>
+          <span class="nho">
+            · vì {oldestPenalty.kind.startsWith('pomodoro') ? oldestPenalty.source_title : `“${oldestPenalty.source_title}” quá hạn`}
+            {#if extraPenaltyCount > 0} (+{extraPenaltyCount} hình phạt khác){/if}
+          </span>
+        </div>
+        <button
+          class="nut-nho"
+          data-id="nut-xem-phat"
+          onclick={() => {
+            penaltyModalItems = [oldestPenalty];
+            penaltyModalOpen = true;
+          }}
+        >Chi tiết</button>
+        <button
+          class="nut-nho"
+          data-id="nut-da-chiu-phat"
+          onclick={() => servePenalty(oldestPenalty.id)}
+        >✓ Đã chịu phạt</button>
+      </div>
+    {/if}
+
+    <div class="ao-bo-cuc">
+      <div class="ma-tran" data-id="ma-tran" data-feature="actually-output">
+        {#each [
+          { key: 'deadline', id: 'o-deadline', cls: 'mt-deadline', title: 'Deadline', hint: 'Kéo việc vào đây', tasks: data.deadline },
+          { key: 'important', id: 'o-quan-trong', cls: 'mt-quan-trong', title: 'Quan trọng', hint: 'Kéo vào đây · sẽ hỏi hạn chót', tasks: data.important },
+          { key: 'minor', id: 'o-khong-qt', cls: 'mt-khong-qt', title: 'Không quan trọng lắm', hint: 'Kéo vào đây · sẽ hỏi hạn chót', tasks: data.minor },
+          { key: 'delegated', id: 'o-nho', cls: 'mt-nho', title: 'Nhờ người khác', hint: 'Kéo việc vào đây', tasks: data.delegated }
+        ] as quad}
+          <section
+            class="o-ma-tran {quad.cls}"
+            data-id={quad.id}
+            data-feature="actually-output"
+            ondragover={(e) => e.preventDefault()}
+            ondrop={(e) => onDropQuadrant(e, quad.key as Exclude<Quadrant, 'inbox'>)}
+          >
+            <div class="o-ma-tran-dau">
+              <span class="vach"></span>
+              <h3>{quad.title}</h3>
+              <span class="dem">{quad.tasks.length}</span>
+            </div>
+
+            {#each quad.tasks as task (task.id)}
+              <div
+                class="the-viec"
+                class:qua-han={task.overdue}
+                draggable="true"
+                data-id={task.id}
+                ondragstart={(e) => onDragStart(e, task, false)}
+              >
+                <span class="tay-nam">⋮⋮</span>
+                <input
+                  type="checkbox"
+                  class="o-tick"
+                  title="Đánh dấu xong"
+                  onchange={() => completeTask(task)}
+                />
+                <div class="noi">
+                  <button class="ten-viec" onclick={() => openDetail(task)}>{task.title}</button>
+                  <div class="phu">
+                    {#if task.overdue}
+                      <span class="chip chip-do">Quá hạn</span>
+                    {/if}
+                    {#if task.reward}
+                      <span title="Có thưởng">🎁</span>
+                    {/if}
+                    {#if task.penalty}
+                      <span title="Có phạt">⚡</span>
+                    {/if}
+                    {#if task.delegate_name}
+                      <span>👤 {task.delegate_name}</span>
+                    {/if}
+                    {#if task.due_at !== null}
+                      <span>⏰ {formatDueShort(task.due_at)}</span>
+                      {#if quad.key === 'deadline' && !task.overdue}
+                        {@const left = formatTimeLeftChip(task.due_at, nowMs)}
+                        {#if left}
+                          <span class="chip">{left}</span>
+                        {/if}
+                      {/if}
+                    {/if}
+                    {#if task.auto_pushed_from}
+                      <span class="chip">↪ tự đẩy từ {quadrantLabel(task.auto_pushed_from)}</span>
+                    {/if}
+                  </div>
+                  <div class="chuyen-o">
+                    <button class="nen-deadline" title="Chuyển sang Deadline" onclick={() => moveTaskTo(task, 'deadline')}></button>
+                    <button class="nen-quan-trong" title="Chuyển sang Quan trọng" onclick={() => moveTaskTo(task, 'important')}></button>
+                    <button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" onclick={() => moveTaskTo(task, 'minor')}></button>
+                    <button class="nen-nho" title="Chuyển sang Nhờ người khác" onclick={() => moveTaskTo(task, 'delegated')}></button>
+                  </div>
+                </div>
+              </div>
+            {/each}
+
+            <div class="goi-y-tha">{quad.hint}</div>
+          </section>
+        {/each}
+      </div>
+
+      <aside class="cot-nhap" data-id="cot-nhap-nhanh" data-feature="actually-output">
+        <div class="the">
+          <h3>Nhập nhanh</h3>
+          <p class="nho" style="margin:2px 0 12px">Gõ tên việc, rồi kéo vào ô phù hợp.</p>
+          <div class="hang" style="flex-wrap:nowrap">
+            <input
+              class="o-dien"
+              placeholder="Ví dụ: Gửi CV thực tập FPT"
+              data-id="o-nhap-nhanh"
+              bind:value={quickTitle}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') addQuickTask();
+              }}
+            />
+            <button
+              class="nut"
+              style="padding:9px 13px"
+              data-id="nut-them-nhanh"
+              onclick={addQuickTask}
+            >＋</button>
+          </div>
+          <div class="danh-sach-manh">
+            {#each data.inbox as item (item.id)}
+              <div
+                class="manh-nhap"
+                draggable="true"
+                data-id={item.id}
+                ondragstart={(e) => onDragStart(e, item, false)}
+              >
+                <span class="tay-nam">⋮⋮</span>
+                <div style="flex:1;min-width:0">
+                  <button class="ten-viec" onclick={() => openDetail(item)}>{item.title}</button>
+                  <div class="chuyen-o">
+                    <button class="nen-deadline" title="Chuyển sang Deadline" onclick={() => moveTaskTo(item, 'deadline')}></button>
+                    <button class="nen-quan-trong" title="Chuyển sang Quan trọng" onclick={() => moveTaskTo(item, 'important')}></button>
+                    <button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" onclick={() => moveTaskTo(item, 'minor')}></button>
+                    <button class="nen-nho" title="Chuyển sang Nhờ người khác" onclick={() => moveTaskTo(item, 'delegated')}></button>
+                  </div>
+                </div>
+              </div>
+            {/each}
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="khu-da-xong" data-id="khu-da-xong" data-feature="actually-output">
+      <button
+        class="khu-da-xong-dau"
+        data-id="nut-mo-da-xong"
+        onclick={() => (doneExpanded = !doneExpanded)}
+      >
+        <span class="chip chip-xanh">✓ {data.done_count}</span>
+        <h3>Những việc đã xong</h3>
+        <span class="nho">Bấm để mở · kéo lên lại hoặc Hoàn lại</span>
+        <span>{doneExpanded ? '▴' : '▾'}</span>
+      </button>
+      {#if doneExpanded}
+        <div data-id="khu-da-xong-noi-dung">
+          {#each data.done as task (task.id)}
+            <div
+              class="dong-xong"
+              draggable="true"
+              data-id={task.id}
+              ondragstart={(e) => onDragStart(e, task, true)}
+            >
+              <input
+                type="checkbox"
+                class="o-tick"
+                checked
+                onchange={() => restoreTask(task)}
+              />
+              <span class="ten">{task.title}</span>
+              {#if task.completed_from}
+                <span class="chip an-dt">từ {quadrantLabel(task.completed_from)}</span>
+              {/if}
+              <button class="nut-nho" onclick={() => restoreTask(task)}>↩ Hoàn lại</button>
+            </div>
+          {/each}
+          {#if data.done_next}
+            <div style="padding:10px 18px;border-top:1px solid var(--vien);text-align:center">
+              <button class="nut-nho" onclick={loadMoreDone}>Xem thêm việc đã xong</button>
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </section>
+  </div>
+</section>
+
+{#if dueDialogOpen}
+  <div class="o-bat-len" data-id="o-chon-han">
+    <div class="o-bat-len-than">
+      <div class="o-bat-len-dau">
+        <h2>Chọn hạn chót</h2>
+        <button class="nut-icon" data-id="o-chon-han-dong" onclick={() => (dueDialogOpen = false)}>✕</button>
+      </div>
+      <div class="o-bat-len-noi">
+        <p class="mo-ta">
+          Việc ở ô <b>Quan trọng</b> và <b>Không quan trọng lắm</b> bắt buộc có hạn chót. Còn 3 ngày tới hạn mà chưa xong, việc sẽ tự nhảy sang ô Deadline.
+        </p>
+        <div class="luoi luoi-2">
+          <div class="nhom-o">
+            <label class="nhan-o" for="o-han-ngay">Ngày</label>
+            <input id="o-han-ngay" type="date" class="o-dien" data-id="o-han-ngay" bind:value={dueDialogDate} />
+          </div>
+          <div class="nhom-o">
+            <label class="nhan-o" for="o-han-gio">Giờ (24h)</label>
+            <input id="o-han-gio" type="time" class="o-dien" data-id="o-han-gio" bind:value={dueDialogTime} />
+          </div>
+        </div>
+        {#if dueDialogError}
+          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{dueDialogError}</p>
+        {/if}
+      </div>
+      <div class="o-bat-len-cuoi">
+        <button class="nut-phu" data-id="o-chon-han-huy" onclick={() => (dueDialogOpen = false)}>Hủy</button>
+        <button class="nut" data-id="o-chon-han-xong" onclick={confirmDueDialog}>Đưa vào ô</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if detailOpen && detailTask}
+  <div class="o-bat-len" data-id="o-chi-tiet-viec">
+    <div class="o-bat-len-than">
+      <div class="o-bat-len-dau">
+        <h2>Chi tiết việc</h2>
+        <button class="nut-icon" data-id="o-chi-tiet-viec-dong" onclick={() => (detailOpen = false)}>✕</button>
+      </div>
+      <div class="o-bat-len-noi">
+        <div class="nhom-o">
+          <label class="nhan-o" for="ct-ten">Tên việc</label>
+          <input id="ct-ten" class="o-dien" data-id="ct-ten" bind:value={dtTitle} />
+        </div>
+        <div class="luoi luoi-2">
+          <div class="nhom-o">
+            <label class="nhan-o" for="ct-han-ngay">Hạn chót</label>
+            <input id="ct-han-ngay" type="date" class="o-dien" data-id="ct-han-ngay" bind:value={dtDate} />
+          </div>
+          <div class="nhom-o">
+            <label class="nhan-o" for="ct-han-gio">Giờ</label>
+            <input id="ct-han-gio" type="time" class="o-dien" data-id="ct-han-gio" bind:value={dtTime} />
+          </div>
+        </div>
+        {#if detailTask.quadrant === 'delegated'}
+          <div class="nhom-o">
+            <label class="nhan-o" for="ct-nho-ai">Nhờ ai</label>
+            <input id="ct-nho-ai" class="o-dien" data-id="ct-nho-ai" placeholder="Tên người nhận việc" bind:value={dtDelegate} />
+          </div>
+        {/if}
+        <div class="nhom-o">
+          <label class="nhan-o" for="ct-link">Địa chỉ / Link</label>
+          <div class="hang" style="flex-wrap:nowrap">
+            <input id="ct-link" class="o-dien" data-id="ct-link" bind:value={dtLink} />
+            {#if detailTask.link && canOpenHttp(detailTask.link)}
+              <button
+                class="nut-nho"
+                onclick={async () => {
+                  try {
+                    await api.taskOpenLink(detailTask!.id);
+                  } catch (e) {
+                    showToast(errorMessage(e));
+                  }
+                }}
+              >Mở</button>
+            {/if}
+          </div>
+        </div>
+        <div class="nhom-o">
+          <label class="nhan-o" for="ct-ghi-chu">Ghi chú</label>
+          <textarea id="ct-ghi-chu" class="o-dien" data-id="ct-ghi-chu" bind:value={dtNote}></textarea>
+        </div>
+        <div class="luoi luoi-2">
+          <div class="nhom-o">
+            <label class="nhan-o" for="ct-thuong">🎁 Thưởng nếu xong</label>
+            <input id="ct-thuong" class="o-dien" data-id="ct-thuong" bind:value={dtReward} />
+          </div>
+          <div class="nhom-o">
+            <label class="nhan-o" for="ct-phat">⚡ Phạt nếu trễ</label>
+            <input id="ct-phat" class="o-dien" data-id="ct-phat" placeholder="Để trống nếu không phạt" bind:value={dtPenalty} />
+          </div>
+        </div>
+        {#if detailError}
+          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{detailError}</p>
+        {/if}
+      </div>
+      <div class="o-bat-len-cuoi">
+        <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="ct-xoa" onclick={confirmDeleteDetail}>Xóa</button>
+        <button class="nut" data-id="ct-luu" onclick={saveDetail}>Lưu</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if penaltyModalOpen && penaltyModalItems.length > 0}
+  {@const p0 = penaltyModalItems[0]}
+  <div class="o-bat-len" data-id="o-phat-kich-hoat">
+    <div class="o-bat-len-than">
+      <div class="o-bat-len-dau">
+        <h2>⚡ Hình phạt đã kích hoạt</h2>
+        <button class="nut-icon" data-id="o-phat-kich-hoat-dong" onclick={() => (penaltyModalOpen = false)}>✕</button>
+      </div>
+      <div class="o-bat-len-noi">
+        <div class="dai dai-phat" data-id="pk-viec">
+          <span class="bieu">!</span>
+          <div class="gian">
+            {#if p0.due_at}
+              “{p0.source_title}” đã quá hạn lúc <b>{formatDueShort(p0.due_at)}</b>.
+            {:else}
+              {p0.source_title}
+            {/if}
+          </div>
+        </div>
+        <div class="nhom-o">
+          <span class="nhan-o">Hình phạt của bạn</span>
+          {#each penaltyModalItems as item (item.id)}
+            <div class="the" style="padding:14px;font-size:17px;font-weight:700;margin-bottom:6px" data-id="pk-noi-dung">
+              {item.text}
+            </div>
+          {/each}
+        </div>
+        <p class="nho">Phạt chỉ kích hoạt 1 lần cho việc này, tới khi bạn làm xong hoặc tự xóa việc.</p>
+      </div>
+      <div class="o-bat-len-cuoi">
+        <button class="nut-phu" data-id="pk-de-sau" onclick={() => (penaltyModalOpen = false)}>Để sau</button>
+        <button class="nut" data-id="pk-da-chiu" onclick={() => servePenalty(p0.id)}>Đã chịu phạt</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  /* Keyboard focus fallback for desktop move buttons per WebNOcode_ideas.md */
+  .the-viec:focus-within .chuyen-o,
+  .manh-nhap:focus-within .chuyen-o {
+    display: flex;
+  }
+</style>

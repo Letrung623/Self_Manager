@@ -1,0 +1,4162 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "selfmanager-commands-v1",
+ "title": "Self Manager UI-core command contract",
+ "version": "1.0.0",
+ "description": "One entry per Tauri command. Wire name = name with dots replaced by underscores. On failure a command rejects with $defs/Error, code limited to its errors list; IO may also be returned by any command when the database cannot be read or written. An omitted patch field is unchanged, null clears it.",
+ "$defs": {
+  "Error": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "code": {
+     "enum": [
+      "VALIDATION",
+      "NOT_FOUND",
+      "CONFLICT",
+      "LOCKED",
+      "AUTH_FAILED",
+      "RATE_LIMITED",
+      "UNSUPPORTED",
+      "IO",
+      "NETWORK",
+      "VERSION"
+     ]
+    },
+    "message": {
+     "type": "string"
+    },
+    "details": {
+     "$ref": "#/$defs/ErrorDetails"
+    }
+   },
+   "required": [
+    "code",
+    "message",
+    "details"
+   ]
+  },
+  "ErrorDetails": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "reason": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 60
+    },
+    "field": {
+     "type": "string"
+    },
+    "conflict_ids": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "retry_after_s": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "count": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "required": [
+    "reason"
+   ]
+  },
+  "Empty": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {}
+  },
+  "Task": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "quadrant": {
+     "enum": [
+      "inbox",
+      "deadline",
+      "important",
+      "minor",
+      "delegated"
+     ]
+    },
+    "due_at": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "description": "UTC milliseconds since epoch"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "link": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reward": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "penalty": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "delegate_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "auto_pushed_from": {
+     "anyOf": [
+      {
+       "enum": [
+        "important",
+        "minor"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "overdue": {
+     "type": "boolean"
+    },
+    "completed_at": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "description": "UTC milliseconds since epoch"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "completed_from": {
+     "anyOf": [
+      {
+       "enum": [
+        "deadline",
+        "important",
+        "minor",
+        "delegated"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "source_goal_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "created_at": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "UTC milliseconds since epoch"
+    }
+   },
+   "required": [
+    "id",
+    "title",
+    "quadrant",
+    "due_at",
+    "link",
+    "note",
+    "reward",
+    "penalty",
+    "delegate_name",
+    "auto_pushed_from",
+    "overdue",
+    "completed_at",
+    "completed_from",
+    "source_goal_id",
+    "created_at"
+   ]
+  },
+  "TaskPatch": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "due_at": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "description": "UTC milliseconds since epoch"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "link": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 2000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 10000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reward": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "penalty": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "delegate_name": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 100
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "Penalty": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "kind": {
+     "enum": [
+      "task_default",
+      "task_own",
+      "pomodoro_default",
+      "small_task_own"
+     ]
+    },
+    "source_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "source_title": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "due_at": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "description": "UTC milliseconds since epoch"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "for_date": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "enum": [
+      "pending",
+      "served",
+      "voided"
+     ]
+    },
+    "created_at": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "UTC milliseconds since epoch"
+    }
+   },
+   "required": [
+    "id",
+    "kind",
+    "source_id",
+    "source_title",
+    "text",
+    "due_at",
+    "for_date",
+    "state",
+    "created_at"
+   ]
+  },
+  "SmallTask": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "repeats_daily": {
+     "type": "boolean"
+    },
+    "done": {
+     "type": "boolean"
+    },
+    "reward": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "penalty": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "title",
+    "repeats_daily",
+    "done",
+    "reward",
+    "penalty"
+   ]
+  },
+  "SmallTaskPatch": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "repeats_daily": {
+     "type": "boolean"
+    },
+    "reward": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "penalty": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "SmallTaskList": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "date": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "items": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SmallTask"
+     }
+    },
+    "total": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "done": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "current_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "can_undo": {
+     "type": "boolean"
+    },
+    "reward_text": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "date",
+    "items",
+    "total",
+    "done",
+    "current_id",
+    "can_undo",
+    "reward_text"
+   ]
+  },
+  "Timer": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "status": {
+     "enum": [
+      "idle",
+      "running",
+      "paused",
+      "waiting"
+     ]
+    },
+    "phase": {
+     "anyOf": [
+      {
+       "enum": [
+        "prep",
+        "work",
+        "rest"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "mode": {
+     "enum": [
+      "continuous",
+      "stepwise"
+     ]
+    },
+    "cycle": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 4
+    },
+    "phase_total_ms": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "remaining_ms": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "phase_ends_at": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "description": "UTC milliseconds since epoch"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sessions_today": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "focus_minutes_today": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "alarm_ready": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "status",
+    "phase",
+    "mode",
+    "cycle",
+    "phase_total_ms",
+    "remaining_ms",
+    "phase_ends_at",
+    "sessions_today",
+    "focus_minutes_today",
+    "alarm_ready"
+   ]
+  },
+  "Timetable": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 100
+    },
+    "created_at": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "UTC milliseconds since epoch"
+    },
+    "event_count": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "is_active": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "created_at",
+    "event_count",
+    "is_active"
+   ]
+  },
+  "Event": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "timetable_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "category_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "weekday": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 7
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "start": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "end": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "source": {
+     "enum": [
+      "manual",
+      "import",
+      "roadmap"
+     ]
+    },
+    "roadmap_item_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "needs_review": {
+     "type": "boolean"
+    },
+    "issues": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "incomplete",
+       "outside_day_part",
+       "overlap",
+       "too_short"
+      ]
+     }
+    }
+   },
+   "required": [
+    "id",
+    "timetable_id",
+    "category_id",
+    "weekday",
+    "start",
+    "end",
+    "note",
+    "source",
+    "roadmap_item_id",
+    "needs_review",
+    "issues"
+   ]
+  },
+  "SkippedRow": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "row": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "text": {
+     "type": "string"
+    },
+    "reason": {
+     "enum": [
+      "unreadable",
+      "no_time",
+      "duplicate"
+     ]
+    }
+   },
+   "required": [
+    "row",
+    "text",
+    "reason"
+   ]
+  },
+  "Category": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 100
+    },
+    "color": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9
+    },
+    "in_use": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "color",
+    "in_use"
+   ]
+  },
+  "DayPart": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "key": {
+     "enum": [
+      "morning",
+      "afternoon",
+      "evening",
+      "night"
+     ]
+    },
+    "start": {
+     "type": "string",
+     "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "end": {
+     "type": "string",
+     "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "has_events": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "key",
+    "start",
+    "end",
+    "enabled",
+    "has_events"
+   ]
+  },
+  "Slot": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "event_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "weekday": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 7
+    },
+    "start": {
+     "type": "string",
+     "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "end": {
+     "type": "string",
+     "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    }
+   },
+   "required": [
+    "event_id",
+    "weekday",
+    "start",
+    "end"
+   ]
+  },
+  "Placement": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "roadmap_item_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "title": {
+     "type": "string"
+    },
+    "placed": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Slot"
+     }
+    },
+    "missing": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "required": [
+    "roadmap_item_id",
+    "title",
+    "placed",
+    "missing"
+   ]
+  },
+  "RoadmapItem": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "priority": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 3
+    },
+    "session_minutes": {
+     "type": "integer",
+     "minimum": 30,
+     "maximum": 240
+    },
+    "category_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "slots": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Slot"
+     }
+    },
+    "missing": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "required": [
+    "id",
+    "title",
+    "priority",
+    "session_minutes",
+    "category_id",
+    "slots",
+    "missing"
+   ]
+  },
+  "TimeFigures": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "total_min": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "fixed_min": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "roadmap_min": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "free_min": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "required": [
+    "total_min",
+    "fixed_min",
+    "roadmap_min",
+    "free_min"
+   ]
+  },
+  "Goal": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "parent_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "level": {
+     "enum": [
+      "year",
+      "quarter",
+      "week"
+     ]
+    },
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    },
+    "achieved": {
+     "type": "boolean"
+    },
+    "week_total": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "week_achieved": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "progress_percent": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 100
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "parent_id",
+    "level",
+    "title",
+    "achieved",
+    "week_total",
+    "week_achieved",
+    "progress_percent"
+   ]
+  },
+  "DiaryLine": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "date": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "first_line": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "date",
+    "first_line"
+   ]
+  },
+  "Settings": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "owner_name": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 60
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default_reward_pomodoro": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default_penalty_overdue": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default_penalty_pomodoro": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "night_enabled": {
+     "type": "boolean"
+    },
+    "prep_minutes": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 60
+    },
+    "work_minutes": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 180
+    },
+    "rest_minutes": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 60
+    },
+    "timer_mode": {
+     "enum": [
+      "continuous",
+      "stepwise"
+     ]
+    },
+    "first_launch_done": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "owner_name",
+    "default_reward_pomodoro",
+    "default_penalty_overdue",
+    "default_penalty_pomodoro",
+    "night_enabled",
+    "prep_minutes",
+    "work_minutes",
+    "rest_minutes",
+    "timer_mode",
+    "first_launch_done"
+   ]
+  },
+  "SettingsPatch": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "owner_name": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 60
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default_reward_pomodoro": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default_penalty_overdue": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default_penalty_pomodoro": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 300
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "night_enabled": {
+     "type": "boolean"
+    },
+    "prep_minutes": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 60
+    },
+    "work_minutes": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 180
+    },
+    "rest_minutes": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 60
+    },
+    "timer_mode": {
+     "enum": [
+      "continuous",
+      "stepwise"
+     ]
+    },
+    "first_launch_done": {
+     "type": "boolean"
+    }
+   }
+  },
+  "Device": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 60
+    },
+    "type": {
+     "enum": [
+      "phone",
+      "computer"
+     ]
+    },
+    "connected": {
+     "type": "boolean"
+    },
+    "last_synced_at": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "description": "UTC milliseconds since epoch"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "type",
+    "connected",
+    "last_synced_at"
+   ]
+  },
+  "SyncStatus": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "state": {
+     "enum": [
+      "unpaired",
+      "synced",
+      "syncing",
+      "disconnected"
+     ]
+    },
+    "this_device_name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 60
+    },
+    "devices": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Device"
+     }
+    },
+    "problem": {
+     "enum": [
+      "none",
+      "no_network",
+      "peer_unreachable",
+      "version_mismatch",
+      "clock_skew"
+     ]
+    },
+    "problem_device_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "state",
+    "this_device_name",
+    "devices",
+    "problem",
+    "problem_device_id"
+   ]
+  },
+  "BackupSummary": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "created_at": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "UTC milliseconds since epoch"
+    },
+    "device_name": {
+     "type": "string"
+    },
+    "tasks": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "timetables": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "goals": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "diary_pages": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "needs_recovery_code": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "created_at",
+    "device_name",
+    "tasks",
+    "timetables",
+    "goals",
+    "diary_pages",
+    "needs_recovery_code"
+   ]
+  }
+ },
+ "commands": [
+  {
+   "id": "C-00",
+   "name": "task.list",
+   "features": [
+    "F-001",
+    "F-003",
+    "F-004"
+   ],
+   "screens": [
+    "S-01"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "done_cursor": {
+      "type": "string"
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "inbox": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Task"
+      }
+     },
+     "deadline": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Task"
+      }
+     },
+     "important": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Task"
+      }
+     },
+     "minor": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Task"
+      }
+     },
+     "delegated": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Task"
+      }
+     },
+     "done": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Task"
+      }
+     },
+     "done_count": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "done_next": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "pending_penalties": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Penalty"
+      }
+     }
+    },
+    "required": [
+     "inbox",
+     "deadline",
+     "important",
+     "minor",
+     "delegated",
+     "done",
+     "done_count",
+     "done_next",
+     "pending_penalties"
+    ]
+   },
+   "errors": [
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-01",
+   "name": "task.create",
+   "features": [
+    "F-001"
+   ],
+   "screens": [
+    "S-01"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "title"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Task"
+   },
+   "errors": [
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-02",
+   "name": "task.update",
+   "features": [
+    "F-002"
+   ],
+   "screens": [
+    "S-01"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "patch": {
+      "$ref": "#/$defs/TaskPatch"
+     }
+    },
+    "required": [
+     "id",
+     "patch"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Task"
+   },
+   "errors": [
+    "VALIDATION",
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-03",
+   "name": "task.move",
+   "features": [
+    "F-001"
+   ],
+   "screens": [
+    "S-01"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "quadrant": {
+      "enum": [
+       "deadline",
+       "important",
+       "minor",
+       "delegated"
+      ]
+     },
+     "due_at": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "UTC milliseconds since epoch"
+     },
+     "after_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "quadrant"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Task"
+   },
+   "errors": [
+    "VALIDATION",
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-04",
+   "name": "task.complete",
+   "features": [
+    "F-003"
+   ],
+   "screens": [
+    "S-01"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Task"
+   },
+   "errors": [
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-05",
+   "name": "task.restore",
+   "features": [
+    "F-003"
+   ],
+   "screens": [
+    "S-01"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "quadrant": {
+      "enum": [
+       "deadline",
+       "important",
+       "minor",
+       "delegated"
+      ]
+     },
+     "due_at": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "UTC milliseconds since epoch"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Task"
+   },
+   "errors": [
+    "VALIDATION",
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-06",
+   "name": "penalty.serve",
+   "features": [
+    "F-004"
+   ],
+   "screens": [
+    "S-01"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Penalty"
+   },
+   "errors": [
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-07",
+   "name": "task.delete",
+   "features": [
+    "F-002"
+   ],
+   "screens": [
+    "S-01"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-08",
+   "name": "smallTask.create",
+   "features": [
+    "F-005"
+   ],
+   "screens": [
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "title"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/SmallTaskList"
+   },
+   "errors": [
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-09",
+   "name": "smallTask.update",
+   "features": [
+    "F-005"
+   ],
+   "screens": [
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "patch": {
+      "$ref": "#/$defs/SmallTaskPatch"
+     }
+    },
+    "required": [
+     "id",
+     "patch"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/SmallTaskList"
+   },
+   "errors": [
+    "VALIDATION",
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-10",
+   "name": "smallTask.setDone",
+   "features": [
+    "F-005"
+   ],
+   "screens": [
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "done": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "done"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/SmallTaskList"
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-10",
+   "name": "smallTask.undoLastTick",
+   "features": [
+    "F-005"
+   ],
+   "screens": [
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/SmallTaskList"
+   },
+   "errors": [
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-11",
+   "name": "smallTask.reorder",
+   "features": [
+    "F-005"
+   ],
+   "screens": [
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "after_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "after_id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/SmallTaskList"
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-12",
+   "name": "smallTask.delete",
+   "features": [
+    "F-005"
+   ],
+   "screens": [
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/SmallTaskList"
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-13",
+   "name": "timer.start",
+   "features": [
+    "F-006"
+   ],
+   "screens": [
+    "S-00",
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/Timer"
+   },
+   "errors": [
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-13",
+   "name": "timer.pause",
+   "features": [
+    "F-006"
+   ],
+   "screens": [
+    "S-00",
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/Timer"
+   },
+   "errors": [
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-13",
+   "name": "timer.resetPhase",
+   "features": [
+    "F-006"
+   ],
+   "screens": [
+    "S-00",
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/Timer"
+   },
+   "errors": [
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-13",
+   "name": "timer.get",
+   "features": [
+    "F-006"
+   ],
+   "screens": [
+    "S-00",
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/Timer"
+   },
+   "errors": []
+  },
+  {
+   "id": "C-14",
+   "name": "timetable.import",
+   "features": [
+    "F-008"
+   ],
+   "screens": [
+    "S-03"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     }
+    },
+    "required": [
+     "source"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "timetable": {
+      "$ref": "#/$defs/Timetable"
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Event"
+      }
+     },
+     "skipped": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/SkippedRow"
+      }
+     }
+    },
+    "required": [
+     "timetable",
+     "events",
+     "skipped"
+    ]
+   },
+   "errors": [
+    "VALIDATION",
+    "UNSUPPORTED",
+    "IO"
+   ]
+  },
+  {
+   "id": "C-15",
+   "name": "timetable.create",
+   "features": [
+    "F-008",
+    "F-010"
+   ],
+   "screens": [
+    "S-03",
+    "S-13"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    }
+   },
+   "output": {
+    "$ref": "#/$defs/Timetable"
+   },
+   "errors": [
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-15",
+   "name": "timetable.list",
+   "features": [
+    "F-010"
+   ],
+   "screens": [
+    "S-13"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "timetables": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Timetable"
+      }
+     }
+    },
+    "required": [
+     "timetables"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "id": "C-15",
+   "name": "timetable.rename",
+   "features": [
+    "F-010"
+   ],
+   "screens": [
+    "S-13"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Timetable"
+   },
+   "errors": [
+    "VALIDATION",
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-15",
+   "name": "timetable.delete",
+   "features": [
+    "F-010"
+   ],
+   "screens": [
+    "S-13"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-16",
+   "name": "timetable.activate",
+   "features": [
+    "F-008",
+    "F-010"
+   ],
+   "screens": [
+    "S-04",
+    "S-13"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "timetable": {
+      "$ref": "#/$defs/Timetable"
+     },
+     "placements": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Placement"
+      }
+     }
+    },
+    "required": [
+     "timetable",
+     "placements"
+    ]
+   },
+   "errors": [
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-17",
+   "name": "event.save",
+   "features": [
+    "F-009"
+   ],
+   "screens": [
+    "S-04"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "timetable_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "category_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "weekday": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 7
+     },
+     "start": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+     },
+     "end": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 0,
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "timetable_id",
+     "category_id",
+     "weekday",
+     "start",
+     "end"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "event": {
+      "$ref": "#/$defs/Event"
+     },
+     "moved": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Placement"
+      }
+     }
+    },
+    "required": [
+     "event",
+     "moved"
+    ]
+   },
+   "errors": [
+    "VALIDATION",
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-18",
+   "name": "event.delete",
+   "features": [
+    "F-009"
+   ],
+   "screens": [
+    "S-04"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-19",
+   "name": "category.list",
+   "features": [
+    "F-009"
+   ],
+   "screens": [
+    "S-04"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "categories": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Category"
+      }
+     }
+    },
+    "required": [
+     "categories"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "id": "C-19",
+   "name": "category.save",
+   "features": [
+    "F-009"
+   ],
+   "screens": [
+    "S-04"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "color": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9
+     }
+    },
+    "required": [
+     "name",
+     "color"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Category"
+   },
+   "errors": [
+    "VALIDATION",
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-20",
+   "name": "category.delete",
+   "features": [
+    "F-009"
+   ],
+   "screens": [
+    "S-04"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-21",
+   "name": "timetable.week",
+   "features": [
+    "F-011"
+   ],
+   "screens": [
+    "S-05"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "timetable": {
+      "$ref": "#/$defs/Timetable"
+     },
+     "week_start": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "today": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "day_parts": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/DayPart"
+      }
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Event"
+      }
+     },
+     "categories": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Category"
+      }
+     }
+    },
+    "required": [
+     "timetable",
+     "week_start",
+     "today",
+     "day_parts",
+     "events",
+     "categories"
+    ]
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-22",
+   "name": "roadmap.list",
+   "features": [
+    "F-012"
+   ],
+   "screens": [
+    "S-06"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/RoadmapItem"
+      }
+     },
+     "figures": {
+      "$ref": "#/$defs/TimeFigures"
+     }
+    },
+    "required": [
+     "items",
+     "figures"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "id": "C-22",
+   "name": "roadmap.save",
+   "features": [
+    "F-012"
+   ],
+   "screens": [
+    "S-06",
+    "S-07"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "priority": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+     },
+     "session_minutes": {
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 240
+     }
+    },
+    "required": [
+     "title",
+     "priority",
+     "session_minutes"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "item": {
+      "$ref": "#/$defs/RoadmapItem"
+     },
+     "placement": {
+      "$ref": "#/$defs/Placement"
+     }
+    },
+    "required": [
+     "item",
+     "placement"
+    ]
+   },
+   "errors": [
+    "VALIDATION",
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-23",
+   "name": "roadmap.delete",
+   "features": [
+    "F-012"
+   ],
+   "screens": [
+    "S-06"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-24",
+   "name": "roadmap.place",
+   "features": [
+    "F-012"
+   ],
+   "screens": [
+    "S-06"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Placement"
+   },
+   "errors": [
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-25",
+   "name": "goal.tree",
+   "features": [
+    "F-013"
+   ],
+   "screens": [
+    "S-07"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "goals": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Goal"
+      }
+     }
+    },
+    "required": [
+     "goals"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "id": "C-26",
+   "name": "goal.save",
+   "features": [
+    "F-013"
+   ],
+   "screens": [
+    "S-07"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "level": {
+      "enum": [
+       "year",
+       "quarter",
+       "week"
+      ]
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     }
+    },
+    "required": [
+     "level",
+     "parent_id",
+     "title"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Goal"
+   },
+   "errors": [
+    "VALIDATION",
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-27",
+   "name": "goal.setAchieved",
+   "features": [
+    "F-013"
+   ],
+   "screens": [
+    "S-07"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "achieved": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "achieved"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Goal"
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-28",
+   "name": "goal.delete",
+   "features": [
+    "F-013"
+   ],
+   "screens": [
+    "S-07"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "confirmed_count": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "id",
+     "confirmed_count"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "deleted": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "deleted"
+    ]
+   },
+   "errors": [
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-29",
+   "name": "goal.toTask",
+   "features": [
+    "F-013"
+   ],
+   "screens": [
+    "S-07"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Task"
+   },
+   "errors": [
+    "NOT_FOUND",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-30",
+   "name": "diary.setup",
+   "features": [
+    "F-014"
+   ],
+   "screens": [
+    "S-14"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     }
+    },
+    "required": [
+     "pin"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "recovery_code": {
+      "type": "string",
+      "pattern": "^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$"
+     }
+    },
+    "required": [
+     "recovery_code"
+    ]
+   },
+   "errors": [
+    "VALIDATION",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-31",
+   "name": "diary.unlock",
+   "features": [
+    "F-014"
+   ],
+   "screens": [
+    "S-08"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     }
+    },
+    "required": [
+     "pin"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "today": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     }
+    },
+    "required": [
+     "today"
+    ]
+   },
+   "errors": [
+    "AUTH_FAILED",
+    "RATE_LIMITED",
+    "CONFLICT"
+   ]
+  },
+  {
+   "id": "C-32",
+   "name": "diary.lock",
+   "features": [
+    "F-014"
+   ],
+   "screens": [
+    "S-09"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": []
+  },
+  {
+   "id": "C-33",
+   "name": "diary.changePin",
+   "features": [
+    "F-016"
+   ],
+   "screens": [
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "current_pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     },
+     "new_pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     }
+    },
+    "required": [
+     "current_pin",
+     "new_pin"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "AUTH_FAILED",
+    "RATE_LIMITED",
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-33",
+   "name": "diary.newRecoveryCode",
+   "features": [
+    "F-016"
+   ],
+   "screens": [
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     }
+    },
+    "required": [
+     "pin"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "recovery_code": {
+      "type": "string",
+      "pattern": "^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$"
+     }
+    },
+    "required": [
+     "recovery_code"
+    ]
+   },
+   "errors": [
+    "AUTH_FAILED",
+    "RATE_LIMITED"
+   ]
+  },
+  {
+   "id": "C-34",
+   "name": "diary.recover",
+   "features": [
+    "F-016"
+   ],
+   "screens": [
+    "S-08"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "pattern": "^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$"
+     },
+     "new_pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     }
+    },
+    "required": [
+     "code",
+     "new_pin"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "today": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     }
+    },
+    "required": [
+     "today"
+    ]
+   },
+   "errors": [
+    "AUTH_FAILED",
+    "RATE_LIMITED",
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-34",
+   "name": "diary.erase",
+   "features": [
+    "F-016"
+   ],
+   "screens": [
+    "S-08"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "phrase": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+     },
+     "new_pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     }
+    },
+    "required": [
+     "phrase",
+     "new_pin"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "recovery_code": {
+      "type": "string",
+      "pattern": "^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$"
+     }
+    },
+    "required": [
+     "recovery_code"
+    ]
+   },
+   "errors": [
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-35",
+   "name": "diary.list",
+   "features": [
+    "F-015"
+   ],
+   "screens": [
+    "S-09",
+    "S-10"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "cursor": {
+      "type": "string"
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "lines": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/DiaryLine"
+      }
+     },
+     "next": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "lines",
+     "next"
+    ]
+   },
+   "errors": [
+    "LOCKED",
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-36",
+   "name": "diary.save",
+   "features": [
+    "F-014",
+    "F-015"
+   ],
+   "screens": [
+    "S-09",
+    "S-11"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "text": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 200000
+     }
+    },
+    "required": [
+     "date",
+     "text"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "saved_at": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "UTC milliseconds since epoch"
+     }
+    },
+    "required": [
+     "saved_at"
+    ]
+   },
+   "errors": [
+    "LOCKED",
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-37",
+   "name": "diary.get",
+   "features": [
+    "F-014",
+    "F-015"
+   ],
+   "screens": [
+    "S-09",
+    "S-10"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     }
+    },
+    "required": [
+     "date"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "text": {
+      "type": "string"
+     },
+     "saved_at": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "description": "UTC milliseconds since epoch"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "date",
+     "text",
+     "saved_at"
+    ]
+   },
+   "errors": [
+    "LOCKED",
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-40",
+   "name": "settings.get",
+   "features": [
+    "F-006",
+    "F-020"
+   ],
+   "screens": [
+    "S-00",
+    "S-02",
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/Settings"
+   },
+   "errors": []
+  },
+  {
+   "id": "C-40",
+   "name": "settings.update",
+   "features": [
+    "F-006",
+    "F-020"
+   ],
+   "screens": [
+    "S-02",
+    "S-12",
+    "S-16"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "patch": {
+      "$ref": "#/$defs/SettingsPatch"
+     }
+    },
+    "required": [
+     "patch"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Settings"
+   },
+   "errors": [
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-41",
+   "name": "pair.offer",
+   "features": [
+    "F-017"
+   ],
+   "screens": [
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "qr_svg": {
+      "type": "string"
+     },
+     "expires_at": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "UTC milliseconds since epoch"
+     }
+    },
+    "required": [
+     "qr_svg",
+     "expires_at"
+    ]
+   },
+   "errors": [
+    "NETWORK"
+   ]
+  },
+  {
+   "id": "C-41",
+   "name": "pair.stopOffer",
+   "features": [
+    "F-017"
+   ],
+   "screens": [
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": []
+  },
+  {
+   "id": "C-42",
+   "name": "pair.accept",
+   "features": [
+    "F-017"
+   ],
+   "screens": [
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "qr": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "qr"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "pairing_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "state": {
+      "enum": [
+       "paired",
+       "diary_pins_required"
+      ]
+     },
+     "device": {
+      "$ref": "#/$defs/Device"
+     }
+    },
+    "required": [
+     "pairing_id",
+     "state",
+     "device"
+    ]
+   },
+   "errors": [
+    "VALIDATION",
+    "AUTH_FAILED",
+    "NETWORK",
+    "VERSION"
+   ]
+  },
+  {
+   "id": "C-42",
+   "name": "pair.resolveDiary",
+   "features": [
+    "F-017"
+   ],
+   "screens": [
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "pairing_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "own_pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     },
+     "other_pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     }
+    },
+    "required": [
+     "pairing_id",
+     "own_pin",
+     "other_pin"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Device"
+   },
+   "errors": [
+    "AUTH_FAILED",
+    "RATE_LIMITED",
+    "NOT_FOUND",
+    "NETWORK"
+   ]
+  },
+  {
+   "id": "C-42",
+   "name": "pair.cancel",
+   "features": [
+    "F-017"
+   ],
+   "screens": [
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "pairing_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "pairing_id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-43",
+   "name": "pair.revoke",
+   "features": [
+    "F-017"
+   ],
+   "screens": [
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "device_id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-44",
+   "name": "sync.status",
+   "features": [
+    "F-017",
+    "F-018"
+   ],
+   "screens": [
+    "S-00",
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/SyncStatus"
+   },
+   "errors": []
+  },
+  {
+   "id": "C-45",
+   "name": "backup.export",
+   "features": [
+    "F-019"
+   ],
+   "screens": [
+    "S-15"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "password": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 200
+     },
+     "destination": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     }
+    },
+    "required": [
+     "password",
+     "destination"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "warning": {
+      "enum": [
+       "none",
+       "no_recovery_code"
+      ]
+     }
+    },
+    "required": [
+     "warning"
+    ]
+   },
+   "errors": [
+    "VALIDATION",
+    "IO"
+   ]
+  },
+  {
+   "id": "C-46",
+   "name": "backup.inspect",
+   "features": [
+    "F-019"
+   ],
+   "screens": [
+    "S-15"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "password": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "source",
+     "password"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/BackupSummary"
+   },
+   "errors": [
+    "AUTH_FAILED",
+    "VERSION",
+    "IO",
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-46",
+   "name": "backup.restore",
+   "features": [
+    "F-019"
+   ],
+   "screens": [
+    "S-15"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "password": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "recovery_code": {
+      "type": "string",
+      "pattern": "^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$"
+     }
+    },
+    "required": [
+     "source",
+     "password"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/BackupSummary"
+   },
+   "errors": [
+    "AUTH_FAILED",
+    "VERSION",
+    "IO",
+    "VALIDATION",
+    "RATE_LIMITED"
+   ]
+  },
+  {
+   "id": "C-47",
+   "name": "smallTask.list",
+   "features": [
+    "F-005",
+    "F-007"
+   ],
+   "screens": [
+    "S-02"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "$ref": "#/$defs/SmallTaskList"
+   },
+   "errors": []
+  },
+  {
+   "id": "C-48",
+   "name": "timetable.get",
+   "features": [
+    "F-008",
+    "F-009"
+   ],
+   "screens": [
+    "S-04"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "timetable": {
+      "$ref": "#/$defs/Timetable"
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Event"
+      }
+     },
+     "can_activate": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "timetable",
+     "events",
+     "can_activate"
+    ]
+   },
+   "errors": [
+    "NOT_FOUND"
+   ]
+  },
+  {
+   "id": "C-49",
+   "name": "app.state",
+   "features": [
+    "F-020"
+   ],
+   "screens": [
+    "S-00"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "today": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "weekday": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 7
+     },
+     "iso_week": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 53
+     },
+     "platform": {
+      "enum": [
+       "windows",
+       "android"
+      ]
+     }
+    },
+    "required": [
+     "today",
+     "weekday",
+     "iso_week",
+     "platform"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "id": "C-50",
+   "name": "diary.status",
+   "features": [
+    "F-014",
+    "F-016"
+   ],
+   "screens": [
+    "S-08",
+    "S-12",
+    "S-14"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   },
+   "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "enum": [
+       "none",
+       "locked",
+       "unlocked",
+       "needs_recovery",
+       "needs_unify"
+      ]
+     },
+     "has_recovery_code": {
+      "type": "boolean"
+     },
+     "retry_after_s": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "state",
+     "has_recovery_code",
+     "retry_after_s"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "id": "C-51",
+   "name": "device.rename",
+   "features": [
+    "F-017"
+   ],
+   "screens": [
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+     }
+    },
+    "required": [
+     "name"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/SyncStatus"
+   },
+   "errors": [
+    "VALIDATION"
+   ]
+  },
+  {
+   "id": "C-52",
+   "name": "system.openSettings",
+   "features": [
+    "F-006",
+    "F-017"
+   ],
+   "screens": [
+    "S-02",
+    "S-12"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "exact_alarm",
+       "notifications",
+       "camera",
+       "battery"
+      ]
+     }
+    },
+    "required": [
+     "kind"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "UNSUPPORTED"
+   ]
+  },
+  {
+   "id": "C-53",
+   "name": "task.openLink",
+   "features": [
+    "F-002"
+   ],
+   "screens": [
+    "S-01"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "NOT_FOUND",
+    "VALIDATION",
+    "UNSUPPORTED"
+   ]
+  },
+  {
+   "id": "C-54",
+   "name": "diary.unify",
+   "features": [
+    "F-014",
+    "F-018"
+   ],
+   "screens": [
+    "S-08"
+   ],
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "own_pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     },
+     "other_pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+     }
+    },
+    "required": [
+     "own_pin",
+     "other_pin"
+    ]
+   },
+   "output": {
+    "$ref": "#/$defs/Empty"
+   },
+   "errors": [
+    "AUTH_FAILED",
+    "RATE_LIMITED",
+    "CONFLICT"
+   ]
+  }
+ ],
+ "events": {
+  "data_changed": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "areas": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "areas"
+   ]
+  },
+  "timer_phase_ended": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "phase": {
+     "enum": [
+      "prep",
+      "work",
+      "rest"
+     ]
+    },
+    "timer": {
+     "$ref": "#/$defs/Timer"
+    }
+   },
+   "required": [
+    "phase",
+    "timer"
+   ]
+  },
+  "day_changed": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "today": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    }
+   },
+   "required": [
+    "today"
+   ]
+  },
+  "penalty_created": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "penalties": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Penalty"
+     }
+    }
+   },
+   "required": [
+    "penalties"
+   ]
+  },
+  "sync_status_changed": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "status": {
+     "$ref": "#/$defs/SyncStatus"
+    }
+   },
+   "required": [
+    "status"
+   ]
+  },
+  "diary_locked": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "reason": {
+     "enum": [
+      "user",
+      "left",
+      "background",
+      "keys_changed"
+     ]
+    }
+   },
+   "required": [
+    "reason"
+   ]
+  }
+ }
+}
