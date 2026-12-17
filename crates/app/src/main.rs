@@ -18,14 +18,23 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 const DIARY_BACKGROUND_LIMIT: Duration = Duration::from_secs(60);
 
+/// Debug builds can run on a throwaway folder instead of the owner's data.
+fn test_data_dir() -> Option<std::path::PathBuf> {
+    cfg!(debug_assertions).then(|| std::env::var_os("SELF_MANAGER_TEST_DIR"))?.map(Into::into)
+}
+
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let mut builder = tauri::Builder::default();
+    // Two test folders are two devices, so they may run side by side.
+    if test_data_dir().is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.show();
                 let _ = w.set_focus();
             }
-        }))
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -34,6 +43,7 @@ fn main() {
                 .path()
                 .app_data_dir()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let data_dir = test_data_dir().unwrap_or(data_dir);
             let db_path = data_dir.join("selfmanager.db");
 
             let reading = handle.path().resource_dir().unwrap_or_default().join("resources/reading");
@@ -160,6 +170,7 @@ fn main() {
             commands::timer_pause,
             commands::timer_resetPhase,
             commands::timer_get,
+            commands::stash_dropped_file,
             commands::timetable_import,
             commands::timetable_create,
             commands::timetable_list,

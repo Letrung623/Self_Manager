@@ -373,7 +373,8 @@ pub trait Qr: Send + Sync {
 pub struct LocalQr;
 impl Qr for LocalQr {
     fn render_svg(&self, payload: &str) -> AppResult<String> {
-        let code = qrcode::QrCode::new(payload.as_bytes())
+        // A screen has no dirt or folds: the lowest correction level gives the largest dots.
+        let code = qrcode::QrCode::with_error_correction_level(payload.as_bytes(), qrcode::EcLevel::L)
             .map_err(|_| AppError::validation("Không thể tạo mã QR", "qr_encode_failed"))?;
         Ok(code.render::<qrcode::render::svg::Color>().build())
     }

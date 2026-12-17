@@ -475,7 +475,8 @@ impl CoreService {
         Ok(())
     }
 
-    /// Checks two PINs as one attempt, so that neither can be guessed separately.
+    /// Checks two PINs as one attempt, so that neither can be guessed separately. They may come
+    /// in either order: after a sync both devices hold both diaries.
     pub(crate) async fn open_both(
         &self,
         own: (&KeyRow, Option<Vec<u8>>, &str),
@@ -484,17 +485,19 @@ impl CoreService {
         let now = self.plat.clock.now_ms();
         let mut tx = self.pool.begin().await?;
         check_allowed(&mut tx, Attempt::Pin, now).await?;
-        let mut opened = Vec::new();
-        for (row, secret, pin) in [own, other] {
-            if let Some(secret) = secret {
-                opened.extend(keys::unwrap_with_pin(row, &secret, pin).await?);
+        let mut opened = None;
+        if let (Some(own_secret), Some(other_secret)) = (&own.1, &other.1) {
+            for (own_pin, other_pin) in [(own.2, other.2), (other.2, own.2)] {
+                let first = keys::unwrap_with_pin(own.0, own_secret, own_pin).await?;
+                let second = keys::unwrap_with_pin(other.0, other_secret, other_pin).await?;
+                opened = first.zip(second);
+                if opened.is_some() {
+                    break;
+                }
             }
         }
-        record_attempt(&mut tx, Attempt::Pin, opened.len() == 2, now).await?;
+        record_attempt(&mut tx, Attempt::Pin, opened.is_some(), now).await?;
         tx.commit().await?;
-        match (opened.pop(), opened.pop()) {
-            (Some(second), Some(first)) => Ok((first, second)),
-            _ => Err(AppError::auth_failed("Một trong hai mã PIN không đúng", "wrong_pin")),
-        }
+        opened.ok_or_else(|| AppError::auth_failed("Một trong hai mã PIN không đúng", "wrong_pin"))
     }
 }

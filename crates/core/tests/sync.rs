@@ -375,7 +375,7 @@ async fn diaries_created_offline_are_unified_later() {
         b.svc.diary_unify("222222", "000000").await.unwrap_err().code,
         ErrorCode::AuthFailed
     );
-    b.svc.diary_unify("222222", "111111").await.unwrap();
+    b.svc.diary_unify("111111", "222222").await.unwrap();
     let text = b.svc.diary_get("2026-12-16").await.unwrap().text;
     assert!(text.contains("Của A") && text.contains("Của B"), "{text}");
     exchange(&a, &b).await;

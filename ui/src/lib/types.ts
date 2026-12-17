@@ -259,6 +259,19 @@ export interface SyncStatus {
   problem_device_id: string | null;
 }
 
+export type PairedDevice = SyncStatus['devices'][number];
+
+export interface PairOffer {
+  qr_svg: string;
+  expires_at: number;
+}
+
+export interface PairResult {
+  pairing_id: string;
+  state: 'paired' | 'diary_pins_required';
+  device: PairedDevice;
+}
+
 export interface BackupSummary {
   created_at: number;
   device_name: string;

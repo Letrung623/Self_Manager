@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, errorMessage } from '../lib/api';
+  import DevicePairing from '../components/DevicePairing.svelte';
+  import { formatRecoveryCode, toLocalInputDate } from '../lib/format';
   import { showToast } from '../lib/uiState.svelte';
   import type { BackupSummary, DiaryStatus, Settings, SyncStatus } from '../lib/types';
 
@@ -39,7 +41,6 @@
   let rewardPomo = $state('');
   let penaltyOverdue = $state('');
   let penaltyPomo = $state('');
-  let deviceName = $state('');
 
   // Dialog o-doi-pin
   let changePinOpen = $state(false);
@@ -82,15 +83,29 @@
       rewardPomo = s.default_reward_pomodoro ?? '';
       penaltyOverdue = s.default_penalty_overdue ?? '';
       penaltyPomo = s.default_penalty_pomodoro ?? '';
-      deviceName = sy.this_device_name;
       onSettingsChanged?.(s, sy);
     } catch (e) {
       showToast(errorMessage(e));
     }
   }
 
+  /** Keeps what is being typed: a change from another device must not replace it. */
+  async function refreshQuietly() {
+    if (document.activeElement?.matches('input:not([type=checkbox])')) {
+      diaryStatus = await api.diaryStatus().catch(() => diaryStatus);
+    } else {
+      await reload();
+    }
+  }
+
   onMount(() => {
     reload();
+    let unlistenSync: (() => void) | null = null;
+    let unlistenData: (() => void) | null = null;
+    api
+      .onEvent('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status))
+      .then((u) => (unlistenSync = u));
+    api.onEvent('data_changed', () => refreshQuietly()).then((u) => (unlistenData = u));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         changePinOpen = false;
@@ -101,25 +116,20 @@
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      unlistenSync?.();
+      unlistenData?.();
+      window.removeEventListener('keydown', onKey);
+    };
   });
 
   async function savePatch(patch: Partial<Settings>) {
+    const keys = Object.keys(patch) as (keyof Settings)[];
+    if (keys.every((k) => patch[k] === settings[k])) return;
     try {
       settings = await api.settingsUpdate(patch);
       onSettingsChanged?.(settings, sync);
       showToast('Đã lưu cài đặt');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
-
-  async function saveDeviceName() {
-    if (!deviceName.trim()) return;
-    try {
-      sync = await api.deviceRename(deviceName.trim());
-      onSettingsChanged?.(settings, sync);
-      showToast('Đã đổi tên máy');
     } catch (e) {
       showToast(errorMessage(e));
     }
@@ -175,7 +185,7 @@
       exportErr = 'Hai lần nhập mật khẩu không khớp';
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalInputDate(Date.now());
     const dest = await api.pickSaveFile(`SelfManager-${today}.smbackup`, [
       { name: 'Self Manager Backup', extensions: ['smbackup'] }
     ]);
@@ -223,7 +233,7 @@
       await api.backupRestore(
         restoreSource,
         restorePass,
-        restoreSummary?.needs_recovery_code ? restoreRecovery.trim().toUpperCase() : undefined
+        restoreSummary?.needs_recovery_code ? formatRecoveryCode(restoreRecovery) : undefined
       );
       restoreOpen = false;
       restorePass = '';
@@ -389,18 +399,7 @@
           <h2>Đồng bộ thiết bị</h2>
           <span class="nho">Mã hóa đầu cuối · hai máy chung Wi-Fi và cùng mở app là tự đồng bộ</span>
         </div>
-        <div class="hang" style="align-items:flex-start;gap:22px">
-          <div class="qr" data-id="cd-ma-qr" style="display:grid;place-items:center;text-align:center;font-size:12px;color:var(--chu-phu)">
-            Chưa bật ghép đôi QR trên bản dựng Windows này
-          </div>
-          <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:12px">
-            <div class="hang" style="flex-wrap:nowrap">
-              <input class="o-dien" placeholder="Tên máy này" bind:value={deviceName} />
-              <button class="nut-phu" onclick={saveDeviceName}>Đổi tên máy</button>
-            </div>
-            <p class="mo-ta">Tính năng đồng bộ thiết bị qua mạng LAN và quét mã QR đang tạm bỏ qua trong bản dựng này; dữ liệu được lưu cục bộ và có thể sao lưu qua mục Sao lưu phía trên.</p>
-          </div>
-        </div>
+        <DevicePairing {sync} onChanged={reload} />
       </section>
     </div>
   </div>

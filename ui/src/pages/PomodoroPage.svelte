@@ -75,9 +75,12 @@
       list = stList;
       timer = tm;
       settings = s;
-      prepInput = String(s.prep_minutes);
-      workInput = String(s.work_minutes);
-      restInput = String(s.rest_minutes);
+      // A change from another device must not overwrite what is being typed.
+      if (!document.activeElement?.matches('input')) {
+        prepInput = String(s.prep_minutes);
+        workInput = String(s.work_minutes);
+        restInput = String(s.rest_minutes);
+      }
       updateDisplayRemaining();
       onTimerUpdated?.(tm);
     } catch (e) {
@@ -236,8 +239,7 @@
     const oldIdx = list.items.findIndex((x) => x.id === item.id);
     if (oldIdx === targetIdx) return;
     const remaining = list.items.filter((x) => x.id !== item.id);
-    const adjustedIdx = oldIdx < targetIdx ? targetIdx - 1 : targetIdx;
-    const afterId = adjustedIdx <= 0 ? null : remaining[adjustedIdx - 1]?.id ?? null;
+    const afterId = targetIdx === 0 ? null : remaining[targetIdx - 1].id;
     try {
       list = await api.smallTaskReorder(item.id, afterId);
     } catch (e) {
@@ -482,6 +484,7 @@
           class="dong-viec-nho"
           class:da-xong={st.done}
           class:dang-lam={st.id === list.current_id}
+          role="group"
           draggable="true"
           data-id={st.id}
           ondragstart={() => (dragItemId = st.id)}

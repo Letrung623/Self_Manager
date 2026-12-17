@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, errorMessage, isAppError } from '../lib/api';
-  import { formatDdMmYyyy, formatHhMmUtc, HEADER_WEEKDAYS } from '../lib/format';
+  import { formatDdMmYyyy, formatHhMmUtc, formatRecoveryCode, HEADER_WEEKDAYS } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { DiaryLine, DiaryStatus } from '../lib/types';
 
@@ -26,6 +26,8 @@
   let pinInput = $state('');
   let lockError = $state('');
   let retryLeft = $state(0);
+  let unifyOwn = $state('');
+  let unifyOther = $state('');
 
   // Recovery / Erase dialog o-dung-ma-khoi-phuc
   let recoverOpen = $state(false);
@@ -44,6 +46,7 @@
   let dirty = $state(false);
   let saving = $state(false);
   let reviewLines = $state<DiaryLine[]>([]);
+  let reviewNext = $state<string | null>(null);
   let reviewMobileOpen = $state(false);
   let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -99,12 +102,81 @@
     savedAtMs = page.saved_at;
     dirty = false;
     reviewLines = listRes.lines;
+    reviewNext = listRes.next;
     subScreen = 'today';
   }
 
   async function loadReviewList() {
     const res = await api.diaryList();
     reviewLines = res.lines;
+    reviewNext = res.next;
+  }
+
+  async function loadMoreReview() {
+    if (!reviewNext) return;
+    try {
+      const res = await api.diaryList(reviewNext);
+      reviewLines = [...reviewLines, ...res.lines];
+      reviewNext = res.next;
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  export function hasUnsavedEdit(): boolean {
+    return subScreen === 'old_edit' && oldEditText !== oldText;
+  }
+
+  export function discardEdit() {
+    oldEditText = oldText;
+    subScreen = 'old_view';
+  }
+
+  function clearTexts() {
+    todayText = '';
+    oldText = '';
+    oldEditText = '';
+    pinInput = '';
+    reviewLines = [];
+    reviewNext = null;
+    dirty = false;
+  }
+
+  /** Another device may have written to the open page. */
+  async function onDataChanged() {
+    const before = status.state;
+    if (before !== 'unlocked') {
+      const st = await api.diaryStatus().catch(() => null);
+      if (st && st.state !== before && setupStep !== 'recovery') await reload();
+      return;
+    }
+    if (subScreen !== 'today' || dirty || saving) return;
+    try {
+      const page = await api.diaryGet(openedDate);
+      if (!dirty && !saving && subScreen === 'today' && page.text !== todayText) {
+        todayText = page.text;
+        savedAtMs = page.saved_at;
+      }
+      await loadReviewList();
+    } catch {
+      // Locked meanwhile: the diary_locked event shows the lock screen.
+    }
+  }
+
+  async function submitUnify() {
+    lockError = '';
+    try {
+      await api.diaryUnify(unifyOwn, unifyOther);
+      unifyOwn = '';
+      unifyOther = '';
+      showToast('Đã gộp hai nhật ký thành một', 4000);
+      await reload();
+    } catch (e) {
+      if (isAppError(e) && e.details.retry_after_s !== undefined) {
+        retryLeft = e.details.retry_after_s;
+      }
+      lockError = errorMessage(e);
+    }
   }
 
   export async function flushAndLock() {
@@ -118,14 +190,13 @@
       } catch {
         // Ignore if already locked
       }
-      dirty = false;
+    }
+    if (status.state === 'unlocked' && hasUnsavedEdit()) {
+      await api.diarySave(oldDate, oldEditText).catch(() => {});
     }
     if (status.state === 'unlocked') {
       await api.diaryLock().catch(() => {});
-      todayText = '';
-      oldText = '';
-      oldEditText = '';
-      pinInput = '';
+      clearTexts();
       await reload();
     }
   }
@@ -147,13 +218,13 @@
     let unlistenLocked: (() => void) | null = null;
     api
       .onEvent('diary_locked', () => {
-        todayText = '';
-        oldText = '';
-        oldEditText = '';
-        pinInput = '';
+        if (autosaveTimer) clearTimeout(autosaveTimer);
+        clearTexts();
         reload();
       })
       .then((u) => (unlistenLocked = u));
+    let unlistenData: (() => void) | null = null;
+    api.onEvent('data_changed', () => onDataChanged()).then((u) => (unlistenData = u));
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -161,6 +232,7 @@
         return;
       }
       if (recoverOpen) return;
+      if (subScreen === 'lock' && status.state !== 'locked') return;
       if (subScreen === 'lock') {
         if (/^\d$/.test(e.key)) {
           pressDigit(e.key);
@@ -182,6 +254,7 @@
       clearInterval(countdown);
       clearInterval(dayPoll);
       unlistenLocked?.();
+      unlistenData?.();
       window.removeEventListener('keydown', onKey);
       if (autosaveTimer) clearTimeout(autosaveTimer);
     };
@@ -271,9 +344,10 @@
     if (!openedDate) return;
     saving = true;
     try {
-      const res = await api.diarySave(openedDate, todayText);
+      const sent = todayText;
+      const res = await api.diarySave(openedDate, sent);
       savedAtMs = res.saved_at;
-      dirty = false;
+      dirty = todayText !== sent;
       await loadReviewList();
     } catch (e) {
       showToast(errorMessage(e));
@@ -310,20 +384,36 @@
     }
   }
 
-  function cancelOldEdit() {
-    if (oldEditText !== oldText) {
-      askConfirm({
-        title: 'Bỏ thay đổi?',
-        body: 'Nội dung vừa sửa chưa lưu sẽ bị hủy.',
-        confirmLabel: 'Bỏ thay đổi',
-        onConfirm: () => {
-          oldEditText = oldText;
-          subScreen = 'old_view';
-        }
-      });
-    } else {
-      subScreen = 'old_view';
+  /** Runs `then` at once, or after the owner agrees to drop an unsaved edit. */
+  function afterDiscard(then: () => Promise<void> | void) {
+    if (!hasUnsavedEdit()) {
+      discardEdit();
+      then();
+      return;
     }
+    askConfirm({
+      title: 'Bỏ thay đổi?',
+      body: 'Nội dung vừa sửa chưa lưu sẽ bị hủy.',
+      confirmLabel: 'Bỏ thay đổi',
+      onConfirm: () => {
+        discardEdit();
+        return then();
+      }
+    });
+  }
+
+  const cancelOldEdit = () => afterDiscard(() => {});
+  const backFromEdit = () => afterDiscard(() => openTodayPage(openedDate || todayDate));
+
+  function openRecover(mode: 'code' | 'erase') {
+    recoverMode = mode;
+    recoverCode = '';
+    recoverPhrase = '';
+    recoverNewPin1 = '';
+    recoverNewPin2 = '';
+    recoverError = '';
+    eraseRecoveryShown = '';
+    recoverOpen = true;
   }
 
   async function submitRecover() {
@@ -334,7 +424,7 @@
     }
     try {
       if (recoverMode === 'code') {
-        const res = await api.diaryRecover(recoverCode.trim().toUpperCase(), recoverNewPin1);
+        const res = await api.diaryRecover(formatRecoveryCode(recoverCode), recoverNewPin1);
         recoverOpen = false;
         recoverCode = '';
         recoverNewPin1 = '';
@@ -413,6 +503,36 @@
       <div class="man-khoa">
         <div class="hop-khoa" data-id="man-khoa-pin" data-feature="nhat-ky">
           <div class="o-khoa">🔒</div>
+          {#if status.state === 'needs_recovery'}
+            <div>
+              <h1 style="font-size:22px">Cần mã khôi phục</h1>
+              <p class="mo-ta">Nhật ký này đến từ bản dự phòng hoặc máy khác nên PIN cũ chưa dùng được ở đây. Nhập mã khôi phục một lần để đặt PIN mới.</p>
+            </div>
+            <button class="nut nut-vang" style="width:100%" data-id="nut-nhap-ma-khoi-phuc" onclick={() => openRecover('code')}>Nhập mã khôi phục</button>
+          {:else if status.state === 'needs_unify'}
+            <div>
+              <h1 style="font-size:22px">Gộp hai nhật ký</h1>
+              <p class="mo-ta">Hai máy đã tạo nhật ký riêng trước khi đồng bộ. Nhập PIN của cả hai để gộp thành một; từ đó dùng PIN của nhật ký tạo trước.</p>
+            </div>
+            <div class="nhom-o" style="width:100%;text-align:left">
+              <label class="nhan-o" for="gop-pin-may-nay">PIN của máy này</label>
+              <input id="gop-pin-may-nay" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={unifyOwn} />
+            </div>
+            <div class="nhom-o" style="width:100%;text-align:left">
+              <label class="nhan-o" for="gop-pin-may-kia">PIN của máy kia</label>
+              <input id="gop-pin-may-kia" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={unifyOther} />
+            </div>
+            {#if lockError}
+              <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{lockError}</p>
+            {/if}
+            <button
+              class="nut nut-vang"
+              style="width:100%"
+              data-id="nut-gop-nhat-ky"
+              disabled={unifyOwn.length !== 6 || unifyOther.length !== 6 || retryLeft > 0}
+              onclick={submitUnify}
+            >{retryLeft > 0 ? `Đợi ${retryLeft} giây` : 'Gộp nhật ký'}</button>
+          {:else}
           <div>
             <h1 style="font-size:22px">Nhật ký đang khóa</h1>
             <p class="mo-ta">Nhập mã PIN 6 số để mở.</p>
@@ -446,17 +566,9 @@
           <button
             class="nut-nho"
             data-id="nut-quen-pin"
-            onclick={() => {
-              recoverMode = 'code';
-              recoverCode = '';
-              recoverPhrase = '';
-              recoverNewPin1 = '';
-              recoverNewPin2 = '';
-              recoverError = '';
-              eraseRecoveryShown = '';
-              recoverOpen = true;
-            }}
+            onclick={() => openRecover('code')}
           >Quên PIN? Dùng mã khôi phục</button>
+          {/if}
         </div>
       </div>
     </div>
@@ -523,6 +635,9 @@
           {#if pastLines.length === 0}
             <p class="nho" style="padding:8px 12px">Chưa có trang nhật ký nào trước đây.</p>
           {/if}
+          {#if reviewNext}
+            <button class="nut-nho" style="margin:8px 12px" onclick={loadMoreReview}>Xem thêm</button>
+          {/if}
         </aside>
       </div>
     </div>
@@ -577,6 +692,9 @@
               <span>{line.first_line || '(Trống)'}</span>
             </button>
           {/each}
+          {#if reviewNext}
+            <button class="nut-nho" style="margin:8px 12px" onclick={loadMoreReview}>Xem thêm</button>
+          {/if}
         </aside>
       </div>
     </div>
@@ -589,7 +707,7 @@
           <button
             class="nut-nho"
             data-id="trang-nhat-ky-cu-sua-ve-hom-nay"
-            onclick={() => openTodayPage(openedDate || todayDate)}
+            onclick={backFromEdit}
           >← Về hôm nay</button>
         </div>
         <div class="hang">

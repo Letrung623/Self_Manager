@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** Penalties already announced since the app started; leaving the page keeps them. */
+  const knownPenaltyIds = new Set<string>();
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, errorMessage } from '../lib/api';
@@ -62,33 +67,27 @@
   let penaltyModalOpen = $state(false);
   let penaltyModalItems = $state<Penalty[]>([]);
 
-  let knownPenaltyIds = new Set<string>();
-  let firstLoad = true;
-
   export async function reload() {
     try {
       const res = await api.taskList();
       data = res;
       nowMs = Date.now();
       onPenaltyChange?.(res.pending_penalties);
-      if (firstLoad) {
-        firstLoad = false;
-        for (const p of res.pending_penalties) knownPenaltyIds.add(p.id);
-        if (res.pending_penalties.length > 0) {
-          penaltyModalItems = res.pending_penalties;
-          penaltyModalOpen = true;
-        }
-      } else {
-        const newlyFound = res.pending_penalties.filter((p) => !knownPenaltyIds.has(p.id));
-        for (const p of res.pending_penalties) knownPenaltyIds.add(p.id);
-        if (newlyFound.length > 0) {
-          penaltyModalItems = newlyFound;
-          penaltyModalOpen = true;
-        }
-      }
+      announce(res.pending_penalties);
+      // One voided by a sync, or served on the other device, leaves the window too.
+      const pending = new Set(res.pending_penalties.map((p) => p.id));
+      penaltyModalItems = penaltyModalItems.filter((p) => pending.has(p.id));
     } catch (e) {
       showToast(errorMessage(e));
     }
+  }
+
+  function announce(penalties: Penalty[]) {
+    const fresh = penalties.filter((p) => !knownPenaltyIds.has(p.id));
+    if (fresh.length === 0) return;
+    for (const p of fresh) knownPenaltyIds.add(p.id);
+    penaltyModalItems = penaltyModalOpen ? [...penaltyModalItems, ...fresh] : fresh;
+    penaltyModalOpen = true;
   }
 
   onMount(() => {
@@ -100,15 +99,7 @@
     let unlistenPenalty: (() => void) | null = null;
     api.onEvent('data_changed', () => reload()).then((u) => (unlistenData = u));
     api
-      .onEvent('penalty_created', (payload) => {
-        const p = (payload as { penalties?: Penalty[] })?.penalties ?? [];
-        if (p.length > 0) {
-          for (const item of p) knownPenaltyIds.add(item.id);
-          penaltyModalItems = p;
-          penaltyModalOpen = true;
-        }
-        reload();
-      })
+      .onEvent('penalty_created', () => reload())
       .then((u) => (unlistenPenalty = u));
 
     const onKey = (e: KeyboardEvent) => {
@@ -185,7 +176,7 @@
         ? await api.taskRestore(dueDialogTask.id, dueDialogTarget, dueMs)
         : await api.taskMove(dueDialogTask.id, dueDialogTarget, dueMs);
       dueDialogOpen = false;
-      if (res.quadrant === 'deadline' && dueDialogTarget !== 'deadline') {
+      if (res.quadrant === 'deadline') {
         showToast('Còn dưới 3 ngày nên việc vào thẳng ô Deadline');
       } else {
         showToast(`Đã chuyển sang ô ${quadrantLabel(res.quadrant)}`);
@@ -272,7 +263,7 @@
   async function servePenalty(id: string) {
     try {
       await api.penaltyServe(id);
-      penaltyModalOpen = false;
+      penaltyModalItems = penaltyModalItems.filter((p) => p.id !== id);
       showToast('Đã ghi nhận: bạn đã chịu phạt');
       await reload();
     } catch (e) {
@@ -372,8 +363,10 @@
           { key: 'minor', id: 'o-khong-qt', cls: 'mt-khong-qt', title: 'Không quan trọng lắm', hint: 'Kéo vào đây · sẽ hỏi hạn chót', tasks: data.minor },
           { key: 'delegated', id: 'o-nho', cls: 'mt-nho', title: 'Nhờ người khác', hint: 'Kéo việc vào đây', tasks: data.delegated }
         ] as quad}
-          <section
+          <div
             class="o-ma-tran {quad.cls}"
+            role="region"
+            aria-label={quad.title}
             data-id={quad.id}
             data-feature="actually-output"
             ondragover={(e) => e.preventDefault()}
@@ -390,6 +383,7 @@
                 class="the-viec"
                 class:qua-han={task.overdue}
                 draggable="true"
+                role="group"
                 data-id={task.id}
                 ondragstart={(e) => onDragStart(e, task, false)}
               >
@@ -439,7 +433,7 @@
             {/each}
 
             <div class="goi-y-tha">{quad.hint}</div>
-          </section>
+          </div>
         {/each}
       </div>
 
@@ -469,6 +463,7 @@
               <div
                 class="manh-nhap"
                 draggable="true"
+                role="group"
                 data-id={item.id}
                 ondragstart={(e) => onDragStart(e, item, false)}
               >
@@ -506,6 +501,7 @@
             <div
               class="dong-xong"
               draggable="true"
+              role="group"
               data-id={task.id}
               ondragstart={(e) => onDragStart(e, task, true)}
             >
@@ -659,11 +655,10 @@
         </div>
         <div class="nhom-o">
           <span class="nhan-o">Hình phạt của bạn</span>
-          {#each penaltyModalItems as item (item.id)}
-            <div class="the" style="padding:14px;font-size:17px;font-weight:700;margin-bottom:6px" data-id="pk-noi-dung">
-              {item.text}
-            </div>
-          {/each}
+          <div class="the" style="padding:14px;font-size:17px;font-weight:700" data-id="pk-noi-dung">{p0.text}</div>
+          {#if penaltyModalItems.length > 1}
+            <span class="nho">Còn {penaltyModalItems.length - 1} hình phạt nữa.</span>
+          {/if}
         </div>
         <p class="nho">Phạt chỉ kích hoạt 1 lần cho việc này, tới khi bạn làm xong hoặc tự xóa việc.</p>
       </div>

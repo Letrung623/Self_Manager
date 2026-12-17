@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [build-dependencies]
-tauri-build = "2.5.6"
+tauri-build = { version = "2.5.6", features = [] }
 
 [dependencies]
 self_manager_core = { path = "../core" }
@@ -24,6 +24,7 @@ libloading = "0.9.1"
 pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "image_latest", "thread_safe"] }
 mdns-sd = "0.23.0"
 if-addrs = "0.16.0"
+windows-sys = { version = "0.61.2", features = ["Win32_Media_Audio", "Win32_Foundation"] }
 
 [dev-dependencies]
 jsonschema = "0.66.1"

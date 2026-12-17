@@ -9,6 +9,9 @@ import type {
   DiaryLine,
   DiaryStatus,
   Goal,
+  PairedDevice,
+  PairOffer,
+  PairResult,
   Penalty,
   Placement,
   Quadrant,
@@ -199,6 +202,19 @@ export const api = {
   diarySave: (date: string, text: string) =>
     call<{ saved_at: number }>('diary.save', { date, text }),
 
+  diaryUnify: (own_pin: string, other_pin: string) =>
+    call<Record<string, never>>('diary.unify', { own_pin, other_pin }),
+
+  pairOffer: () => call<PairOffer>('pair.offer'),
+  pairStopOffer: () => call<Record<string, never>>('pair.stopOffer'),
+  pairAccept: (qr: string) => call<PairResult>('pair.accept', { qr }),
+  pairResolveDiary: (pairing_id: string, own_pin: string, other_pin: string) =>
+    call<PairedDevice>('pair.resolveDiary', { pairing_id, own_pin, other_pin }),
+  pairCancel: (pairing_id: string) =>
+    call<Record<string, never>>('pair.cancel', { pairing_id }),
+  pairRevoke: (device_id: string) =>
+    call<Record<string, never>>('pair.revoke', { device_id }),
+
   backupExport: (password: string, destination: string) =>
     call<{ warning: 'none' | 'no_recovery_code' }>('backup.export', { password, destination }),
   backupInspect: (source: string, password: string) =>
@@ -216,6 +232,12 @@ export const api = {
     }
     return listen(name, (ev) => cb(ev.payload));
   },
+
+  /** Gives a file dropped on the window a path, which the import command needs. */
+  stashDroppedFile: async (file: File): Promise<string> =>
+    invoke<string>('stash_dropped_file', new Uint8Array(await file.arrayBuffer()), {
+      headers: { 'file-name': encodeURIComponent(file.name) }
+    }),
 
   pickFile: (filters: { name: string; extensions: string[] }[]) =>
     open({ multiple: false, filters }),

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { confirmState, closeConfirm } from '../lib/uiState.svelte';
+  import { errorMessage } from '../lib/api';
+  import { confirmState, closeConfirm, showToast } from '../lib/uiState.svelte';
 
   let busy = $state(false);
 
@@ -8,12 +9,24 @@
     busy = true;
     try {
       await confirmState.onConfirm();
-      closeConfirm();
+    } catch (e) {
+      showToast(errorMessage(e));
     } finally {
       busy = false;
+      closeConfirm();
+    }
+  }
+
+  // Runs before the pages' own Escape handlers, so only the top dialog closes.
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && confirmState.open) {
+      e.stopImmediatePropagation();
+      closeConfirm();
     }
   }
 </script>
+
+<svelte:window onkeydowncapture={onKey} />
 
 {#if confirmState.open}
   <div class="o-bat-len" data-id="o-xac-nhan">

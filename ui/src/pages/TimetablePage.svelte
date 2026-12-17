@@ -63,6 +63,7 @@
   let renameText = $state('');
 
   let importing = $state(false);
+  let firstLoad = true;
 
   export async function reload(forceScreen?: SubScreen) {
     try {
@@ -74,26 +75,14 @@
       categories = catRes.categories;
       activeTimetable = timetables.find((t) => t.is_active) ?? null;
 
-      if (forceScreen) {
-        screen = forceScreen;
-      } else if (screen === 'edit' && editTimetable) {
-        const still = timetables.find((t) => t.id === editTimetable!.id);
-        if (still) {
-          await loadEditTimetable(still.id);
-          return;
-        }
-      }
+      if (forceScreen) screen = forceScreen;
+      else if (firstLoad) screen = 'view';
+      firstLoad = false;
+      if (screen === 'edit' && !timetables.some((t) => t.id === editTimetable?.id)) screen = 'view';
+      if (screen === 'view' && !activeTimetable) screen = 'import';
 
-      if (activeTimetable && !forceScreen) {
-        await loadWeekView();
-        screen = 'view';
-      } else if (!activeTimetable && screen === 'view') {
-        screen = 'import';
-      } else if (screen === 'view' && activeTimetable) {
-        await loadWeekView();
-      } else if (screen === 'edit' && editTimetable) {
-        await loadEditTimetable(editTimetable.id);
-      }
+      if (screen === 'edit') await loadEditTimetable(editTimetable!.id);
+      else if (screen === 'view') await loadWeekView();
     } catch (e) {
       showToast(errorMessage(e));
     }
@@ -124,7 +113,9 @@
   onMount(() => {
     reload();
     let unlisten: (() => void) | null = null;
+    let unlistenDay: (() => void) | null = null;
     api.onEvent('data_changed', () => reload()).then((u) => (unlisten = u));
+    api.onEvent('day_changed', () => reload()).then((u) => (unlistenDay = u));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         evDialogOpen = false;
@@ -135,6 +126,7 @@
     window.addEventListener('keydown', onKey);
     return () => {
       unlisten?.();
+      unlistenDay?.();
       window.removeEventListener('keydown', onKey);
     };
   });
@@ -150,6 +142,21 @@
       await runImport(selected);
     } catch (e) {
       showToast(errorMessage(e));
+    }
+  }
+
+  async function importDropped(e: DragEvent) {
+    e.preventDefault();
+    const file = e.dataTransfer?.files[0];
+    if (!file || importing) return;
+    if (file.size > 20 * 1024 * 1024) {
+      showToast('File lớn hơn 20 MB, app không đọc được');
+      return;
+    }
+    try {
+      await runImport(await api.stashDroppedFile(file));
+    } catch (err) {
+      showToast(errorMessage(err));
     }
   }
 
@@ -473,6 +480,17 @@
     });
   }
 
+  function skipReasonLabel(reason: SkippedRow['reason']): string {
+    switch (reason) {
+      case 'no_time':
+        return 'không có thứ hoặc tiết';
+      case 'duplicate':
+        return 'trùng dòng khác';
+      default:
+        return 'không đọc được';
+    }
+  }
+
   function issueLabel(issue: string): string {
     switch (issue) {
       case 'incomplete':
@@ -517,7 +535,7 @@
           <div class="bieu-lon">📄</div>
           <h2>Tải file lịch</h2>
           <p class="mo-ta">File Excel, CSV, lịch .ics hoặc bản in PDF từ trang đào tạo.</p>
-          <div class="vung-tha-file">Chọn file trên máy<br><span class="nho">.xlsx · .csv · .ics · .pdf</span></div>
+          <div class="vung-tha-file" role="group" aria-label="Thả file lịch vào đây" ondragover={(e) => e.preventDefault()} ondrop={importDropped}>Kéo file vào đây<br><span class="nho">.xlsx · .csv · .ics · .pdf</span></div>
           <button
             class="nut"
             data-id="nut-chon-file"
@@ -530,7 +548,7 @@
           <div class="bieu-lon">📷</div>
           <h2>Tải ảnh chụp</h2>
           <p class="mo-ta">Chụp màn hình thời khóa biểu, app tự đọc chữ trong ảnh (offline).</p>
-          <div class="vung-tha-file">Chọn ảnh trên máy<br><span class="nho">.png · .jpg</span></div>
+          <div class="vung-tha-file" role="group" aria-label="Thả ảnh vào đây" ondragover={(e) => e.preventDefault()} ondrop={importDropped}>Kéo ảnh vào đây<br><span class="nho">.png · .jpg</span></div>
           <button
             class="nut"
             data-id="nut-chon-anh"
@@ -583,7 +601,7 @@
           <b>Một số dòng trong file chưa xếp được tự động ({skippedRows.length}):</b>
           <ul style="margin:6px 0 0 18px;padding:0;font-size:13px">
             {#each skippedRows as sr}
-              <li>Dòng {sr.row}: {sr.text} ({sr.reason})</li>
+              <li>Dòng {sr.row}: {sr.text} ({skipReasonLabel(sr.reason)})</li>
             {/each}
           </ul>
         </div>
@@ -758,7 +776,7 @@
                           data-id={ev.id}
                         >
                           <b>{#if ev.source === 'roadmap'}🧭 {/if}{cat?.name ?? 'Sự kiện'}</b>
-                          {ev.start}–{ev.end}{#if ev.source === 'roadmap'} · tự xếp{:else if ev.note} · {ev.note}{/if}
+                          {ev.start}–{ev.end}{ev.source === 'roadmap' ? ' · tự xếp' : ev.note ? ` · ${ev.note}` : ''}
                         </div>
                       {/each}
                     </div>

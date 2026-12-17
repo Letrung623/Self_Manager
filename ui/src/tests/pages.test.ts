@@ -1,0 +1,240 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import DevicePairing from '../components/DevicePairing.svelte';
+import ActuallyOutputPage from '../pages/ActuallyOutputPage.svelte';
+import DiaryPage from '../pages/DiaryPage.svelte';
+import PomodoroPage from '../pages/PomodoroPage.svelte';
+import TimetablePage from '../pages/TimetablePage.svelte';
+import { setApiTransport } from '../lib/api';
+import type { SmallTask, SyncStatus, Task } from '../lib/types';
+import { appError, fakeCore } from './fakeCore';
+
+afterEach(() => {
+  cleanup();
+  setApiTransport(null);
+});
+
+const byId = (id: string) => document.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
+
+const settings = {
+  owner_name: null,
+  default_reward_pomodoro: null,
+  default_penalty_overdue: null,
+  default_penalty_pomodoro: null,
+  night_enabled: false,
+  prep_minutes: 10,
+  work_minutes: 25,
+  rest_minutes: 5,
+  timer_mode: 'continuous',
+  first_launch_done: true
+};
+
+describe('Actually Output', () => {
+  const empty = {
+    inbox: [] as Task[],
+    deadline: [],
+    important: [],
+    minor: [],
+    delegated: [],
+    done: [],
+    done_count: 0,
+    done_next: null,
+    pending_penalties: [] as unknown[]
+  };
+  const penalty = (id: string, text: string) => ({
+    id,
+    kind: 'task_default',
+    source_id: 't',
+    source_title: 'Nộp bài',
+    text,
+    due_at: 1,
+    for_date: null,
+    state: 'pending',
+    created_at: 1
+  });
+
+  it('announces each penalty once, also after leaving the page', async () => {
+    let pending = [penalty('p1', 'Nhịn trà sữa'), penalty('p2', 'Rửa chén')];
+    fakeCore({
+      'task.list': () => ({ ...empty, pending_penalties: pending }),
+      'penalty.serve': ({ id }) => {
+        pending = pending.filter((p) => p.id !== id);
+        return {};
+      }
+    });
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('pk-noi-dung').textContent).toBe('Nhịn trà sữa'));
+    await fireEvent.click(byId('pk-da-chiu'));
+    await waitFor(() => expect(byId('pk-noi-dung').textContent).toBe('Rửa chén'));
+    await fireEvent.click(byId('pk-de-sau'));
+    cleanup();
+
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('dai-dang-chiu-phat').textContent).toContain('Rửa chén'));
+    expect(byId('o-phat-kich-hoat')).toBeNull();
+  });
+});
+
+describe('Pomodoro', () => {
+  it('drops a dragged row at the place of the target row', async () => {
+    const row = (id: string): SmallTask => ({
+      id,
+      title: id,
+      repeats_daily: false,
+      done: false,
+      reward: null,
+      penalty: null
+    });
+    const items = [row('a'), row('b'), row('c')];
+    const list = {
+      date: '2026-12-17',
+      items,
+      total: 3,
+      done: 0,
+      current_id: 'a',
+      can_undo: false,
+      reward_text: null
+    };
+    const core = fakeCore({
+      'smallTask.list': () => list,
+      'smallTask.reorder': () => list,
+      'settings.get': () => settings,
+      'timer.get': () => ({
+        status: 'idle',
+        phase: null,
+        mode: 'continuous',
+        cycle: 1,
+        phase_total_ms: 0,
+        remaining_ms: 0,
+        phase_ends_at: null,
+        sessions_today: 0,
+        focus_minutes_today: 0,
+        alarm_ready: true
+      })
+    });
+    render(PomodoroPage);
+    await waitFor(() => expect(byId('a')).toBeTruthy());
+    for (const [from, to] of [['a', 'b'], ['a', 'c'], ['c', 'a']]) {
+      await fireEvent.dragStart(byId(from));
+      await fireEvent.drop(byId(to));
+    }
+    expect(core.inputsOf('smallTask.reorder')).toEqual([
+      { id: 'a', after_id: 'b' },
+      { id: 'a', after_id: 'c' },
+      { id: 'c', after_id: null }
+    ]);
+  });
+});
+
+describe('Diary', () => {
+  const status = (state: string) => ({ state, has_recovery_code: true, retry_after_s: 0 });
+  const appState = { today: '2026-12-17', weekday: 4, iso_week: 51, platform: 'windows' };
+
+  it('asks for both PINs when two diaries met', async () => {
+    const core = fakeCore({
+      'diary.status': () => status('needs_unify'),
+      'app.state': () => appState,
+      'diary.unify': () => {
+        throw appError('AUTH_FAILED', 'Một trong hai mã PIN không đúng');
+      }
+    });
+    render(DiaryPage);
+    const own = await screen.findByLabelText('PIN của máy này');
+    await fireEvent.input(own, { target: { value: '111111' } });
+    await fireEvent.input(screen.getByLabelText('PIN của máy kia'), { target: { value: '222222' } });
+    await fireEvent.click(byId('nut-gop-nhat-ky'));
+    await screen.findByText('Một trong hai mã PIN không đúng');
+    expect(core.inputsOf('diary.unify')).toEqual([{ own_pin: '111111', other_pin: '222222' }]);
+  });
+
+  it('offers the recovery code for a restored diary and keeps the PIN pad away', async () => {
+    const core = fakeCore({
+      'diary.status': () => status('needs_recovery'),
+      'app.state': () => appState,
+      'diary.recover': () => ({ today: '2026-12-17' }),
+      'diary.get': () => ({ date: '2026-12-17', text: '', saved_at: null }),
+      'diary.list': () => ({ lines: [], next: null })
+    });
+    render(DiaryPage);
+    await waitFor(() => expect(byId('nut-nhap-ma-khoi-phuc')).toBeTruthy());
+    expect(byId('ban-phim-pin')).toBeNull();
+    await fireEvent.click(byId('nut-nhap-ma-khoi-phuc'));
+    await fireEvent.input(byId('o-nhap-ma-khoi-phuc'), { target: { value: 'abcd efgh jkmn pqrs' } });
+    for (const label of ['PIN mới (6 số)', 'Nhập lại PIN mới']) {
+      await fireEvent.input(screen.getByLabelText(label), { target: { value: '333333' } });
+    }
+    await fireEvent.click(byId('kp-mo'));
+    await waitFor(() => expect(byId('o-viet-nhat-ky')).toBeTruthy());
+    expect(core.inputsOf('diary.recover')).toEqual([
+      { code: 'ABCD-EFGH-JKMN-PQRS', new_pin: '333333' }
+    ]);
+  });
+});
+
+describe('Timetable', () => {
+  it('stays on the import screen when data changes', async () => {
+    const tt = { id: 't1', name: 'HK1', created_at: 1, event_count: 0, is_active: true };
+    fakeCore({
+      'timetable.list': () => ({ timetables: [tt] }),
+      'category.list': () => ({ categories: [] }),
+      'timetable.week': () => ({
+        timetable: tt,
+        week_start: '2026-12-14',
+        today: '2026-12-17',
+        day_parts: [],
+        events: [],
+        categories: []
+      })
+    });
+    const { component } = render(TimetablePage);
+    await waitFor(() => expect(byId('trang-tkb-xem')).toBeTruthy());
+    await component.reload('import');
+    await component.reload();
+    expect(byId('trang-tkb-nhap')).toBeTruthy();
+  });
+});
+
+describe('Device pairing', () => {
+  const unpaired: SyncStatus = {
+    state: 'unpaired',
+    this_device_name: 'Laptop',
+    devices: [],
+    problem: 'none',
+    problem_device_id: null
+  };
+
+  it('opens the network only on request and closes the offer when leaving', async () => {
+    const core = fakeCore({
+      'pair.offer': () => ({ qr_svg: '<svg data-id="qr-that"></svg>', expires_at: Date.now() + 300_000 }),
+      'pair.stopOffer': () => ({})
+    });
+    render(DevicePairing, { sync: unpaired, onChanged: () => {} });
+    expect(core.calls).toEqual([]);
+    await fireEvent.click(byId('cd-hien-qr'));
+    await waitFor(() => expect(byId('qr-that')).toBeTruthy());
+    cleanup();
+    expect(core.inputsOf('pair.stopOffer')).toHaveLength(1);
+  });
+
+  it('shows why the devices are apart', () => {
+    fakeCore({});
+    render(DevicePairing, {
+      sync: {
+        ...unpaired,
+        state: 'disconnected',
+        problem: 'version_mismatch',
+        devices: [{ id: 'd1', name: 'Máy bàn', type: 'computer', connected: false, last_synced_at: null }]
+      },
+      onChanged: () => {}
+    });
+    expect(byId('cd-su-co-dong-bo').textContent).toBe('Hãy cập nhật app trên máy kia.');
+    expect(byId('tb-d1').textContent).toContain('Máy bàn');
+  });
+
+  it('explains when there is no camera', async () => {
+    fakeCore({});
+    render(DevicePairing, { sync: unpaired, onChanged: () => {} });
+    await fireEvent.click(byId('cd-quet-qr'));
+    await screen.findByText(/Không dùng được camera/);
+  });
+});

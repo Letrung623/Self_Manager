@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, errorMessage } from './lib/api';
-  import { formatHeaderDate } from './lib/format';
-  import { toastState, showToast } from './lib/uiState.svelte';
+  import { formatHeaderDate, formatSyncedAt } from './lib/format';
+  import { askConfirm, toastState, showToast } from './lib/uiState.svelte';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
 
   import ConfirmDialog from './components/ConfirmDialog.svelte';
@@ -60,7 +60,9 @@
   let diaryRef = $state<DiaryPage | undefined>(undefined);
   let roadmapRef = $state<RoadmapPage | undefined>(undefined);
 
-  let bgTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The core closes the diary after 60 s without focus; drafts are stored just before. */
+  const DIARY_FLUSH_AFTER_MS = 55_000;
+  let bgTimer: ReturnType<typeof setTimeout> | undefined;
 
   async function refreshShell() {
     try {
@@ -74,7 +76,7 @@
       settings = s;
       sync = sy;
       sessionsToday = tm.sessions_today;
-      if (!s.first_launch_done) {
+      if (!s.first_launch_done && !welcomeOpen) {
         welcomeName = s.owner_name ?? '';
         welcomeOpen = true;
       }
@@ -88,34 +90,47 @@
     let unlistenData: (() => void) | null = null;
     let unlistenDay: (() => void) | null = null;
     let unlistenPhase: (() => void) | null = null;
+    let unlistenSync: (() => void) | null = null;
     api.onEvent('data_changed', () => refreshShell()).then((u) => (unlistenData = u));
     api.onEvent('day_changed', () => refreshShell()).then((u) => (unlistenDay = u));
     api.onEvent('timer_phase_ended', () => refreshShell()).then((u) => (unlistenPhase = u));
 
-    // Lock diary after 60 s in background (UC-14 / AC-42)
-    const onVisibility = () => {
-      if (document.hidden) {
-        if (bgTimer) clearTimeout(bgTimer);
-        bgTimer = setTimeout(() => {
-          diaryRef?.flushAndLock();
-          api.diaryLock().catch(() => {});
-        }, 60_000);
-      } else if (bgTimer) {
-        clearTimeout(bgTimer);
-        bgTimer = null;
-      }
+    api
+      .onEvent('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status))
+      .then((u) => (unlistenSync = u));
+
+    // UC-14 / AC-42
+    const onBlur = () => {
+      clearTimeout(bgTimer);
+      bgTimer = setTimeout(() => diaryRef?.flushAndLock(), DIARY_FLUSH_AFTER_MS);
     };
-    document.addEventListener('visibilitychange', onVisibility);
+    const onFocus = () => clearTimeout(bgTimer);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
     return () => {
       unlistenData?.();
       unlistenDay?.();
       unlistenPhase?.();
-      document.removeEventListener('visibilitychange', onVisibility);
-      if (bgTimer) clearTimeout(bgTimer);
+      unlistenSync?.();
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      clearTimeout(bgTimer);
     };
   });
 
   async function navigateTo(target: PageKey) {
+    if (currentPage === 'nhat-ky' && target !== 'nhat-ky' && diaryRef?.hasUnsavedEdit()) {
+      askConfirm({
+        title: 'Bỏ thay đổi?',
+        body: 'Trang nhật ký cũ đang sửa chưa được lưu.',
+        confirmLabel: 'Bỏ thay đổi',
+        onConfirm: () => {
+          diaryRef?.discardEdit();
+          return navigateTo(target);
+        }
+      });
+      return;
+    }
     if (currentPage === 'nhat-ky' && target !== 'nhat-ky') {
       await diaryRef?.flushAndLock();
     }
@@ -127,7 +142,7 @@
   async function finishWelcome(saveName: boolean) {
     try {
       settings = await api.settingsUpdate({
-        owner_name: saveName ? welcomeName.trim() || null : null,
+        ...(saveName ? { owner_name: welcomeName.trim() || null } : {}),
         first_launch_done: true
       });
       welcomeOpen = false;
@@ -135,6 +150,10 @@
       showToast(errorMessage(e));
     }
   }
+
+  const latestPeer = $derived(
+    [...sync.devices].sort((a, b) => (b.last_synced_at ?? 0) - (a.last_synced_at ?? 0))[0]
+  );
 
   function syncText(): string {
     switch (sync.state) {
@@ -214,7 +233,7 @@
     <div class="chan-menu" data-id="chan-menu-dong-bo" data-feature="chung cai-dat">
       <b>● {syncText()}</b>
       {#if sync.devices.length > 0}
-        với {sync.devices[0].name}
+        với {latestPeer.name} · {formatSyncedAt(latestPeer.last_synced_at, Date.now())}
       {:else}
         Dữ liệu lưu trên máy này
       {/if}

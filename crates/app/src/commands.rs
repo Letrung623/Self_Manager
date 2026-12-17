@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::State;
+use tauri::{Manager, State};
 
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::goals::{Goal, GoalLevel};
@@ -611,6 +611,37 @@ macro_rules! dispatched {
             dispatch_json(&state.svc, $wire, input.unwrap_or_else(|| json!({}))).await
         }
     )*};
+}
+
+const MAX_DROPPED_FILE: usize = 20 * 1024 * 1024;
+
+/// A file dropped on the window reaches the page as bytes without a path. Keeps it in the cache
+/// folder, replacing the previous one, so that `timetable.import` can read it.
+#[tauri::command]
+pub async fn stash_dropped_file(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, AppError> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::validation("Không nhận được file", "no_bytes"));
+    };
+    if bytes.len() > MAX_DROPPED_FILE {
+        return Err(AppError::unsupported("File lớn hơn 20 MB, app không đọc được", "file_too_large"));
+    }
+    let name = request.headers().get("file-name").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let extension: String = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.chars().filter(char::is_ascii_alphanumeric).take(8).collect())
+        .unwrap_or_default();
+    let io = |e: std::io::Error| AppError::io(format!("Không lưu tạm được file: {e}"), "stash_failed");
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| AppError::io(format!("Không lưu tạm được file: {e}"), "stash_failed"))?;
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let path = dir.join(format!("dropped.{}", extension.to_ascii_lowercase()));
+    std::fs::write(&path, bytes).map_err(io)?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 dispatched! {

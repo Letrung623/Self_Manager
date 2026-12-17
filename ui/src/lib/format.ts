@@ -1,4 +1,4 @@
-import type { Quadrant } from './types';
+import type { Quadrant, SyncStatus } from './types';
 
 export const WEEKDAY_NAMES = [
   'Thứ 2',
@@ -95,6 +95,35 @@ export function quadrantLabel(q: Quadrant | null): string {
       return 'Nhờ người khác';
     case 'inbox':
       return 'Nhập nhanh';
+    default:
+      return '';
+  }
+}
+
+/** "13:20" for today, otherwise "12/12 20:05". */
+export function formatSyncedAt(utcMs: number | null, nowMs: number): string {
+  if (utcMs === null) return 'chưa có';
+  return toLocalInputDate(utcMs) === toLocalInputDate(nowMs)
+    ? formatHhMmUtc(utcMs)
+    : formatDueShort(utcMs);
+}
+
+/** Turns anything typed or pasted into the written form XXXX-XXXX-XXXX-XXXX. */
+export function formatRecoveryCode(raw: string): string {
+  const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+  return clean.match(/.{1,4}/g)?.join('-') ?? '';
+}
+
+export function syncProblemText(problem: SyncStatus['problem']): string {
+  switch (problem) {
+    case 'no_network':
+      return 'Máy này chưa có mạng nội bộ. Hãy kết nối Wi-Fi.';
+    case 'peer_unreachable':
+      return 'Hai máy phải chung Wi-Fi và cùng mở app.';
+    case 'version_mismatch':
+      return 'Hãy cập nhật app trên máy kia.';
+    case 'clock_skew':
+      return 'Đồng hồ hai máy lệch nhau quá 1 giờ. Hãy chỉnh lại giờ rồi đồng bộ sẽ tự chạy tiếp.';
     default:
       return '';
   }

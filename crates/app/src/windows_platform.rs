@@ -1,6 +1,6 @@
 use std::net::{IpAddr, SocketAddr};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{
@@ -9,14 +9,23 @@ use self_manager_core::platform::{
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
+use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 
 const KEYRING_SERVICE: &str = "app.selfmanager.desktop";
+
+/// A debug build on a throwaway data folder keeps its secrets apart as well.
+fn keyring_service() -> String {
+    match std::env::var("SELF_MANAGER_TEST_DIR") {
+        Ok(dir) if cfg!(debug_assertions) => format!("{KEYRING_SERVICE}.test.{dir}"),
+        _ => KEYRING_SERVICE.to_string(),
+    }
+}
 
 pub struct WindowsSecrets;
 
 impl Secrets for WindowsSecrets {
     fn get_secret(&self, name: &str) -> AppResult<Option<Vec<u8>>> {
-        let entry = keyring::Entry::new(KEYRING_SERVICE, name).map_err(|e| {
+        let entry = keyring::Entry::new(&keyring_service(), name).map_err(|e| {
             AppError::io(
                 format!("Không truy cập được Windows Credential Manager: {e}"),
                 "keyring_entry_error",
@@ -33,7 +42,7 @@ impl Secrets for WindowsSecrets {
     }
 
     fn set_secret(&self, name: &str, value: &[u8]) -> AppResult<()> {
-        let entry = keyring::Entry::new(KEYRING_SERVICE, name).map_err(|e| {
+        let entry = keyring::Entry::new(&keyring_service(), name).map_err(|e| {
             AppError::io(
                 format!("Không truy cập được Windows Credential Manager: {e}"),
                 "keyring_entry_error",
@@ -48,7 +57,7 @@ impl Secrets for WindowsSecrets {
     }
 
     fn delete_secret(&self, name: &str) -> AppResult<()> {
-        let entry = keyring::Entry::new(KEYRING_SERVICE, name).map_err(|e| {
+        let entry = keyring::Entry::new(&keyring_service(), name).map_err(|e| {
             AppError::io(
                 format!("Không truy cập được Windows Credential Manager: {e}"),
                 "keyring_entry_error",
@@ -92,6 +101,7 @@ impl Alarm for WindowsAlarm {
     }
 
     fn ring_and_notify(&self, title: &str, body: &str) {
+        ring();
         let _ = self
             .app
             .notification()
@@ -103,6 +113,59 @@ impl Alarm for WindowsAlarm {
 
     fn is_ready(&self) -> bool {
         true
+    }
+}
+
+/// A two-note bell, computed once. Nothing is read from disk, so it cannot go missing.
+fn bell_wav() -> Vec<u8> {
+    const RATE: u32 = 44_100;
+    const STRIKES: [(f32, f32); 4] = [(0.0, 880.0), (0.45, 1174.7), (1.3, 880.0), (1.75, 1174.7)];
+    let frames = RATE * 3;
+    let mut wav = Vec::with_capacity(44 + frames as usize * 2);
+    wav.extend(b"RIFF");
+    wav.extend((36 + frames * 2).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    for v in [1u16, 1] {
+        wav.extend(v.to_le_bytes());
+    }
+    wav.extend(RATE.to_le_bytes());
+    wav.extend((RATE * 2).to_le_bytes());
+    for v in [2u16, 16] {
+        wav.extend(v.to_le_bytes());
+    }
+    wav.extend(b"data");
+    wav.extend((frames * 2).to_le_bytes());
+    for i in 0..frames {
+        let t = i as f32 / RATE as f32;
+        let sample: f32 = STRIKES
+            .iter()
+            .filter(|(at, _)| t >= *at)
+            .map(|(at, hz)| {
+                let age = t - at;
+                let wave = (std::f32::consts::TAU * hz * age).sin()
+                    + 0.35 * (std::f32::consts::TAU * hz * 2.76 * age).sin();
+                wave * (-4.0 * age).exp() * (age * 200.0).min(1.0)
+            })
+            .sum();
+        let level = (sample * 0.35).clamp(-1.0, 1.0) * f32::from(i16::MAX);
+        wav.extend((level as i16).to_le_bytes());
+    }
+    wav
+}
+
+/// Plays through Windows itself, so it also sounds while the window is hidden.
+fn ring() {
+    static BELL: OnceLock<Vec<u8>> = OnceLock::new();
+    let bell = BELL.get_or_init(bell_wav);
+    // SAFETY: the buffer is a complete WAV file and lives as long as the process, which
+    // SND_ASYNC with SND_MEMORY requires.
+    unsafe {
+        PlaySoundW(
+            bell.as_ptr().cast(),
+            std::ptr::null_mut(),
+            SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
+        );
     }
 }
 
