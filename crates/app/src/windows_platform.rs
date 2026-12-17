@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{
-    Alarm, Discovery, EventSink, Files, Ocr, OcrCell, Qr, LocalQr, Secrets,
+    Alarm, Discovery, EventSink, Files, Qr, LocalQr, Secrets,
 };
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
@@ -154,17 +154,6 @@ impl Files for WindowsFiles {
                 )
             })?;
         Ok(())
-    }
-}
-
-pub struct WindowsOcr;
-
-impl Ocr for WindowsOcr {
-    fn extract_text_cells(&self, _image_bytes: &[u8]) -> AppResult<Vec<OcrCell>> {
-        Err(AppError::unsupported(
-            "Chưa cài Tesseract trên máy này. Hãy xuất lịch ra PDF hoặc .xlsx/.csv/.ics rồi tải lên để đọc chính xác hơn.",
-            "ocr_not_installed",
-        ))
     }
 }
 

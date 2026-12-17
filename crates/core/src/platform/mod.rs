@@ -266,37 +266,55 @@ impl Secrets for FakeSecrets {
     }
 }
 
-pub trait Ocr: Send + Sync {
-    fn extract_text_cells(&self, image_bytes: &[u8]) -> AppResult<Vec<OcrCell>>;
+/// 8-bit grayscale pixels, row by row.
+#[derive(Debug, Clone)]
+pub struct GrayImage {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u8>,
 }
 
-#[derive(Debug, Clone)]
-pub struct OcrCell {
-    pub row: usize,
-    pub col: usize,
-    pub row_span: usize,
-    pub text: String,
+pub trait Ocr: Send + Sync {
+    /// Reads the text of one table cell. Lines are separated by `\n`.
+    fn read_text(&self, image: &GrayImage) -> AppResult<String>;
 }
 
 pub struct UnavailableOcr;
 
 impl Ocr for UnavailableOcr {
-    fn extract_text_cells(&self, _image_bytes: &[u8]) -> AppResult<Vec<OcrCell>> {
+    fn read_text(&self, _image: &GrayImage) -> AppResult<String> {
         Err(AppError::unsupported(
-            "Máy chưa cài bộ đọc ảnh Tesseract. In lịch ra PDF rồi tải file sẽ đọc chính xác hơn.",
+            "Bản cài này chưa đọc được ảnh. Hãy in lịch ra PDF rồi nhập lại.",
             "ocr_unavailable",
         ))
     }
 }
 
-#[derive(Default)]
-pub struct FakeOcr {
-    pub cells: Mutex<Vec<OcrCell>>,
+/// One character with its box in pixels of the rendered page.
+#[derive(Debug, Clone)]
+pub struct PdfChar {
+    pub ch: char,
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
 }
 
-impl Ocr for FakeOcr {
-    fn extract_text_cells(&self, _image_bytes: &[u8]) -> AppResult<Vec<OcrCell>> {
-        Ok(self.cells.lock().unwrap().clone())
+pub struct PdfPage {
+    pub image: GrayImage,
+    /// Empty for a scanned page.
+    pub chars: Vec<PdfChar>,
+}
+
+pub trait Pdf: Send + Sync {
+    fn pages(&self, bytes: &[u8]) -> AppResult<Vec<PdfPage>>;
+}
+
+pub struct UnavailablePdf;
+
+impl Pdf for UnavailablePdf {
+    fn pages(&self, _bytes: &[u8]) -> AppResult<Vec<PdfPage>> {
+        Err(AppError::unsupported("Bản cài này chưa đọc được file PDF", "pdf_unavailable"))
     }
 }
 
@@ -370,6 +388,7 @@ pub struct Platform {
     pub alarm: Arc<dyn Alarm>,
     pub secrets: Arc<dyn Secrets>,
     pub ocr: Arc<dyn Ocr>,
+    pub pdf: Arc<dyn Pdf>,
     pub files: Arc<dyn Files>,
     pub discovery: Arc<dyn Discovery>,
     pub qr: Arc<dyn Qr>,
@@ -391,6 +410,7 @@ impl Platform {
             alarm: alarm.clone(),
             secrets: secrets.clone(),
             ocr: Arc::new(UnavailableOcr),
+            pdf: Arc::new(UnavailablePdf),
             files: files.clone(),
             discovery: Arc::new(NoopDiscovery),
             qr: Arc::new(LocalQr),

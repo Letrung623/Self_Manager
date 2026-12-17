@@ -4,8 +4,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use self_manager_app::commands::{self, AppCoreState};
+use self_manager_app::reading::{PdfiumReader, TesseractReader};
 use self_manager_app::windows_platform::{
-    make_local_qr, TauriEventSink, WindowsAlarm, WindowsDiscovery, WindowsFiles, WindowsOcr,
+    make_local_qr, TauriEventSink, WindowsAlarm, WindowsDiscovery, WindowsFiles,
     WindowsSecrets,
 };
 use self_manager_core::platform::{OsRandom, Platform, SystemClock};
@@ -35,6 +36,7 @@ fn main() {
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
             let db_path = data_dir.join("selfmanager.db");
 
+            let reading = handle.path().resource_dir().unwrap_or_default().join("resources/reading");
             let device_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".into());
             let alarm = Arc::new(WindowsAlarm::new(handle.clone()));
             let plat = Arc::new(Platform {
@@ -42,7 +44,8 @@ fn main() {
                 random: Arc::new(OsRandom),
                 alarm: alarm.clone(),
                 secrets: Arc::new(WindowsSecrets),
-                ocr: Arc::new(WindowsOcr),
+                ocr: Arc::new(TesseractReader::new(&reading)),
+                pdf: Arc::new(PdfiumReader::new(&reading)),
                 files: Arc::new(WindowsFiles),
                 discovery: Arc::new(WindowsDiscovery),
                 qr: Arc::from(make_local_qr()),
@@ -151,6 +154,7 @@ fn main() {
             commands::timer_pause,
             commands::timer_resetPhase,
             commands::timer_get,
+            commands::timetable_import,
             commands::timetable_create,
             commands::timetable_list,
             commands::timetable_get,

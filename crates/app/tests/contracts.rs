@@ -746,3 +746,29 @@ async fn contract_diary_and_backup() {
     clock.advance_ms(30_000);
     call_ok(&svc, &c, "diary.unlock", json!({ "pin": pin })).await;
 }
+
+#[tokio::test]
+async fn contract_timetable_import() {
+    let (svc, _clock, c) = setup().await;
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../core/tests/fixtures");
+    let out = call_ok(
+        &svc, &c, "timetable.import", json!({ "source": format!("{dir}/list.xlsx") }),
+    )
+    .await;
+    assert_eq!(out["timetable"]["is_active"], json!(false));
+    call_err(
+        &svc, &c, "timetable.import", json!({ "source": format!("{dir}/khong-co.csv") }), "IO",
+    )
+    .await;
+    call_err(
+        &svc, &c, "timetable.import", json!({ "source": format!("{dir}/grid.html") }), "UNSUPPORTED",
+    )
+    .await;
+    let tmp = tempfile::tempdir().unwrap();
+    let blank = tmp.path().join("khac.csv");
+    std::fs::write(&blank, "a,b\n1,2\n").unwrap();
+    call_err(
+        &svc, &c, "timetable.import", json!({ "source": blank.to_str().unwrap() }), "VALIDATION",
+    )
+    .await;
+}

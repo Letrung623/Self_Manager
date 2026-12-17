@@ -4,7 +4,7 @@ pub mod db;
 pub mod diary;
 pub mod error;
 pub mod goals;
-// pub mod import;
+pub mod import;
 pub mod penalties;
 pub mod platform;
 pub mod pomodoro;

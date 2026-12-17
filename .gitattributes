@@ -1,0 +1,5 @@
+*.dll binary
+*.traineddata binary
+*.pdf binary
+crates/core/tests/fixtures/** -text
+crates/app/resources/reading/SHA256SUMS text eol=lf

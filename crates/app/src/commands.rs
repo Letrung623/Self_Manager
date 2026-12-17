@@ -588,6 +588,7 @@ macro_rules! dispatched {
 }
 
 dispatched! {
+    timetable_import => "timetable.import",
     diary_status => "diary.status",
     diary_setup => "diary.setup",
     diary_unlock => "diary.unlock",
@@ -609,6 +610,12 @@ dispatched! {
 #[serde(deny_unknown_fields)]
 struct PinInput {
     pin: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportInput {
+    source: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -798,6 +805,10 @@ pub async fn dispatch_json(svc: &CoreService, name: &str, input: Value) -> AppRe
         "timer.get" => {
             let _: EmptyInput = parse_input(input, "input")?;
             to_val(serde_json::to_value(svc.timer_get().await?))
+        }
+        "timetable.import" => {
+            let inp: ImportInput = parse_input(input, "source")?;
+            to_val(serde_json::to_value(svc.timetable_import(&inp.source).await?))
         }
         "timetable.create" => {
             let inp: TimetableCreateInput = parse_input(input, "name")?;
