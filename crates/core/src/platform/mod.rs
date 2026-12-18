@@ -340,6 +340,108 @@ impl Web for FakeWeb {
     }
 }
 
+pub type PipeFuture<'a, T> = Pin<Box<dyn Future<Output = AppResult<T>> + Send + 'a>>;
+
+/// A line-by-line conversation with an AI program already installed on this computer.
+/// Dropping it stops the program.
+pub trait AgentPipe: Send {
+    /// The empty folder the program was started in.
+    fn folder(&self) -> &str;
+    fn send<'a>(&'a mut self, line: String) -> PipeFuture<'a, ()>;
+    /// The next line the program wrote, or None once it closed its output.
+    /// Fails with `agent_timeout` after `wait_ms`.
+    fn recv<'a>(&'a mut self, wait_ms: u64) -> PipeFuture<'a, Option<String>>;
+}
+
+/// Finds and starts AI programs the owner installed. Never downloads or installs anything.
+pub trait Agents: Send + Sync {
+    /// Whether this device can run local AI programs at all (laptop yes, phone no).
+    fn available(&self) -> bool;
+    /// Full path of the first of `names` installed here.
+    fn locate(&self, names: &[&str]) -> Option<String>;
+    /// Starts `program` in a new empty folder, with no window.
+    fn start<'a>(&'a self, program: &'a str, args: &'a [String]) -> PipeFuture<'a, Box<dyn AgentPipe>>;
+}
+
+pub struct NoAgents;
+
+impl Agents for NoAgents {
+    fn available(&self) -> bool {
+        false
+    }
+
+    fn locate(&self, _names: &[&str]) -> Option<String> {
+        None
+    }
+
+    fn start<'a>(&'a self, _program: &'a str, _args: &'a [String]) -> PipeFuture<'a, Box<dyn AgentPipe>> {
+        Box::pin(async { Err(AppError::unsupported("Máy này không chạy được AI cài sẵn", "agents_unavailable")) })
+    }
+}
+
+/// Programs that answer from a script, for tests. Each `start` takes the next script.
+#[derive(Default)]
+pub struct FakeAgents {
+    pub installed: Mutex<HashMap<String, String>>,
+    pub scripts: Mutex<std::collections::VecDeque<Vec<String>>>,
+    /// Every start: program, args, and the lines sent to it.
+    pub runs: Arc<Mutex<Vec<(String, Vec<String>, Vec<String>)>>>,
+}
+
+impl FakeAgents {
+    pub fn install(&self, name: &str, path: &str) {
+        self.installed.lock().unwrap().insert(name.to_string(), path.to_string());
+    }
+
+    pub fn script(&self, lines: &[&str]) {
+        self.scripts.lock().unwrap().push_back(lines.iter().map(|l| l.to_string()).collect());
+    }
+}
+
+struct FakePipe {
+    lines: std::collections::VecDeque<String>,
+    runs: Arc<Mutex<Vec<(String, Vec<String>, Vec<String>)>>>,
+    index: usize,
+}
+
+impl AgentPipe for FakePipe {
+    fn folder(&self) -> &str {
+        "C:\\fake\\agent"
+    }
+
+    fn send<'a>(&'a mut self, line: String) -> PipeFuture<'a, ()> {
+        self.runs.lock().unwrap()[self.index].2.push(line);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn recv<'a>(&'a mut self, _wait_ms: u64) -> PipeFuture<'a, Option<String>> {
+        let next = self.lines.pop_front();
+        Box::pin(async move { Ok(next) })
+    }
+}
+
+impl Agents for FakeAgents {
+    fn available(&self) -> bool {
+        true
+    }
+
+    fn locate(&self, names: &[&str]) -> Option<String> {
+        let installed = self.installed.lock().unwrap();
+        names.iter().find_map(|n| installed.get(*n).cloned())
+    }
+
+    fn start<'a>(&'a self, program: &'a str, args: &'a [String]) -> PipeFuture<'a, Box<dyn AgentPipe>> {
+        let lines = self.scripts.lock().unwrap().pop_front().unwrap_or_default();
+        let index = {
+            let mut runs = self.runs.lock().unwrap();
+            runs.push((program.to_string(), args.to_vec(), Vec::new()));
+            runs.len() - 1
+        };
+        let pipe = FakePipe { lines: lines.into(), runs: self.runs.clone(), index };
+        Box::pin(async move { Ok(Box::new(pipe) as Box<dyn AgentPipe>) })
+    }
+}
+
 /// One character with its box in pixels of the rendered page.
 #[derive(Debug, Clone)]
 pub struct PdfChar {
@@ -454,6 +556,7 @@ pub struct Platform {
     pub alarm: Arc<dyn Alarm>,
     pub secrets: Arc<dyn Secrets>,
     pub web: Arc<dyn Web>,
+    pub agents: Arc<dyn Agents>,
     pub pdf: Arc<dyn Pdf>,
     pub files: Arc<dyn Files>,
     pub discovery: Arc<dyn Discovery>,
@@ -476,6 +579,7 @@ impl Platform {
             alarm: alarm.clone(),
             secrets: secrets.clone(),
             web: Arc::new(NoWeb),
+            agents: Arc::new(NoAgents),
             pdf: Arc::new(UnavailablePdf),
             files: files.clone(),
             discovery: Arc::new(NoopDiscovery),

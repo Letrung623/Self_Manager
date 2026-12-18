@@ -69,7 +69,10 @@
   // File import is desktop only; on a phone the AI reads pictures instead.
   let onPhone = $state(false);
   let ai = $state<AiStatus | null>(null);
-  let aiReady = $derived(!!ai?.configured && !!ai?.usable_here);
+  let keyReady = $derived(!!ai?.configured && !!ai?.usable_here);
+  // An AI program installed on this laptop, chosen in Settings, needs no PIN and wins over the key.
+  let agentReady = $derived(!!ai?.agents_here && !!ai?.agent);
+  let aiReady = $derived(keyReady || agentReady);
 
   // Dialog o-pin-ai: the AI PIN is asked at every picture import.
   let aiPinOpen = $state(false);
@@ -191,7 +194,7 @@
     try {
       const selected = await api.pickFile([{ name: 'Ảnh chụp TKB', extensions: ['png', 'jpg', 'jpeg'] }]);
       if (!selected || typeof selected !== 'string') return;
-      askAiPin(selected);
+      readImage(selected);
     } catch (e) {
       showToast(errorMessage(e));
     }
@@ -204,9 +207,18 @@
     }
     try {
       const path = await droppedPath(e);
-      if (path) askAiPin(path);
+      if (path) readImage(path);
     } catch (err) {
       showToast(errorMessage(err));
+    }
+  }
+
+  async function readImage(path: string) {
+    if (agentReady) {
+      const ok = await runImport(path, undefined, true);
+      if (!ok) loadAiState();
+    } else {
+      askAiPin(path);
     }
   }
 
@@ -229,13 +241,15 @@
     if (!ok) loadAiState();
   }
 
-  /** Without a PIN the file is read on this device; with one, the AI reads the picture. */
-  async function runImport(path: string, aiPinValue?: string): Promise<boolean> {
+  /** A file is read on this device; a picture by the chosen installed AI, or with the key and its PIN. */
+  async function runImport(path: string, aiPinValue?: string, useAgent = false): Promise<boolean> {
     importing = true;
     try {
-      const res = aiPinValue
-        ? await api.timetableImportAi(path, aiPinValue)
-        : await api.timetableImport(path);
+      const res = useAgent
+        ? await api.timetableImportAgent(path)
+        : aiPinValue
+          ? await api.timetableImportAi(path, aiPinValue)
+          : await api.timetableImport(path);
       skippedRows = res.skipped;
       await loadEditTimetable(res.timetable.id);
       screen = 'edit';
@@ -624,6 +638,9 @@
           <div class="bieu-lon">📷</div>
           <h2>Nhập từ ảnh (AI)</h2>
           <p class="mo-ta">Chụp màn hình thời khóa biểu, AI bạn chọn sẽ đọc thành lịch để bạn rà soát. Cần mạng.</p>
+          {#if agentReady}
+            <p class="nho" data-id="nhap-anh-ai-may">Đọc bằng {ai?.agent_name} trên máy này</p>
+          {/if}
           {#if aiReady}
             <div class="vung-tha-file" role="group" aria-label="Thả ảnh vào đây" ondragover={(e) => e.preventDefault()} ondrop={imageDropped}>Kéo ảnh vào đây<br><span class="nho">.png · .jpg</span></div>
           {:else}
@@ -631,7 +648,7 @@
               {#if ai?.configured}
                 Máy này chưa nhận được khóa API từ máy đã ghép. Hãy đồng bộ, hoặc nhập lại khóa trong Cài đặt.
               {:else}
-                Cần nhập khóa API của một nhà cung cấp AI trong Cài đặt → Đọc ảnh bằng AI.
+                Cần nhập khóa API trong Cài đặt → Đọc ảnh bằng AI{ai?.agents_here ? ', hoặc chọn AI có sẵn trên máy' : ''}.
               {/if}
             </p>
             <div style="flex:1"></div>

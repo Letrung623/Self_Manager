@@ -10,4 +10,12 @@ key_hint: string | null,
 /**
  * False when the key came from a paired device whose secret has not arrived yet.
  */
-usable_here: boolean, retry_after_s: bigint, tries_left: bigint, providers: Array<AiProviderInfo>, };
+usable_here: boolean, retry_after_s: bigint, tries_left: bigint, providers: Array<AiProviderInfo>, 
+/**
+ * Whether this device can use AI programs installed on it (laptop only).
+ */
+agents_here: boolean, 
+/**
+ * The installed AI program chosen for reading pictures, if any.
+ */
+agent: string | null, agent_name: string | null, };

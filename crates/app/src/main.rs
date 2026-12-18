@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use self_manager_app::commands::{self, AppCoreState};
 use self_manager_app::reading::PdfiumReader;
+use self_manager_app::agents::LocalAgents;
 use self_manager_app::web::HttpsWeb;
 use self_manager_app::windows_platform::{
     make_local_qr, TauriEventSink, WindowsAlarm, WindowsDiscovery, WindowsFiles,
@@ -56,6 +57,7 @@ fn main() {
                 alarm: alarm.clone(),
                 secrets: Arc::new(WindowsSecrets),
                 web: Arc::new(HttpsWeb::new()),
+                agents: Arc::new(LocalAgents),
                 pdf: Arc::new(PdfiumReader::new(&reading)),
                 files: Arc::new(WindowsFiles),
                 discovery: Arc::new(WindowsDiscovery::default()),
@@ -179,6 +181,9 @@ fn main() {
             commands::ai_update,
             commands::ai_test,
             commands::ai_forget,
+            commands::ai_agents,
+            commands::ai_chooseAgent,
+            commands::timetable_importAgent,
             commands::timetable_create,
             commands::timetable_list,
             commands::timetable_get,

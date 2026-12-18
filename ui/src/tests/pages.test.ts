@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 import { afterEach, describe, expect, it } from 'vitest';
 import App from '../App.svelte';
 import AiSettings from '../components/AiSettings.svelte';
+import LocalAiSettings from '../components/LocalAiSettings.svelte';
 import DevicePairing from '../components/DevicePairing.svelte';
 import ActuallyOutputPage from '../pages/ActuallyOutputPage.svelte';
 import DiaryPage from '../pages/DiaryPage.svelte';
@@ -291,7 +292,8 @@ describe('AI image reading', () => {
   ] as AiStatus['providers'];
   const none: AiStatus = {
     configured: false, provider: null, region: null, model: null, key_hint: null,
-    usable_here: false, retry_after_s: 0, tries_left: 10, providers
+    usable_here: false, retry_after_s: 0, tries_left: 10, providers,
+    agents_here: true, agent: null, agent_name: null
   };
 
   it('sends the key once, clears it, and shows only the last four characters', async () => {
@@ -326,5 +328,49 @@ describe('AI image reading', () => {
     await waitFor(() => expect(document.querySelector('[data-id="nhap-file"]')).toBeNull());
     expect(byId('nhap-anh-ly-do').textContent).toContain('Cài đặt');
     expect(document.querySelector('[data-id="nut-chon-anh"]')).toBeNull();
+  });
+
+  it('scans for installed AI and lets the owner pick one that reads pictures', async () => {
+    const core = fakeCore({
+      'ai.status': () => none,
+      'ai.agents': () => ({
+        supported_here: true,
+        chosen: null,
+        agents: [
+          { id: 'claude', name: 'Claude Code', installed: true, usable: true, note: null },
+          { id: 'goose', name: 'Goose', installed: true, usable: false, note: 'Không đọc được ảnh' },
+          { id: 'gemini', name: 'Gemini CLI', installed: false, usable: false, note: null }
+        ]
+      }),
+      'ai.chooseAgent': (i) => ({ ...none, agent: i.id, agent_name: 'Claude Code' })
+    });
+    render(LocalAiSettings);
+    await waitFor(() => expect(byId('cd-ai-quet')).toBeTruthy());
+    await fireEvent.click(byId('cd-ai-quet'));
+    await waitFor(() => expect(byId('cd-ai-danh-sach').textContent).toContain('Tìm thấy: Claude Code'));
+    expect(document.querySelector('[data-id="cd-ai-gemini"]')).toBeNull();
+    expect((byId('cd-ai-chon-goose') as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.click(byId('cd-ai-chon-claude'));
+    await waitFor(() => expect(byId('cd-ai-dang-dung').textContent).toContain('Claude Code'));
+    expect(core.inputsOf('ai.chooseAgent')).toEqual([{ id: 'claude' }]);
+  });
+
+  it('hides installed AI on a phone and offers the chosen one for pictures on a laptop', async () => {
+    fakeCore({ 'ai.status': () => ({ ...none, agents_here: false }) });
+    render(LocalAiSettings);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelector('[data-id="cd-ai-tren-may"]')).toBeNull();
+    cleanup();
+
+    fakeCore({
+      'timetable.list': () => ({ timetables: [] }),
+      'category.list': () => ({ categories: [] }),
+      'app.state': () => ({ today: '2026-12-18', weekday: 5, iso_week: 51, version: '0.1.0', platform: 'windows' }),
+      'ai.status': () => ({ ...none, agent: 'claude', agent_name: 'Claude Code' })
+    });
+    render(TimetablePage);
+    await waitFor(() => expect(byId('nhap-anh-ai-may').textContent).toContain('Claude Code'));
+    expect(byId('nut-chon-anh')).toBeTruthy();
+    expect(document.querySelector('[data-id="nhap-anh-ly-do"]')).toBeNull();
   });
 });

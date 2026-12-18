@@ -673,6 +673,9 @@ dispatched! {
     ai_update => "ai.update",
     ai_test => "ai.test",
     ai_forget => "ai.forget",
+    ai_agents => "ai.agents",
+    ai_chooseAgent => "ai.chooseAgent",
+    timetable_importAgent => "timetable.importAgent",
 }
 
 #[derive(Debug, Deserialize)]
@@ -704,6 +707,12 @@ struct AiSaveInput {
     model: Option<String>,
     api_key: String,
     pin: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AiChooseAgentInput {
+    id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -933,6 +942,18 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
         "ai.forget" => {
             let _: EmptyInput = parse_input(input, "input")?;
             to_val(serde_json::to_value(svc.ai_forget().await?))
+        }
+        "ai.agents" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            to_val(serde_json::to_value(svc.ai_agents().await?))
+        }
+        "ai.chooseAgent" => {
+            let inp: AiChooseAgentInput = parse_input(input, "id")?;
+            to_val(serde_json::to_value(svc.ai_choose_agent(inp.id.as_deref()).await?))
+        }
+        "timetable.importAgent" => {
+            let inp: ImportInput = parse_input(input, "source")?;
+            to_val(serde_json::to_value(svc.timetable_import_agent(&inp.source).await?))
         }
         "timetable.create" => {
             let inp: TimetableCreateInput = parse_input(input, "name")?;

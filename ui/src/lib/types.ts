@@ -314,4 +314,23 @@ export interface AiStatus {
   retry_after_s: number;
   tries_left: number;
   providers: AiProviderInfo[];
+  /** Laptop only: AI programs installed on this computer can be used. */
+  agents_here: boolean;
+  /** The installed AI program chosen for reading pictures. */
+  agent: string | null;
+  agent_name: string | null;
+}
+
+export interface AiAgent {
+  id: string;
+  name: string;
+  installed: boolean;
+  usable: boolean;
+  note: string | null;
+}
+
+export interface AiAgents {
+  supported_here: boolean;
+  agents: AiAgent[];
+  chosen: string | null;
 }

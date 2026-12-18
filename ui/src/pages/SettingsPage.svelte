@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, errorMessage } from '../lib/api';
   import AiSettings from '../components/AiSettings.svelte';
+  import LocalAiSettings from '../components/LocalAiSettings.svelte';
   import DevicePairing from '../components/DevicePairing.svelte';
   import { formatRecoveryCode, toLocalInputDate } from '../lib/format';
   import { showToast } from '../lib/uiState.svelte';
@@ -402,6 +403,8 @@
         </div>
         <AiSettings />
       </section>
+
+      <LocalAiSettings />
 
       <section class="the rong" data-id="cd-dong-bo" data-feature="cai-dat">
         <div class="the-tieu-de">

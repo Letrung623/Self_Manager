@@ -6,6 +6,7 @@
 //! device opens it with the same PIN. The key is opened only for one call and wiped after it,
 //! never goes into a backup file, a log or an error message, and is never shown again.
 
+pub mod agents;
 pub mod picture;
 pub mod providers;
 pub mod rows;
@@ -19,7 +20,7 @@ use ts_rs::TS;
 use zeroize::Zeroizing;
 
 use crate::crypto::{self, KdfParams};
-use crate::db::{device_id, make_stamp, next_local_seq, stamp_map};
+use crate::db::{device_id, get_meta, make_stamp, next_local_seq, set_meta, stamp_map};
 use crate::diary::{keys::check_pin, wait_secs};
 use crate::error::{AppError, AppResult};
 use crate::import::{self, sources::Kind, TimetableImportResponse};
@@ -32,6 +33,8 @@ pub use providers::{AiProvider, AiProviderInfo, AiRegion};
 const WIPE_AFTER: i64 = 10;
 /// Prefix of the AI entries in the device-secret exchange; older peers skip unknown ids.
 pub const SECRET_PREFIX: &str = "ai:";
+/// The installed AI program chosen on this device. Local only: programs differ per computer.
+const AGENT_META: &str = "ai_agent";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -47,6 +50,11 @@ pub struct AiStatus {
     pub retry_after_s: i64,
     pub tries_left: i64,
     pub providers: Vec<AiProviderInfo>,
+    /// Whether this device can use AI programs installed on it (laptop only).
+    pub agents_here: bool,
+    /// The installed AI program chosen for reading pictures, if any.
+    pub agent: Option<String>,
+    pub agent_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -199,6 +207,7 @@ impl CoreService {
         let mut tx = self.pool.begin().await?;
         let row = current(&mut tx).await?;
         let (failures, last) = attempts(&mut tx).await?;
+        let agent = chosen_agent(&mut tx).await?;
         let now = self.plat.clock.now_ms();
         let usable_here = match &row {
             Some(r) => device_secret(self.plat.secrets.as_ref(), r)?.is_some(),
@@ -214,6 +223,9 @@ impl CoreService {
             retry_after_s: wait_secs(failures, last, now),
             tries_left: (WIPE_AFTER - failures).max(0),
             providers: providers::catalogue(),
+            agents_here: self.plat.agents.available(),
+            agent_name: agent.map(|k| k.name.to_string()),
+            agent: agent.map(|k| k.id.to_string()),
         })
     }
 
@@ -384,6 +396,102 @@ impl CoreService {
             .await
             .map_err(|_| AppError::io("Không đọc được ảnh", "image_failed"))??;
         let answer = self.ai_call(pin, rows::SYSTEM, rows::ASK, Some(&jpeg)).await?;
+        self.save_import(rows::parse(&answer)?).await
+    }
+}
+
+async fn chosen_agent(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Option<&'static agents::Known>> {
+    Ok(get_meta(tx, AGENT_META).await?.as_deref().and_then(agents::known))
+}
+
+impl CoreService {
+    /// Looks for every known AI program on this computer and asks each whether it reads pictures.
+    pub async fn ai_agents(&self) -> AppResult<agents::AiAgents> {
+        let chosen = {
+            let mut tx = self.pool.begin().await?;
+            chosen_agent(&mut tx).await?.map(|k| k.id.to_string())
+        };
+        let here = self.plat.agents.available();
+        let mut list = Vec::new();
+        for k in agents::KNOWN {
+            let program = if here { self.plat.agents.locate(k.programs) } else { None };
+            let (usable, note) = match &program {
+                None => (false, None),
+                Some(p) => match self.agent_reads_images(k, p).await {
+                    Ok(true) => (true, None),
+                    Ok(false) => (false, Some("Không đọc được ảnh".to_string())),
+                    Err(e) => (false, Some(e.message)),
+                },
+            };
+            list.push(agents::AiAgent {
+                id: k.id.to_string(),
+                name: k.name.to_string(),
+                installed: program.is_some(),
+                usable,
+                note,
+            });
+        }
+        Ok(agents::AiAgents { supported_here: here, agents: list, chosen })
+    }
+
+    async fn agent_reads_images(&self, k: &agents::Known, program: &str) -> AppResult<bool> {
+        if k.driver == agents::Driver::ClaudeCode {
+            return Ok(true);
+        }
+        let args = agents::args_for(k, "");
+        let mut pipe = self.plat.agents.start(program, &args).await?;
+        agents::Acp::new(pipe.as_mut()).reads_images().await
+    }
+
+    /// Chooses the installed AI program that reads pictures; None goes back to the API key.
+    pub async fn ai_choose_agent(&self, id: Option<&str>) -> AppResult<AiStatus> {
+        if let Some(id) = id {
+            let k = agents::known(id)
+                .ok_or_else(|| AppError::validation("Không biết AI này", "unknown_agent").with_field("id"))?;
+            let program = self.agent_program(k)?;
+            if !self.agent_reads_images(k, &program).await? {
+                return Err(agents::no_images());
+            }
+        }
+        let mut tx = self.pool.begin().await?;
+        set_meta(&mut tx, AGENT_META, id.unwrap_or("")).await?;
+        tx.commit().await?;
+        self.ai_status().await
+    }
+
+    fn agent_program(&self, k: &agents::Known) -> AppResult<String> {
+        if !self.plat.agents.available() {
+            return Err(AppError::unsupported("Chỉ máy tính mới dùng được AI cài sẵn", "agents_unavailable"));
+        }
+        self.plat.agents.locate(k.programs).ok_or_else(|| {
+            AppError::not_found(format!("Không thấy {} trên máy này nữa", k.name), "agent_missing")
+        })
+    }
+
+    /// Reads a timetable picture with the chosen installed AI program. No PIN: nothing secret
+    /// is stored by this app, the program signs in on its own.
+    pub async fn timetable_import_agent(&self, source: &str) -> AppResult<TimetableImportResponse> {
+        let k = {
+            let mut tx = self.pool.begin().await?;
+            chosen_agent(&mut tx).await?
+        }
+        .ok_or_else(|| AppError::conflict("Chưa chọn AI có sẵn trên máy trong Cài đặt", "agent_not_chosen"))?;
+        let program = self.agent_program(k)?;
+        let (bytes, kind) = import::read_source(source).await?;
+        if kind != Kind::Image {
+            return Err(AppError::unsupported("AI chỉ đọc ảnh .png hoặc .jpg", "unsupported_type")
+                .with_field("source"));
+        }
+        let jpeg = tokio::task::spawn_blocking(move || picture::prepare(&bytes))
+            .await
+            .map_err(|_| AppError::io("Không đọc được ảnh", "image_failed"))??;
+        let args = agents::args_for(k, rows::SYSTEM);
+        let mut pipe = self.plat.agents.start(&program, &args).await?;
+        let answer = match k.driver {
+            agents::Driver::ClaudeCode => agents::claude_read(pipe.as_mut(), rows::ASK, &jpeg).await?,
+            agents::Driver::Acp => agents::Acp::new(pipe.as_mut()).read(rows::SYSTEM, rows::ASK, &jpeg).await?,
+        };
+        drop(pipe);
         self.save_import(rows::parse(&answer)?).await
     }
 }
