@@ -1,0 +1,7 @@
+# Keep the knowledge graph to source code and project docs.
+graphify-out/
+crates/core/tests/fixtures/
+crates/app/icons/
+crates/app/resources/reading/LICENSE-*
+*.lock
+package-lock.json

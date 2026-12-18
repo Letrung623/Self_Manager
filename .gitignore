@@ -6,3 +6,7 @@ ui/dist/
 *.db-shm
 *.bak-*
 .DS_Store
+
+# Local tool output
+graphify-out/
+.playwright-cli/
