@@ -59,3 +59,4 @@ Test đã phát hiện và giúp sửa một lỗi thật: hai máy gọi nhau c
 - **Tự khóa nhật ký:** tính từ lúc cửa sổ mất focus 60 giây. Trang cũ đang sửa dở được lưu trước khi khóa.
 - **Đồng bộ:** `device_id` là UUID thay vì hash của khóa; một lượt dữ liệu được ghi trọn trong một lần, đứt giữa chừng thì lần sau gửi lại; app không đợi 10 giây trước khi xét phạt lúc mở, phạt oan sẽ tự hủy sau khi đồng bộ.
 - **Kéo thả file:** thêm lệnh nội bộ `stash_dropped_file`, không nằm trong danh sách lệnh của bản thiết kế.
+- **Cài đặt** nằm ở đáy thanh bên, ngay trên khung trạng thái đồng bộ, tách khỏi các trang làm việc (theo yêu cầu chủ dự án ngày 18/12/2026). Bản mẫu để nó chung danh sách menu.

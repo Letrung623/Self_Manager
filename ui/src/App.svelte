@@ -223,8 +223,9 @@
       onclick={() => navigateTo('nhat-ky')}
     ><span class="bieu-tuong">✎</span>Nhật ký</button>
 
+    <!-- Settings is not a work page: it sits at the bottom, above the sync status. -->
     <button
-      class="muc-menu"
+      class="muc-menu muc-menu-day"
       class:dang-chon={currentPage === 'cai-dat'}
       data-id="menu-cai-dat"
       onclick={() => navigateTo('cai-dat')}
