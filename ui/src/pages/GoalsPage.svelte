@@ -268,9 +268,9 @@
 
 {#if dialogOpen}
   <div class="o-bat-len" data-id="o-them-muc-tieu">
-    <div class="o-bat-len-than">
+    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-them-muc-tieu-tieu-de">
       <div class="o-bat-len-dau">
-        <h2>{editId ? 'Sửa mục tiêu' : 'Thêm mục tiêu'}</h2>
+        <h2 id="o-them-muc-tieu-tieu-de">{editId ? 'Sửa mục tiêu' : 'Thêm mục tiêu'}</h2>
         <button class="nut-icon" data-id="o-them-muc-tieu-dong" onclick={() => (dialogOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">

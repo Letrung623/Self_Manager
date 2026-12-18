@@ -30,9 +30,9 @@
 
 {#if confirmState.open}
   <div class="o-bat-len" data-id="o-xac-nhan">
-    <div class="o-bat-len-than">
+    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-xac-nhan-tieu-de">
       <div class="o-bat-len-dau">
-        <h2>{confirmState.title}</h2>
+        <h2 id="o-xac-nhan-tieu-de">{confirmState.title}</h2>
         <button class="nut-icon" onclick={closeConfirm} aria-label="Đóng">✕</button>
       </div>
       <div class="o-bat-len-noi">

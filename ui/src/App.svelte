@@ -303,10 +303,10 @@
 
 {#if welcomeOpen}
   <div class="o-bat-len" data-id="o-chao-mung">
-    <div class="o-bat-len-than">
+    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chao-mung-tieu-de">
       <div class="o-bat-len-dau">
-        <h2>Chào bạn đến với Self Manager</h2>
-        <button class="nut-icon" onclick={() => finishWelcome(false)}>✕</button>
+        <h2 id="o-chao-mung-tieu-de">Chào bạn đến với Self Manager</h2>
+        <button class="nut-icon" onclick={() => finishWelcome(false)} aria-label="Đóng">✕</button>
       </div>
       <div class="o-bat-len-noi">
         <p class="mo-ta">Mọi dữ liệu đều nằm trên máy của bạn, không cần tài khoản. Bạn muốn hiển thị tên gì ở góc trái?</p>

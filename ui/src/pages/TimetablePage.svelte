@@ -798,9 +798,9 @@
 
 {#if evDialogOpen}
   <div class="o-bat-len" data-id="o-su-kien">
-    <div class="o-bat-len-than">
+    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-su-kien-tieu-de">
       <div class="o-bat-len-dau">
-        <h2>Sự kiện</h2>
+        <h2 id="o-su-kien-tieu-de">Sự kiện</h2>
         <button class="nut-icon" data-id="o-su-kien-dong" onclick={() => (evDialogOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">
@@ -848,9 +848,9 @@
 
 {#if catDialogOpen && catEdit}
   <div class="o-bat-len" data-id="o-danh-muc">
-    <div class="o-bat-len-than">
+    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-danh-muc-tieu-de">
       <div class="o-bat-len-dau">
-        <h2>Sửa đầu việc</h2>
+        <h2 id="o-danh-muc-tieu-de">Sửa đầu việc</h2>
         <button class="nut-icon" data-id="o-danh-muc-dong" onclick={() => (catDialogOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">
@@ -885,9 +885,9 @@
 
 {#if listModalOpen}
   <div class="o-bat-len" data-id="o-cac-lich-da-tao">
-    <div class="o-bat-len-than" style="width:min(620px,100%)">
+    <div class="o-bat-len-than" style="width:min(620px,100%)" role="dialog" aria-modal="true" aria-labelledby="o-cac-lich-da-tao-tieu-de">
       <div class="o-bat-len-dau">
-        <h2>Các lịch đã tạo</h2>
+        <h2 id="o-cac-lich-da-tao-tieu-de">Các lịch đã tạo</h2>
         <button class="nut-icon" onclick={() => (listModalOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">

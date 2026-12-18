@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
+import App from '../App.svelte';
 import DevicePairing from '../components/DevicePairing.svelte';
 import ActuallyOutputPage from '../pages/ActuallyOutputPage.svelte';
 import DiaryPage from '../pages/DiaryPage.svelte';
@@ -236,5 +237,48 @@ describe('Device pairing', () => {
     render(DevicePairing, { sync: unpaired, onChanged: () => {} });
     await fireEvent.click(byId('cd-quet-qr'));
     await screen.findByText(/Không dùng được camera/);
+  });
+});
+
+describe('App shell', () => {
+  it('shows the first-run welcome as a named modal dialog', async () => {
+    fakeCore({
+      'app.state': () => ({ today: '2026-12-18', weekday: 5, iso_week: 51, platform: 'windows' }),
+      'settings.get': () => ({ ...settings, first_launch_done: false }),
+      'sync.status': () => ({
+        state: 'unpaired',
+        this_device_name: 'Laptop',
+        devices: [],
+        problem: 'none',
+        problem_device_id: null
+      }),
+      'timer.get': () => ({
+        status: 'idle',
+        phase: null,
+        mode: 'continuous',
+        cycle: 1,
+        phase_total_ms: 0,
+        remaining_ms: 0,
+        phase_ends_at: null,
+        sessions_today: 0,
+        focus_minutes_today: 0,
+        alarm_ready: true
+      }),
+      'task.list': () => ({
+        inbox: [],
+        deadline: [],
+        important: [],
+        minor: [],
+        delegated: [],
+        done: [],
+        done_count: 0,
+        done_next: null,
+        pending_penalties: []
+      })
+    });
+    render(App);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Chào bạn đến với Self Manager' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
   });
 });

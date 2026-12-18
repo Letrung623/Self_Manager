@@ -531,9 +531,9 @@
 
 {#if dueDialogOpen}
   <div class="o-bat-len" data-id="o-chon-han">
-    <div class="o-bat-len-than">
+    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chon-han-tieu-de">
       <div class="o-bat-len-dau">
-        <h2>Chọn hạn chót</h2>
+        <h2 id="o-chon-han-tieu-de">Chọn hạn chót</h2>
         <button class="nut-icon" data-id="o-chon-han-dong" onclick={() => (dueDialogOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">
@@ -564,9 +564,9 @@
 
 {#if detailOpen && detailTask}
   <div class="o-bat-len" data-id="o-chi-tiet-viec">
-    <div class="o-bat-len-than">
+    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chi-tiet-viec-tieu-de">
       <div class="o-bat-len-dau">
-        <h2>Chi tiết việc</h2>
+        <h2 id="o-chi-tiet-viec-tieu-de">Chi tiết việc</h2>
         <button class="nut-icon" data-id="o-chi-tiet-viec-dong" onclick={() => (detailOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">
@@ -637,9 +637,9 @@
 {#if penaltyModalOpen && penaltyModalItems.length > 0}
   {@const p0 = penaltyModalItems[0]}
   <div class="o-bat-len" data-id="o-phat-kich-hoat">
-    <div class="o-bat-len-than">
+    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-phat-kich-hoat-tieu-de">
       <div class="o-bat-len-dau">
-        <h2>⚡ Hình phạt đã kích hoạt</h2>
+        <h2 id="o-phat-kich-hoat-tieu-de">⚡ Hình phạt đã kích hoạt</h2>
         <button class="nut-icon" data-id="o-phat-kich-hoat-dong" onclick={() => (penaltyModalOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">
