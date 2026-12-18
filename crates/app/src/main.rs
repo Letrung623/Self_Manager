@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use self_manager_app::commands::{self, AppCoreState};
-use self_manager_app::reading::{PdfiumReader, TesseractReader};
+use self_manager_app::reading::PdfiumReader;
+use self_manager_app::web::HttpsWeb;
 use self_manager_app::windows_platform::{
     make_local_qr, TauriEventSink, WindowsAlarm, WindowsDiscovery, WindowsFiles,
     WindowsSecrets,
@@ -54,7 +55,7 @@ fn main() {
                 random: Arc::new(OsRandom),
                 alarm: alarm.clone(),
                 secrets: Arc::new(WindowsSecrets),
-                ocr: Arc::new(TesseractReader::new(&reading)),
+                web: Arc::new(HttpsWeb::new()),
                 pdf: Arc::new(PdfiumReader::new(&reading)),
                 files: Arc::new(WindowsFiles),
                 discovery: Arc::new(WindowsDiscovery::default()),
@@ -172,6 +173,12 @@ fn main() {
             commands::timer_get,
             commands::stash_dropped_file,
             commands::timetable_import,
+            commands::timetable_importAi,
+            commands::ai_status,
+            commands::ai_save,
+            commands::ai_update,
+            commands::ai_test,
+            commands::ai_forget,
             commands::timetable_create,
             commands::timetable_list,
             commands::timetable_get,

@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import type {
+  AiStatus,
   AppError,
   AppStateInfo,
   BackupSummary,
@@ -214,6 +215,17 @@ export const api = {
     call<Record<string, never>>('pair.cancel', { pairing_id }),
   pairRevoke: (device_id: string) =>
     call<Record<string, never>>('pair.revoke', { device_id }),
+
+  aiStatus: () => call<AiStatus>('ai.status'),
+  /** The key goes to the core once; callers clear their copy right after. */
+  aiSave: (input: { provider: string; region?: string; model?: string; api_key: string; pin: string }) =>
+    call<AiStatus>('ai.save', input),
+  aiUpdate: (model: string, region?: string) =>
+    call<AiStatus>('ai.update', region ? { model, region } : { model }),
+  aiTest: (pin: string) => call<Record<string, never>>('ai.test', { pin }),
+  aiForget: () => call<AiStatus>('ai.forget'),
+  timetableImportAi: (source: string, pin: string) =>
+    call<TimetableImportResponse>('timetable.importAi', { source, pin }),
 
   backupExport: (password: string, destination: string) =>
     call<{ warning: 'none' | 'no_recovery_code' }>('backup.export', { password, destination }),

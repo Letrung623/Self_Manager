@@ -1,9 +1,12 @@
 use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, FixedOffset, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use rand::RngExt;
+use zeroize::Zeroizing;
 
 use crate::error::{AppError, AppResult};
 
@@ -274,19 +277,66 @@ pub struct GrayImage {
     pub pixels: Vec<u8>,
 }
 
-pub trait Ocr: Send + Sync {
-    /// Reads the text of one table cell. Lines are separated by `\n`.
-    fn read_text(&self, image: &GrayImage) -> AppResult<String>;
+/// The answer to an HTTPS request.
+pub struct WebResponse {
+    pub status: u16,
+    pub body: Vec<u8>,
 }
 
-pub struct UnavailableOcr;
+pub type WebFuture<'a> = Pin<Box<dyn Future<Output = AppResult<WebResponse>> + Send + 'a>>;
 
-impl Ocr for UnavailableOcr {
-    fn read_text(&self, _image: &GrayImage) -> AppResult<String> {
-        Err(AppError::unsupported(
-            "Bản cài này chưa đọc được ảnh. Hãy in lịch ra PDF rồi nhập lại.",
-            "ocr_unavailable",
-        ))
+/// HTTPS to the fixed AI provider hosts. Header values may hold an API key: an implementation
+/// never logs them and never follows a redirect.
+pub trait Web: Send + Sync {
+    fn post_json<'a>(
+        &'a self,
+        url: &'a str,
+        headers: &'a [(&'static str, Zeroizing<String>)],
+        body: Vec<u8>,
+    ) -> WebFuture<'a>;
+}
+
+pub struct NoWeb;
+
+impl Web for NoWeb {
+    fn post_json<'a>(
+        &'a self,
+        _url: &'a str,
+        _headers: &'a [(&'static str, Zeroizing<String>)],
+        _body: Vec<u8>,
+    ) -> WebFuture<'a> {
+        Box::pin(async {
+            Err(AppError::network("Bản cài này không gọi được mạng", "web_unavailable"))
+        })
+    }
+}
+
+/// Records requests and answers them from a queue, for tests.
+#[derive(Default)]
+pub struct FakeWeb {
+    pub requests: Mutex<Vec<(String, Vec<(String, String)>, Vec<u8>)>>,
+    pub replies: Mutex<std::collections::VecDeque<AppResult<WebResponse>>>,
+}
+
+impl FakeWeb {
+    pub fn reply(&self, status: u16, body: impl Into<Vec<u8>>) {
+        self.replies.lock().unwrap().push_back(Ok(WebResponse { status, body: body.into() }));
+    }
+}
+
+impl Web for FakeWeb {
+    fn post_json<'a>(
+        &'a self,
+        url: &'a str,
+        headers: &'a [(&'static str, Zeroizing<String>)],
+        body: Vec<u8>,
+    ) -> WebFuture<'a> {
+        let heads = headers.iter().map(|(k, v)| ((*k).to_string(), v.to_string())).collect();
+        self.requests.lock().unwrap().push((url.to_string(), heads, body));
+        let next = self.replies.lock().unwrap().pop_front();
+        Box::pin(async move {
+            next.unwrap_or_else(|| Err(AppError::network("Không có mạng", "offline")))
+        })
     }
 }
 
@@ -302,7 +352,7 @@ pub struct PdfChar {
 
 pub struct PdfPage {
     pub image: GrayImage,
-    /// Empty for a scanned page.
+    /// Empty for a scanned page, which only AI image reading can read.
     pub chars: Vec<PdfChar>,
 }
 
@@ -403,7 +453,7 @@ pub struct Platform {
     pub random: Arc<dyn RandomSource>,
     pub alarm: Arc<dyn Alarm>,
     pub secrets: Arc<dyn Secrets>,
-    pub ocr: Arc<dyn Ocr>,
+    pub web: Arc<dyn Web>,
     pub pdf: Arc<dyn Pdf>,
     pub files: Arc<dyn Files>,
     pub discovery: Arc<dyn Discovery>,
@@ -425,7 +475,7 @@ impl Platform {
             random,
             alarm: alarm.clone(),
             secrets: secrets.clone(),
-            ocr: Arc::new(UnavailableOcr),
+            web: Arc::new(NoWeb),
             pdf: Arc::new(UnavailablePdf),
             files: files.clone(),
             discovery: Arc::new(NoopDiscovery),

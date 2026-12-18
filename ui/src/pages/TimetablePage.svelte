@@ -4,6 +4,7 @@
   import { formatDdMmYyyy, weekdayLabel, WEEKDAY_NAMES } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type {
+    AiStatus,
     Category,
     DayPart,
     SkippedRow,
@@ -65,6 +66,27 @@
   let importing = $state(false);
   let firstLoad = true;
 
+  // File import is desktop only; on a phone the AI reads pictures instead.
+  let onPhone = $state(false);
+  let ai = $state<AiStatus | null>(null);
+  let aiReady = $derived(!!ai?.configured && !!ai?.usable_here);
+
+  // Dialog o-pin-ai: the AI PIN is asked at every picture import.
+  let aiPinOpen = $state(false);
+  let aiPin = $state('');
+  let aiPinErr = $state('');
+  let aiSource = '';
+
+  async function loadAiState() {
+    try {
+      const [info, status] = await Promise.all([api.appState(), api.aiStatus()]);
+      onPhone = info.platform === 'android';
+      ai = status;
+    } catch {
+      ai = null;
+    }
+  }
+
   export async function reload(forceScreen?: SubScreen) {
     try {
       const [ttRes, catRes] = await Promise.all([
@@ -112,6 +134,7 @@
 
   onMount(() => {
     reload();
+    loadAiState();
     let unlisten: (() => void) | null = null;
     let unlistenDay: (() => void) | null = null;
     api.onEvent('data_changed', () => reload()).then((u) => (unlisten = u));
@@ -131,13 +154,11 @@
     };
   });
 
-  async function pickAndImport(kind: 'file' | 'image') {
-    const filters =
-      kind === 'file'
-        ? [{ name: 'Thời khóa biểu', extensions: ['xlsx', 'csv', 'ics', 'pdf'] }]
-        : [{ name: 'Ảnh chụp TKB', extensions: ['png', 'jpg', 'jpeg'] }];
+  async function pickAndImport() {
     try {
-      const selected = await api.pickFile(filters);
+      const selected = await api.pickFile([
+        { name: 'Thời khóa biểu', extensions: ['xlsx', 'csv', 'ics', 'pdf'] }
+      ]);
       if (!selected || typeof selected !== 'string') return;
       await runImport(selected);
     } catch (e) {
@@ -145,25 +166,76 @@
     }
   }
 
-  async function importDropped(e: DragEvent) {
+  async function droppedPath(e: DragEvent): Promise<string | null> {
     e.preventDefault();
     const file = e.dataTransfer?.files[0];
-    if (!file || importing) return;
+    if (!file || importing) return null;
     if (file.size > 20 * 1024 * 1024) {
       showToast('File lớn hơn 20 MB, app không đọc được');
-      return;
+      return null;
     }
+    return api.stashDroppedFile(file);
+  }
+
+  async function importDropped(e: DragEvent) {
     try {
-      await runImport(await api.stashDroppedFile(file));
+      const path = await droppedPath(e);
+      if (path) await runImport(path);
     } catch (err) {
       showToast(errorMessage(err));
     }
   }
 
-  async function runImport(path: string) {
+  async function pickImageForAi() {
+    if (!aiReady) return;
+    try {
+      const selected = await api.pickFile([{ name: 'Ảnh chụp TKB', extensions: ['png', 'jpg', 'jpeg'] }]);
+      if (!selected || typeof selected !== 'string') return;
+      askAiPin(selected);
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function imageDropped(e: DragEvent) {
+    if (!aiReady) {
+      e.preventDefault();
+      return;
+    }
+    try {
+      const path = await droppedPath(e);
+      if (path) askAiPin(path);
+    } catch (err) {
+      showToast(errorMessage(err));
+    }
+  }
+
+  function askAiPin(path: string) {
+    aiSource = path;
+    aiPin = '';
+    aiPinErr = '';
+    aiPinOpen = true;
+  }
+
+  async function submitAiPin() {
+    const pin = aiPin;
+    aiPin = '';
+    if (!/^\d{6}$/.test(pin)) {
+      aiPinErr = 'Mã PIN AI gồm 6 chữ số';
+      return;
+    }
+    aiPinOpen = false;
+    const ok = await runImport(aiSource, pin);
+    if (!ok) loadAiState();
+  }
+
+  /** Without a PIN the file is read on this device; with one, the AI reads the picture. */
+  async function runImport(path: string, aiPinValue?: string): Promise<boolean> {
     importing = true;
     try {
-      const res = await api.timetableImport(path);
+      const res = aiPinValue
+        ? await api.timetableImportAi(path, aiPinValue)
+        : await api.timetableImport(path);
       skippedRows = res.skipped;
       await loadEditTimetable(res.timetable.id);
       screen = 'edit';
@@ -172,8 +244,10 @@
       } else {
         showToast(`Đã nhập ${res.events.length} buổi, hãy rà soát trước khi xong`);
       }
+      return true;
     } catch (e) {
       showToast(errorMessage(e));
+      return false;
     } finally {
       importing = false;
     }
@@ -531,30 +605,47 @@
       </div>
 
       <div class="lua-chon-nhap" data-id="lua-chon-nhap" data-feature="thoi-khoa-bieu">
-        <div class="the" data-id="nhap-file" data-feature="thoi-khoa-bieu">
-          <div class="bieu-lon">📄</div>
-          <h2>Tải file lịch</h2>
-          <p class="mo-ta">File Excel, CSV, lịch .ics hoặc bản in PDF từ trang đào tạo.</p>
-          <div class="vung-tha-file" role="group" aria-label="Thả file lịch vào đây" ondragover={(e) => e.preventDefault()} ondrop={importDropped}>Kéo file vào đây<br><span class="nho">.xlsx · .csv · .ics · .pdf</span></div>
-          <button
-            class="nut"
-            data-id="nut-chon-file"
-            disabled={importing}
-            onclick={() => pickAndImport('file')}
-          >{importing ? 'Đang đọc...' : 'Chọn file'}</button>
-        </div>
+        {#if !onPhone}
+          <div class="the" data-id="nhap-file" data-feature="thoi-khoa-bieu">
+            <div class="bieu-lon">📄</div>
+            <h2>Tải file lịch</h2>
+            <p class="mo-ta">File Excel, CSV, lịch .ics hoặc bản in PDF từ trang đào tạo. Đọc ngay trên máy, không cần mạng.</p>
+            <div class="vung-tha-file" role="group" aria-label="Thả file lịch vào đây" ondragover={(e) => e.preventDefault()} ondrop={importDropped}>Kéo file vào đây<br><span class="nho">.xlsx · .csv · .ics · .pdf</span></div>
+            <button
+              class="nut"
+              data-id="nut-chon-file"
+              disabled={importing}
+              onclick={pickAndImport}
+            >{importing ? 'Đang đọc...' : 'Chọn file'}</button>
+          </div>
+        {/if}
 
         <div class="the" data-id="nhap-anh" data-feature="thoi-khoa-bieu">
           <div class="bieu-lon">📷</div>
-          <h2>Tải ảnh chụp</h2>
-          <p class="mo-ta">Chụp màn hình thời khóa biểu, app tự đọc chữ trong ảnh (offline).</p>
-          <div class="vung-tha-file" role="group" aria-label="Thả ảnh vào đây" ondragover={(e) => e.preventDefault()} ondrop={importDropped}>Kéo ảnh vào đây<br><span class="nho">.png · .jpg</span></div>
-          <button
-            class="nut"
-            data-id="nut-chon-anh"
-            disabled={importing}
-            onclick={() => pickAndImport('image')}
-          >{importing ? 'Đang đọc...' : 'Chọn ảnh'}</button>
+          <h2>Nhập từ ảnh (AI)</h2>
+          <p class="mo-ta">Chụp màn hình thời khóa biểu, AI bạn chọn sẽ đọc thành lịch để bạn rà soát. Cần mạng.</p>
+          {#if aiReady}
+            <div class="vung-tha-file" role="group" aria-label="Thả ảnh vào đây" ondragover={(e) => e.preventDefault()} ondrop={imageDropped}>Kéo ảnh vào đây<br><span class="nho">.png · .jpg</span></div>
+          {:else}
+            <p class="nho" data-id="nhap-anh-ly-do">
+              {#if ai?.configured}
+                Máy này chưa nhận được khóa API từ máy đã ghép. Hãy đồng bộ, hoặc nhập lại khóa trong Cài đặt.
+              {:else}
+                Cần nhập khóa API của một nhà cung cấp AI trong Cài đặt → Đọc ảnh bằng AI.
+              {/if}
+            </p>
+            <div style="flex:1"></div>
+          {/if}
+          {#if aiReady}
+            <button
+              class="nut"
+              data-id="nut-chon-anh"
+              disabled={importing}
+              onclick={pickImageForAi}
+            >{importing ? 'AI đang đọc...' : 'Chọn ảnh'}</button>
+          {:else}
+            <button class="nut-phu" data-id="nut-cai-dat-ai" onclick={() => onNavigateSettings?.()}>Mở Cài đặt</button>
+          {/if}
         </div>
 
         <div class="the" data-id="nhap-tay" data-feature="thoi-khoa-bieu">
@@ -794,6 +885,28 @@
       </div>
     </div>
   </section>
+{/if}
+
+{#if aiPinOpen}
+  <div class="o-bat-len" data-id="o-pin-ai">
+    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-pin-ai-tieu-de">
+      <div class="o-bat-len-dau">
+        <h2 id="o-pin-ai-tieu-de">Nhập mã PIN AI</h2>
+        <button class="nut-icon" aria-label="Đóng" onclick={() => { aiPin = ''; aiPinOpen = false; }}>✕</button>
+      </div>
+      <div class="o-bat-len-noi">
+        <p class="mo-ta">Ảnh sẽ được thu nhỏ, bỏ thông tin vị trí/máy chụp, rồi gửi tới AI đã chọn. Chỉ ảnh này được gửi.</p>
+        <input type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="o-pin-ai-o" aria-label="Mã PIN AI" bind:value={aiPin} onkeydown={(e) => e.key === 'Enter' && submitAiPin()} />
+        {#if aiPinErr}
+          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{aiPinErr}</p>
+        {/if}
+      </div>
+      <div class="o-bat-len-cuoi">
+        <button class="nut-phu" onclick={() => { aiPin = ''; aiPinOpen = false; }}>Hủy</button>
+        <button class="nut" data-id="o-pin-ai-gui" onclick={submitAiPin}>Đọc ảnh</button>
+      </div>
+    </div>
+  </div>
 {/if}
 
 {#if evDialogOpen}

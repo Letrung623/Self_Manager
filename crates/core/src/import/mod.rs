@@ -1,9 +1,9 @@
-//! Timetable import (UC-08, BR-14). Everything is read on this device.
+//! Timetable import (UC-08, BR-14). Files are read on this device; images go to the AI the
+//! owner chose (`crate::ai`).
 
 mod cells;
-mod glossary;
-mod layout;
-mod sources;
+pub(crate) mod layout;
+pub(crate) mod sources;
 
 use std::collections::HashSet;
 
@@ -83,7 +83,7 @@ impl Parsed {
     }
 }
 
-fn nothing_found() -> AppError {
+pub(crate) fn nothing_found() -> AppError {
     AppError::validation("Không đọc được lịch trong file này", "no_timetable_found")
         .with_field("source")
 }
@@ -136,27 +136,37 @@ async fn insert_event(
     Ok(())
 }
 
+/// Reads a chosen file, refusing large ones and ones whose content does not match the name.
+pub(crate) async fn read_source(source: &str) -> AppResult<(Vec<u8>, sources::Kind)> {
+    let cannot_read = || AppError::io("Không đọc được file này", "import_read_failed");
+    let meta = tokio::fs::metadata(source).await.map_err(|_| cannot_read())?;
+    if !meta.is_file() {
+        return Err(cannot_read());
+    }
+    if meta.len() > MAX_BYTES {
+        return Err(AppError::unsupported("File lớn hơn 20 MB", "file_too_large").with_field("source"));
+    }
+    let bytes = tokio::fs::read(source).await.map_err(|_| cannot_read())?;
+    let kind = sources::detect(source, &bytes)?;
+    Ok((bytes, kind))
+}
+
 impl CoreService {
     pub async fn timetable_import(&self, source: &str) -> AppResult<TimetableImportResponse> {
-        let cannot_read = || AppError::io("Không đọc được file này", "import_read_failed");
-        let meta = tokio::fs::metadata(source).await.map_err(|_| cannot_read())?;
-        if !meta.is_file() {
-            return Err(cannot_read());
-        }
-        if meta.len() > MAX_BYTES {
-            return Err(AppError::unsupported("File lớn hơn 20 MB", "file_too_large")
-                .with_field("source"));
-        }
-        let bytes = tokio::fs::read(source).await.map_err(|_| cannot_read())?;
-        let kind = sources::detect(source, &bytes)?;
-        let (ocr, pdf) = (self.plat.ocr.clone(), self.plat.pdf.clone());
+        let (bytes, kind) = read_source(source).await?;
+        let pdf = self.plat.pdf.clone();
         let offset = self.plat.clock.local_offset_secs();
         let parsed = tokio::task::spawn_blocking(move || {
-            sources::parse(kind, &bytes, ocr.as_ref(), pdf.as_ref(), offset)
+            sources::parse(kind, &bytes, pdf.as_ref(), offset)
         })
         .await
-        .map_err(|_| nothing_found())??
-        .tidy();
+        .map_err(|_| nothing_found())??;
+        self.save_import(parsed).await
+    }
+
+    /// Creates an inactive timetable from what was read, for the owner to review (step 2).
+    pub(crate) async fn save_import(&self, parsed: Parsed) -> AppResult<TimetableImportResponse> {
+        let parsed = parsed.tidy();
         if parsed.drafts.is_empty() {
             return Err(nothing_found());
         }

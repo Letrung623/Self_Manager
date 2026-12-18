@@ -9,7 +9,7 @@ use icalendar::parser::{read_calendar, unfold};
 use super::cells::{self, Cell};
 use super::{layout, Draft, Parsed, SkipReason, SkippedRow};
 use crate::error::{AppError, AppResult};
-use crate::platform::{GrayImage, Ocr, Pdf};
+use crate::platform::Pdf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -20,7 +20,6 @@ pub enum Kind {
     Image,
 }
 
-const MAX_PIXELS: u64 = 60_000_000;
 
 fn unsupported(message: &str, reason: &str) -> AppError {
     AppError::unsupported(message, reason).with_field("source")
@@ -77,40 +76,18 @@ fn decode_text(bytes: &[u8]) -> Option<String> {
     (!text.contains('\0') && !text.trim().is_empty()).then(|| text.to_string())
 }
 
-pub fn parse(
-    kind: Kind,
-    bytes: &[u8],
-    ocr: &dyn Ocr,
-    pdf: &dyn Pdf,
-    offset_secs: i32,
-) -> AppResult<Parsed> {
+/// Reads every kind except images, which go to AI image import.
+pub fn parse(kind: Kind, bytes: &[u8], pdf: &dyn Pdf, offset_secs: i32) -> AppResult<Parsed> {
     match kind {
         Kind::Xlsx => from_xlsx(bytes),
         Kind::Csv => Ok(layout::parse(&from_csv(bytes)?)),
         Kind::Ics => from_ics(bytes, offset_secs),
-        Kind::Pdf => Ok(layout::parse(&cells::read_pdf(&pdf.pages(bytes)?, ocr)?)),
-        Kind::Image => Ok(layout::parse(&cells::read_image(&decode_image(bytes)?, ocr)?)),
+        Kind::Pdf => Ok(layout::parse(&cells::read_pdf(&pdf.pages(bytes)?)?)),
+        Kind::Image => Err(unsupported(
+            "Ảnh lịch được đọc bằng AI: hãy dùng nút Nhập từ ảnh (AI)",
+            "image_needs_ai",
+        )),
     }
-}
-
-fn decode_image(bytes: &[u8]) -> AppResult<GrayImage> {
-    let reader =
-        image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| damaged())?;
-    let (w, h) = reader.into_dimensions().map_err(|_| damaged())?;
-    if u64::from(w) * u64::from(h) > MAX_PIXELS {
-        return Err(unsupported("Ảnh quá lớn", "image_too_large"));
-    }
-    let img = image::load_from_memory(bytes).map_err(|_| damaged())?;
-    // Transparent screenshots are read on white.
-    let mut rgba = img.to_rgba8();
-    for p in rgba.pixels_mut() {
-        let a = u32::from(p[3]);
-        for i in 0..3 {
-            p[i] = ((u32::from(p[i]) * a + 255 * (255 - a)) / 255) as u8;
-        }
-    }
-    let gray = image::DynamicImage::ImageRgba8(rgba).to_luma8();
-    Ok(GrayImage { width: w as usize, height: h as usize, pixels: gray.into_raw() })
 }
 
 fn sheet_cell(row: usize, col: usize, rows: usize, cols: usize, text: String) -> Cell {

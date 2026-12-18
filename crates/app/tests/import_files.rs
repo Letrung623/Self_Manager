@@ -1,23 +1,27 @@
-//! AC-28 with the real bundled PDFium and Tesseract libraries.
+//! AC-28 with the real bundled PDFium library. Pictures are read by AI since 18/12/2026
+//! (owner decision): offline they are refused with a pointer to AI import.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use self_manager_app::reading::{PdfiumReader, TesseractReader};
+use self_manager_app::reading::PdfiumReader;
 use self_manager_core::error::ErrorCode;
-use self_manager_core::platform::Platform;
+use self_manager_core::platform::{FakeWeb, Platform};
 use self_manager_core::service::CoreService;
 
 fn here(p: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(p)
 }
 
-async fn service() -> CoreService {
+async fn service_with(web: Arc<FakeWeb>) -> CoreService {
     let (mut plat, ..) = Platform::fake_windows();
-    let dir = here("resources/reading");
-    plat.ocr = Arc::new(TesseractReader::new(&dir));
-    plat.pdf = Arc::new(PdfiumReader::new(&dir));
+    plat.pdf = Arc::new(PdfiumReader::new(&here("resources/reading")));
+    plat.web = web;
     CoreService::open_in_memory("Test", Arc::new(plat)).await.unwrap()
+}
+
+async fn service() -> CoreService {
+    service_with(Arc::new(FakeWeb::default())).await
 }
 
 const EXPECTED: [&str; 8] = [
@@ -35,9 +39,7 @@ const EXPECTED: [&str; 8] = [
 async fn ac_28_import_school_layouts_offline() {
     let svc = service().await;
     let mut failures = Vec::new();
-    for file in [
-        "grid.pdf", "list.pdf", "grid_1000.png", "grid_1300.png", "list_1000.png", "list_1300.png",
-    ] {
+    for file in ["grid.pdf", "list.pdf"] {
         let path = here("../core/tests/fixtures").join(file);
         let r = match svc.timetable_import(path.to_str().unwrap()).await {
             Ok(r) => r,
@@ -72,12 +74,27 @@ async fn ac_28_import_school_layouts_offline() {
 }
 
 #[tokio::test]
+async fn ac_28_pictures_offline_point_to_ai_import() {
+    let svc = service().await;
+    for file in ["grid_1000.png", "list_1300.png"] {
+        let path = here("../core/tests/fixtures").join(file);
+        let err = svc.timetable_import(path.to_str().unwrap()).await.unwrap_err();
+        assert_eq!(err.code, ErrorCode::Unsupported);
+        assert_eq!(err.details.reason, "image_needs_ai");
+    }
+    assert!(svc.timetable_list().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn ac_29_no_table_creates_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("anh.png");
     image::GrayImage::from_pixel(600, 400, image::Luma([240])).save(&path).unwrap();
-    let svc = service().await;
-    let err = svc.timetable_import(path.to_str().unwrap()).await.unwrap_err();
+    let web = Arc::new(FakeWeb::default());
+    let svc = service_with(web.clone()).await;
+    svc.ai_save("groq", None, None, "gsk_test_key_1234", "123456").await.unwrap();
+    web.reply(200, r#"{"choices":[{"message":{"content":"{\"rows\":[]}"}}]}"#);
+    let err = svc.timetable_import_ai(path.to_str().unwrap(), "123456").await.unwrap_err();
     assert_eq!(err.code, ErrorCode::Validation);
     assert_eq!(err.message, "Không đọc được lịch trong file này");
     assert!(svc.timetable_list().await.unwrap().is_empty());

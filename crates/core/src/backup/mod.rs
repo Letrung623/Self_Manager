@@ -141,6 +141,8 @@ impl CoreService {
             let _guard = self.write_lock.lock().await;
             let mut tx = self.pool.begin().await?;
             let mut rows = merge::export_rows(&mut tx, 0).await?;
+            // An AI key never leaves through a file: after a restore it is entered again.
+            rows.retain(|r| r.table != "ai_key");
             for r in rows.iter_mut().filter(|r| r.table == "diary_key") {
                 r.row.insert("pin_wrap".into(), Value::Null);
             }
@@ -232,6 +234,7 @@ impl CoreService {
                 self.take_foreign_diary(&mut content.rows, key, recovery_code).await?;
             }
         }
+        content.rows.retain(|r| r.table != "ai_key");
         let mut tx = self.pool.begin().await?;
         let areas = merge::merge_rows(&mut tx, &content.rows, &self.plat).await?;
         tx.commit().await?;

@@ -1,13 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import App from '../App.svelte';
+import AiSettings from '../components/AiSettings.svelte';
 import DevicePairing from '../components/DevicePairing.svelte';
 import ActuallyOutputPage from '../pages/ActuallyOutputPage.svelte';
 import DiaryPage from '../pages/DiaryPage.svelte';
 import PomodoroPage from '../pages/PomodoroPage.svelte';
 import TimetablePage from '../pages/TimetablePage.svelte';
 import { setApiTransport } from '../lib/api';
-import type { SmallTask, SyncStatus, Task } from '../lib/types';
+import type { AiStatus, SmallTask, SyncStatus, Task } from '../lib/types';
 import { appError, fakeCore } from './fakeCore';
 
 afterEach(() => {
@@ -280,5 +281,50 @@ describe('App shell', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Chào bạn đến với Self Manager' });
     expect(dialog.getAttribute('aria-modal')).toBe('true');
+  });
+});
+
+describe('AI image reading', () => {
+  const providers = [
+    { id: 'groq', label: 'Groq', default_model: 'qwen/qwen3.6-27b', regions: [] },
+    { id: 'qwen', label: 'Qwen (Alibaba)', default_model: 'qwen3-vl-plus', regions: [{ id: 'intl', label: 'Quốc tế' }] }
+  ] as AiStatus['providers'];
+  const none: AiStatus = {
+    configured: false, provider: null, region: null, model: null, key_hint: null,
+    usable_here: false, retry_after_s: 0, tries_left: 10, providers
+  };
+
+  it('sends the key once, clears it, and shows only the last four characters', async () => {
+    const core = fakeCore({
+      'ai.status': () => none,
+      'ai.save': (i) => ({ ...none, configured: true, usable_here: true, provider: 'groq', model: i.model, key_hint: '9876' })
+    });
+    render(AiSettings);
+    await waitFor(() => expect(byId('cd-ai-nhap-khoa')).toBeTruthy());
+    await fireEvent.click(byId('cd-ai-nhap-khoa'));
+    const key = byId('ai-khoa') as HTMLInputElement;
+    expect(key.type).toBe('password');
+    await fireEvent.input(key, { target: { value: 'gsk_secret_9876' } });
+    await fireEvent.input(byId('ai-pin'), { target: { value: '246810' } });
+    await fireEvent.input(byId('ai-pin-2'), { target: { value: '246810' } });
+    await fireEvent.click(byId('ai-luu-khoa'));
+    await waitFor(() => expect(byId('cd-ai-goi-y-khoa').textContent).toContain('••••9876'));
+    expect(core.inputsOf('ai.save')).toEqual([
+      { provider: 'groq', model: 'qwen/qwen3.6-27b', api_key: 'gsk_secret_9876', pin: '246810' }
+    ]);
+    expect(document.body.innerHTML).not.toContain('gsk_secret_9876');
+  });
+
+  it('explains why picture import is off without a key, and hides file import on a phone', async () => {
+    fakeCore({
+      'timetable.list': () => ({ timetables: [] }),
+      'category.list': () => ({ categories: [] }),
+      'app.state': () => ({ today: '2026-12-18', weekday: 5, iso_week: 51, version: '0.1.0', platform: 'android' }),
+      'ai.status': () => none
+    });
+    render(TimetablePage);
+    await waitFor(() => expect(document.querySelector('[data-id="nhap-file"]')).toBeNull());
+    expect(byId('nhap-anh-ly-do').textContent).toContain('Cài đặt');
+    expect(document.querySelector('[data-id="nut-chon-anh"]')).toBeNull();
   });
 });

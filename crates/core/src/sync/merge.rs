@@ -104,11 +104,21 @@ const TABLES: &[Table] = &[
             ("ciphertext", Blob), ("seen", Text),
         ],
     },
+    Table {
+        name: "ai_key",
+        area: "settings",
+        cols: &[
+            ("provider", Text), ("region", Text), ("model", Text), ("key_hint", Text),
+            ("wrap", Blob), ("kdf", Text),
+        ],
+    },
 ];
 
 /// Version key of the columns that only make sense together.
 pub const WRAPS_UNIT: &str = "pin_wrap";
 pub const ENTRY_UNIT: &str = "entry";
+/// An AI key row changes as a whole: the provider, the sealed key and its tombstone go together.
+pub const AI_UNIT: &str = "ai";
 
 pub type Row = Map<String, Value>;
 
@@ -237,10 +247,11 @@ struct Unit {
 fn units(t: &'static Table) -> Vec<Unit> {
     let single = |c: &'static str| Unit { cols: vec![c], stamp_key: c, ranked: None };
     let mut out = match t.name {
-        "diary_entry" => {
+        "diary_entry" | "ai_key" => {
             let mut cols: Vec<&'static str> = t.cols.iter().map(|c| c.0).collect();
             cols.push("deleted_at");
-            return vec![Unit { cols, stamp_key: ENTRY_UNIT, ranked: None }];
+            let stamp_key = if t.name == "ai_key" { AI_UNIT } else { ENTRY_UNIT };
+            return vec![Unit { cols, stamp_key, ranked: None }];
         }
         "diary_key" => vec![
             Unit { cols: vec!["status"], stamp_key: "status", ranked: Some("status") },

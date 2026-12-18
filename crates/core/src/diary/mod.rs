@@ -100,14 +100,20 @@ pub async fn retry_after(
             .bind(kind.as_str())
             .fetch_optional(&mut **tx)
             .await?;
-    let Some((failures, Some(last))) = row else { return Ok(0) };
+    let Some((failures, last)) = row else { return Ok(0) };
+    Ok(wait_secs(failures, last, now_ms))
+}
+
+/// Five free tries, then 30 s doubling up to an hour. Shared by the diary and the AI key PINs.
+pub fn wait_secs(failures: i64, last_failure_at: Option<i64>, now_ms: i64) -> i64 {
+    let Some(last) = last_failure_at else { return 0 };
     if failures < 5 {
-        return Ok(0);
+        return 0;
     }
     let wait_ms = (30_i64 << (failures - 5).min(7)).min(3600) * 1000;
     // A clock set back must not shorten the wait.
     let elapsed = (now_ms - last).max(0);
-    Ok(((wait_ms - elapsed).max(0) + 999) / 1000)
+    ((wait_ms - elapsed).max(0) + 999) / 1000
 }
 
 pub async fn check_allowed(

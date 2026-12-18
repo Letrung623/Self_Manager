@@ -20,7 +20,9 @@ chrono = "0.4.46"
 uuid = { version = "1.29.3", features = ["v7"] }
 url = "2"
 image = { version = "0.25.10", default-features = false }
-libloading = "0.9.1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+zeroize = "1"
 pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "image_latest", "thread_safe"] }
 mdns-sd = "0.23.0"
 if-addrs = "0.16.0"

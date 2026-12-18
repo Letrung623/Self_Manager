@@ -288,3 +288,30 @@ export interface AppStateInfo {
   iso_week: number;
   platform: 'windows' | 'android';
 }
+
+export type AiProvider = 'claude' | 'openai' | 'gemini' | 'deepseek' | 'glm' | 'qwen' | 'groq';
+
+export interface AiRegion {
+  id: string;
+  label: string;
+}
+
+export interface AiProviderInfo {
+  id: AiProvider;
+  label: string;
+  default_model: string;
+  regions: AiRegion[];
+}
+
+export interface AiStatus {
+  configured: boolean;
+  provider: AiProvider | null;
+  region: string | null;
+  model: string | null;
+  /** Last four characters of the key only. */
+  key_hint: string | null;
+  usable_here: boolean;
+  retry_after_s: number;
+  tries_left: number;
+  providers: AiProviderInfo[];
+}

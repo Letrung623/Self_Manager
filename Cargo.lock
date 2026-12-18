@@ -4166,9 +4166,10 @@ dependencies = [
  "image",
  "jsonschema",
  "keyring",
- "libloading",
  "mdns-sd",
  "pdfium-render",
+ "reqwest",
+ "rustls",
  "self_manager_core",
  "serde",
  "serde_json",
@@ -4182,6 +4183,7 @@ dependencies = [
  "url",
  "uuid",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, errorMessage } from '../lib/api';
+  import AiSettings from '../components/AiSettings.svelte';
   import DevicePairing from '../components/DevicePairing.svelte';
   import { formatRecoveryCode, toLocalInputDate } from '../lib/format';
   import { showToast } from '../lib/uiState.svelte';
@@ -392,6 +393,14 @@
           >Lưu bản dự phòng ra file</button>
           <button class="nut-phu" data-id="cd-khoi-phuc-sao-luu" onclick={pickRestoreFile}>Khôi phục từ file</button>
         </div>
+      </section>
+
+      <section class="the rong" data-id="cd-doc-anh-ai" data-feature="cai-dat thoi-khoa-bieu">
+        <div class="the-tieu-de">
+          <h2>Đọc ảnh bằng AI</h2>
+          <span class="nho">Dùng khóa API của bạn để biến ảnh chụp thời khóa biểu thành lịch · cần mạng</span>
+        </div>
+        <AiSettings />
       </section>
 
       <section class="the rong" data-id="cd-dong-bo" data-feature="cai-dat">

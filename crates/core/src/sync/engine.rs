@@ -759,14 +759,25 @@ impl CoreService {
                 out.insert(id, BASE64_STANDARD.encode(secret));
             }
         }
+        for (id, secret) in crate::ai::secrets_for_sync(&mut tx, self.plat.secrets.as_ref()).await? {
+            out.insert(id, BASE64_STANDARD.encode(secret));
+        }
         Ok(out)
     }
 
     /// Keeps a peer's secret only where it fits a key this device cannot open yet.
     async fn sync_take_secrets(&self, theirs: &SecretMap) -> AppResult<()> {
         let mut gained = false;
+        let mut gained_ai = false;
         let mut tx = self.pool.begin().await?;
         for (id, secret) in theirs {
+            if let Some(ai_id) = id.strip_prefix(crate::ai::SECRET_PREFIX) {
+                let Ok(secret) = BASE64_STANDARD.decode(secret) else { continue };
+                if crate::ai::take_secret(&mut tx, self.plat.secrets.as_ref(), ai_id, &secret).await? {
+                    gained_ai = true;
+                }
+                continue;
+            }
             let Some(key) = keys::get(&mut tx, id).await? else { continue };
             let Ok(secret) = BASE64_STANDARD.decode(secret) else { continue };
             if keys::secret_id(&secret) == key.kdf.secret_id
@@ -779,6 +790,9 @@ impl CoreService {
         drop(tx);
         if gained {
             self.emit_data_changed(&["diary"]);
+        }
+        if gained_ai {
+            self.emit_data_changed(&["settings"]);
         }
         Ok(())
     }

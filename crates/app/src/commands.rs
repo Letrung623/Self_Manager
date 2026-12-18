@@ -667,6 +667,12 @@ dispatched! {
     backup_export => "backup.export",
     backup_inspect => "backup.inspect",
     backup_restore => "backup.restore",
+    timetable_importAi => "timetable.importAi",
+    ai_status => "ai.status",
+    ai_save => "ai.save",
+    ai_update => "ai.update",
+    ai_test => "ai.test",
+    ai_forget => "ai.forget",
 }
 
 #[derive(Debug, Deserialize)]
@@ -679,6 +685,32 @@ struct PinInput {
 #[serde(deny_unknown_fields)]
 struct ImportInput {
     source: String,
+}
+
+// ---- AI image reading: not in commands.json (owner request, see BUILD_REPORT) ----
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportAiInput {
+    source: String,
+    pin: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AiSaveInput {
+    provider: String,
+    region: Option<String>,
+    model: Option<String>,
+    api_key: String,
+    pin: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AiUpdateInput {
+    model: String,
+    region: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -872,6 +904,35 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
         "timetable.import" => {
             let inp: ImportInput = parse_input(input, "source")?;
             to_val(serde_json::to_value(svc.timetable_import(&inp.source).await?))
+        }
+        "timetable.importAi" => {
+            let inp: ImportAiInput = parse_input(input, "source")?;
+            to_val(serde_json::to_value(svc.timetable_import_ai(&inp.source, &inp.pin).await?))
+        }
+        "ai.status" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            to_val(serde_json::to_value(svc.ai_status().await?))
+        }
+        "ai.save" => {
+            let inp: AiSaveInput = parse_input(input, "api_key")?;
+            let api_key = zeroize::Zeroizing::new(inp.api_key);
+            to_val(serde_json::to_value(
+                svc.ai_save(&inp.provider, inp.region.as_deref(), inp.model.as_deref(), &api_key, &inp.pin)
+                    .await?,
+            ))
+        }
+        "ai.update" => {
+            let inp: AiUpdateInput = parse_input(input, "model")?;
+            to_val(serde_json::to_value(svc.ai_update(&inp.model, inp.region.as_deref()).await?))
+        }
+        "ai.test" => {
+            let inp: PinInput = parse_input(input, "pin")?;
+            svc.ai_test(&inp.pin).await?;
+            Ok(json!({}))
+        }
+        "ai.forget" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            to_val(serde_json::to_value(svc.ai_forget().await?))
         }
         "timetable.create" => {
             let inp: TimetableCreateInput = parse_input(input, "name")?;

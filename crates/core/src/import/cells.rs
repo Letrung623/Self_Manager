@@ -1,7 +1,7 @@
 //! Finds the cells of a ruled table in a page image and collects the text of each.
 
-use crate::error::AppResult;
-use crate::platform::{GrayImage, Ocr, PdfPage};
+use crate::error::{AppError, AppResult};
+use crate::platform::{GrayImage, PdfPage};
 
 /// A table cell. Coordinates are pixels for pages and column/row indexes for spreadsheets.
 #[derive(Debug, Clone, PartialEq)]
@@ -142,33 +142,6 @@ pub fn find_cells(img: &GrayImage) -> Vec<Rect> {
     out
 }
 
-/// Cuts a cell out, or `None` if nothing is written in it.
-fn crop(img: &GrayImage, r: Rect) -> Option<GrayImage> {
-    let (x0, y0, x1, y1) = (r.0 + 1, r.1 + 1, r.2 - 1, r.3 - 1);
-    let (w, h) = (x1 - x0, y1 - y0);
-    let mut pixels = Vec::with_capacity(w * h);
-    for y in y0..y1 {
-        pixels.extend_from_slice(&img.pixels[y * img.width + x0..y * img.width + x1]);
-    }
-    let mut sorted = pixels.clone();
-    let (_, background, _) = sorted.select_nth_unstable(w * h / 2);
-    let background = i16::from(*background);
-    let ink = pixels.iter().filter(|p| (background - i16::from(**p)).abs() > 60).count();
-    (ink >= 6).then_some(GrayImage { width: w, height: h, pixels })
-}
-
-pub fn read_image(img: &GrayImage, ocr: &dyn Ocr) -> AppResult<Vec<Cell>> {
-    let mut out = Vec::new();
-    for r in find_cells(img) {
-        let text = match crop(img, r) {
-            Some(part) => super::glossary::restore_accents(&ocr.read_text(&part)?),
-            None => String::new(),
-        };
-        out.push(to_cell(r, text, 0.0));
-    }
-    Ok(out)
-}
-
 fn to_cell(r: Rect, text: String, dy: f32) -> Cell {
     Cell {
         x0: r.0 as f32,
@@ -179,21 +152,25 @@ fn to_cell(r: Rect, text: String, dy: f32) -> Cell {
     }
 }
 
+/// A page without a text layer is a picture: reading it is the job of AI image import.
+pub fn scanned_pdf() -> AppError {
+    AppError::unsupported(
+        "File này là ảnh scan, hãy dùng Nhập từ ảnh (AI)",
+        "scanned_pdf",
+    )
+    .with_field("source")
+}
+
 /// Pages are stacked below each other, so a table may continue on the next page.
-pub fn read_pdf(pages: &[PdfPage], ocr: &dyn Ocr) -> AppResult<Vec<Cell>> {
+pub fn read_pdf(pages: &[PdfPage]) -> AppResult<Vec<Cell>> {
+    if pages.iter().all(|p| p.chars.is_empty()) {
+        return Err(scanned_pdf());
+    }
     let mut out = Vec::new();
     let mut dy = 0.0;
-    for page in pages {
-        if page.chars.is_empty() {
-            for mut c in read_image(&page.image, ocr)? {
-                c.y0 += dy;
-                c.y1 += dy;
-                out.push(c);
-            }
-        } else {
-            for r in find_cells(&page.image) {
-                out.push(to_cell(r, text_inside(page, r), dy));
-            }
+    for page in pages.iter().filter(|p| !p.chars.is_empty()) {
+        for r in find_cells(&page.image) {
+            out.push(to_cell(r, text_inside(page, r), dy));
         }
         dy += page.image.height as f32;
     }
