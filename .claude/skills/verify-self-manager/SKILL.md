@@ -1,0 +1,145 @@
+---
+name: verify-self-manager
+description: Launch, drive and prove behaviour in the Self Manager desktop app (Tauri + WebView2 on Windows) by reading its UI as a text accessibility tree with playwright-cli and checking the SQLite database. Use whenever a change must be shown working in the real app rather than only in tests, or to read the running UI cheaply instead of taking screenshots. Android steps apply once adb is installed.
+---
+
+# Verify Self Manager
+
+The user surface is the Windows desktop app: a Svelte UI inside WebView2,
+calling a Rust core that writes `selfmanager.db` (SQLite). There is no CLI or
+server. The Android app is not built yet (see the end of this file).
+
+You drive the WebView2 page over CDP (Chrome DevTools Protocol) with
+`playwright-cli`. A snapshot is a YAML accessibility tree. It costs far fewer
+tokens than a screenshot and can be searched with `find`.
+
+All helper actions go through one script. Call it from PowerShell as
+`./scripts/verify.ps1 …`. From bash, always send its output to a file and read
+the file:
+
+```bash
+V(){ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 "$@" > target/verify.log 2>&1; local r=$?; cat target/verify.log; return $r; }
+V start; V doctor; V db "select …"; V stop
+```
+
+Never pipe it (`| grep`, `| tail`). PowerShell 5.1 passes every open handle to
+the processes it starts, so Vite, the app and the playwright daemon keep the
+pipe open and the command never returns. Plain `./scripts/verify.ps1` from bash
+fails because script execution is off on this machine. `-ExecutionPolicy Bypass`
+applies to that one call only.
+
+## Launch
+
+```powershell
+./scripts/verify.ps1 start                     # instance "a", CDP port 9222
+./scripts/verify.ps1 start -Name b -Port 9333  # second instance, side by side
+```
+
+`start` does the following:
+- runs `npm ci` if `ui/node_modules` is missing, then `cargo build -p self_manager_app` (debug);
+- starts Vite on port 1420 if nothing is serving it;
+- starts the app with a **new empty data folder**: `%TEMP%\self-manager-verify\<name>\run-<time>`;
+- attaches a playwright-cli session named after the instance.
+
+The debug build reads `SELF_MANAGER_TEST_DIR` for its data folder and gives the
+OS keyring a separate service name. It also skips the single-instance lock, so
+two instances run side by side and real data is never touched. Release builds ignore all of this.
+
+Ready means the script printed `READY instance=a pid=… port=9222 session=a`.
+By then the page titled `Self Manager` has rendered its sidebar
+(`[data-id=thanh-ben]`). A fresh data folder always opens the welcome dialog first.
+
+## Doctor
+
+Run this first whenever anything looks off:
+
+```powershell
+./scripts/verify.ps1 doctor            # or: doctor -Name b
+```
+
+It is read-only. It prints `ok`/`FAIL` for five checks:
+- the app pid is this repo's `target\debug\self_manager_app.exe`;
+- the binary is newer than the newest Rust source;
+- the CDP port belongs to this instance's WebView2;
+- the page is `Self Manager` on `http://localhost:1420/`;
+- the database migrations all succeeded.
+
+It exits 1 on any FAIL. If the binary is stale, `stop` and `start` again.
+
+## Drive
+
+```bash
+playwright-cli -s=a snapshot                         # whole tree with refs (e12 …)
+playwright-cli -s=a snapshot '[data-id=ma-tran]'     # one region only
+playwright-cli -s=a find "Quan trọng"                # matching nodes with context
+playwright-cli -s=a click '[data-id=nut-them-nhanh]'
+playwright-cli -s=a fill '[data-id=o-nhap-nhanh]' 'Viết báo cáo'
+playwright-cli -s=a press Enter
+playwright-cli -s=a drag '[data-id=cot-nhap-nhanh] [role=group]' 'role=region[name="Quan trọng"]'
+playwright-cli -s=a eval "document.querySelector('[data-id=o-han-ngay]').value"
+```
+
+Handles, in order of preference:
+1. `data-id` attributes. They are stable and come from the design mockup
+   (`[data-id=menu-cai-dat]`, `[data-id=nut-chay]`).
+2. Role and accessible name (`role=button[name="Bỏ qua"]`).
+3. Refs from the latest snapshot. They change after every snapshot.
+
+Navigation: `[data-id=menu-actually-output]`, `menu-pomodoro`,
+`menu-thoi-khoa-bieu`, `menu-lo-trinh`, `menu-muc-tieu`, `menu-nhat-ky`, `menu-cai-dat`.
+Per-feature recipes are in [features/README.md](features/README.md).
+
+Read stored state (read-only; only SELECT, WITH or PRAGMA is accepted):
+
+```powershell
+./scripts/verify.ps1 db "select title, quadrant, due_at from task where deleted_at is null"
+```
+
+Times are stored as Unix milliseconds in UTC. The machine is UTC+7, so 21:00 local is 14:00 UTC.
+
+## Evidence
+
+Put proof in `target/verify-evidence/<feature>/`. `target/` is ignored by git, and cleanup never touches it.
+For each proof:
+
+```bash
+E=target/verify-evidence/<feature>; mkdir -p $E
+playwright-cli -s=a snapshot '<region>' --filename=$E/<step>.aria.md
+playwright-cli -s=a screenshot --filename=$E/<step>.png
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 db "<select>" > $E/<step>.json
+```
+
+Proof standards:
+- Use the real user path: clicks, typing and drag in the UI. Do not call
+  `window.__TAURI__` / `invoke` directly, and do not seed rows through SQL.
+- Capture the action and the result: the tree before and after, not only the final screen.
+- Check side effects in the database as well as on screen (row written, quadrant
+  changed, diary text stored encrypted).
+- Mocks are not used. The whole Rust core runs for real.
+
+## Cleanup
+
+```powershell
+./scripts/verify.ps1 stop          # instance "a"; stop -Name b; stop -All
+```
+
+`stop` does the following:
+- detaches the playwright session;
+- stops the app pid it recorded, after checking that it is this repo's debug exe;
+- stops Vite only if `start` launched it and no other instance is still running.
+
+It never stops by process name. The user may have the **installed** app running
+(`D:\App\Self Manager\self_manager_app.exe`), and it must stay up.
+Evidence in `target/verify-evidence/` survives.
+Data folders stay in `%TEMP%\self-manager-verify\`. The repo's safety rules forbid recursive deletes, so those folders are left for the OS temp cleanup.
+
+## Android (not built yet)
+
+Once Android Studio is installed, `adb` is in `%LOCALAPPDATA%\Android\Sdk\platform-tools`.
+Connect over Wi-Fi with `adb pair <ip>:<port>`, then `adb connect <ip>:<port>`.
+- Native view tree: `adb exec-out uiautomator dump /dev/tty`, then tap with `adb shell input tap <x> <y>` at the centre of an element's bounds.
+- WebView, debug builds only:
+  1. Find the socket: `adb shell cat /proc/net/unix | grep devtools`.
+  2. Forward it: `adb forward tcp:9223 localabstract:webview_devtools_remote_<pid>`.
+  3. Attach: `playwright-cli attach --cdp=http://127.0.0.1:9223 --session=phone`.
+- Add a `verify.ps1` equivalent and an Android section to each feature file when this is first done.

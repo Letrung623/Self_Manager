@@ -5,6 +5,6 @@
   (`graphify def NAME`, `graphify callers NAME`, `graphify outline FILE`,
   `graphify query "<question>"`). Refresh after big changes with `graphify update .`.
   Build it the first time with `/graphify .`.
-- Seeing the running app: use the `inspect-ui` skill (`scripts/dev-inspect.ps1` +
-  `playwright-cli snapshot`), which reads the screen as text instead of screenshots.
+- Proving a change in the real app: use the `verify-self-manager` skill
+  (`scripts/verify.ps1` + `playwright-cli`). It reads the UI as text, not screenshots.
 - Checks: `cargo test --workspace`, `npm --prefix ui run check`, `npm --prefix ui test`.
