@@ -12,6 +12,7 @@
 
   let installed = $derived(scan?.agents.filter((a) => a.installed) ?? []);
   let supportedNames = $derived(scan?.agents.map((a) => a.name).join(', ') ?? '');
+  let otherNames = $derived(scan?.agents.filter((a) => !a.installed).map((a) => a.name).join(', ') ?? '');
 
   onMount(async () => {
     try {
@@ -94,7 +95,9 @@
             </li>
           {/each}
         </ul>
-        <p class="nho">Cũng hỗ trợ: {supportedNames}.</p>
+        {#if otherNames}
+          <p class="nho">Cũng hỗ trợ (chưa cài trên máy): {otherNames}.</p>
+        {/if}
       {/if}
     {/if}
 
