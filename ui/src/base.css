@@ -99,8 +99,6 @@ p { margin: 0; }
 .muc-menu.dang-chon { background: var(--nhan); color: var(--chu); }
 .muc-menu-day { margin-top: auto; position: relative; }
 .muc-menu-day::before { content: ''; position: absolute; left: 10px; right: 10px; top: -7px; border-top: 1.5px solid var(--vien); }
-.chan-menu { margin-top: 8px; padding: 12px; border-radius: 12px; background: var(--chinh-nhat); font-size: 12.5px; color: var(--chinh-dam); }
-.chan-menu b { display: block; color: var(--chu); font-size: 13px; }
 
 .vung-chinh { min-width: 0; display: flex; flex-direction: column; }
 .dau-trang {

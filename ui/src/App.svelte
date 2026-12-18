@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, errorMessage } from './lib/api';
-  import { formatHeaderDate, formatSyncedAt } from './lib/format';
+  import { formatHeaderDate } from './lib/format';
   import { askConfirm, toastState, showToast } from './lib/uiState.svelte';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
 
@@ -151,10 +151,6 @@
     }
   }
 
-  const latestPeer = $derived(
-    [...sync.devices].sort((a, b) => (b.last_synced_at ?? 0) - (a.last_synced_at ?? 0))[0]
-  );
-
   function syncText(): string {
     switch (sync.state) {
       case 'synced':
@@ -223,7 +219,7 @@
       onclick={() => navigateTo('nhat-ky')}
     ><span class="bieu-tuong">✎</span>Nhật ký</button>
 
-    <!-- Settings is not a work page: it sits at the bottom, above the sync status. -->
+    <!-- Settings is not a work page: it sits at the bottom of the sidebar. -->
     <button
       class="muc-menu muc-menu-day"
       class:dang-chon={currentPage === 'cai-dat'}
@@ -231,14 +227,6 @@
       onclick={() => navigateTo('cai-dat')}
     ><span class="bieu-tuong">⚙</span>Cài đặt</button>
 
-    <div class="chan-menu" data-id="chan-menu-dong-bo" data-feature="chung cai-dat">
-      <b>● {syncText()}</b>
-      {#if sync.devices.length > 0}
-        với {latestPeer.name} · {formatSyncedAt(latestPeer.last_synced_at, Date.now())}
-      {:else}
-        Dữ liệu lưu trên máy này
-      {/if}
-    </div>
   </aside>
 
   <main class="vung-chinh" data-id="vung-chinh" data-feature="chung">
@@ -256,12 +244,14 @@
       </div>
       <div class="hang">
         <span
-          class="chip an-dt"
+          class="chip"
           class:chip-xanh={sync.state === 'synced'}
           data-id="trang-thai-dong-bo"
+          title={syncText()}
+          aria-label={syncText()}
         >
           <span class="den" class:den-xanh={sync.state === 'synced'} class:den-xam={sync.state !== 'synced'}></span>
-          {syncText()}
+          <span class="an-dt">{syncText()}</span>
         </span>
         <button
           class="chip chip-vang"
