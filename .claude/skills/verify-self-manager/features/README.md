@@ -8,6 +8,7 @@ this index, then use the matching feature file as the recipe.
 - Start a fresh instance with `./scripts/verify.ps1 start`. It always gets a new empty data folder.
 - `./scripts/verify.ps1 doctor` prints only `ok` lines.
 - Close the welcome dialog: `playwright-cli -s=a click 'role=button[name="Bỏ qua"]'`.
+- Before driving the diary, run `./scripts/verify.ps1 focus`. The app locks the diary when its window has been out of focus for a minute.
 - Never drive an instance that `verify.ps1` did not start. The user's installed app may be open.
 
 ## Driving conventions
@@ -34,12 +35,14 @@ Keep implementation details out. Name only user paths, handles, state, commands 
 
 | Feature | Covers | Last proven end to end |
 | --- | --- | --- |
-| [Actually Output](./actually-output.md) | quick add, drag to a quadrant with due date | 2026-12-18 (`ao-add`, `ao-move-important`, `ao-move-cancel`) |
-| [Pomodoro](./pomodoro.md) | small tasks, run and pause the timer | not yet run |
-| [Diary](./diary.md) | PIN setup, write today's page, lock and unlock | not yet run |
-| [Device pairing](./device-pairing.md) | QR pairing between two instances, live sync | not yet run with this skill |
+| [Actually Output](./actually-output.md) | quick add, drag to a quadrant with due date, cancel, detail, done | 2026-12-19 (all sub-features) |
+| [Pomodoro](./pomodoro.md) | small tasks, run, pause and resume, tick and undo, mode | 2026-12-19 (all sub-features) |
+| [Diary](./diary.md) | PIN setup, unlock, write today's page, lock, encrypted at rest | 2026-12-19 (all sub-features, with `verify.ps1 focus`) |
+| [Device pairing](./device-pairing.md) | QR pairing between two instances, live sync, revoke | 2026-12-19 (all sub-features) |
+| [AI picture reading setup](./ai-reading.md) | API key save, wrong PIN, delete; scan and choose installed AI | 2026-12-19 (offline paths; real AI reads not driven) |
+| [Timetable import](./timetable-import.md) | drop a file, review, activate the week | 2026-12-19 (`tkb-drop-file`, `tkb-review`, `tkb-activate`) |
 
-Not mapped yet: Timetable (Thời khóa biểu) import, Roadmap (Lộ trình dài hạn),
-Goals (Mục tiêu), backup export and restore. Backup and file import open native
-Windows dialogs that CDP cannot drive. The timetable page also accepts a dropped
-file (`aria-label="Thả file lịch vào đây"`), which `playwright-cli drop` may reach.
+Not mapped yet: Roadmap (Lộ trình dài hạn, `menu-lo-trinh`), Goals (Mục tiêu,
+`menu-muc-tieu`), and the other Settings sections (Thưởng – Phạt, Thời gian làm
+việc & Tên, Bảo mật Nhật ký). Backup export and restore and the `Chọn file` /
+`Chọn ảnh` buttons open native Windows dialogs that CDP cannot drive.

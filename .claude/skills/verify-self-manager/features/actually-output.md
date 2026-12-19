@@ -1,22 +1,23 @@
 # Actually Output
 
 The home page: a task matrix of four quadrants (Deadline, Quan trọng, Không
-quan trọng lắm, Nhờ người khác) and a quick-add inbox. Tasks moved into Quan
-trọng or Không quan trọng lắm must get a due date.
+quan trọng lắm, Nhờ người khác), a quick-add inbox, and a collapsed list of done
+tasks. Tasks moved into Quan trọng or Không quan trọng lắm must get a due date.
 
 ## Sub-features
 
 - `ao-add` adds a task to the inbox from the quick-add box.
 - `ao-move-important` drags an inbox task into Quan trọng and sets its due date.
 - `ao-move-cancel` cancels the due-date dialog and the task stays in the inbox.
-- `ao-done` ticks a task done and it moves to Những việc đã xong.
-- `ao-detail` opens a task's detail dialog by clicking its title.
+- `ao-done` ticks a matrix task done and it moves to Những việc đã xong.
+- `ao-detail` opens a task's detail dialog `Chi tiết việc` by clicking its title.
 
 ## How to get to it (user POV)
 
 - It opens on app start, or choose `Actually Output` in the sidebar (`[data-id=menu-actually-output]`).
-- Quick add: type in `Nhập nhanh`, then press Enter or choose `＋`.
-- Move: drag a card onto a quadrant. The coloured move buttons only show on narrow (phone) layouts or on keyboard focus.
+- Quick add: type in the box under the heading `Nhập nhanh`, then press Enter or choose `＋`.
+- Move: drag a card onto a quadrant. The coloured move buttons show only on narrow (phone) layouts.
+- Done: tick the card's checkbox `Đánh dấu xong`. Only matrix cards have it; inbox cards do not.
 
 ## Driving it with playwright-cli
 
@@ -30,16 +31,22 @@ Preconditions:
   Result: `find "Viết báo cáo verify"` shows a `group` with that button inside `[data-id=cot-nhap-nhanh]`, and the DB row has `quadrant: "inbox"` and `due_at: null`.
 - **Drag to Quan trọng.** Run `playwright-cli -s=a drag '[data-id=cot-nhap-nhanh] [role=group]' 'role=region[name="Quan trọng"]'`.
   Result: the dialog `[data-id=o-chon-han]` opens with heading `Chọn hạn chót`; `Giờ (24h)` is prefilled `21:00`.
-- **Set the due date.** Run `playwright-cli -s=a fill '[data-id=o-han-ngay]' '2026-12-30'`, then `playwright-cli -s=a click '[data-id=o-chon-han-xong]'`.
-  Result: the card sits in `region "Quan trọng"` showing `30/12 21:00`, and the quadrant counter reads `1`.
-  The DB row has `quadrant: "important"` and `due_at` equal to 2026-12-30 14:00 UTC.
-- **Cancel instead.** Drag again, then `playwright-cli -s=a click '[data-id=o-chon-han-huy]'`. The task stays in the inbox and the DB is unchanged.
-- **Proof.** Run `playwright-cli -s=a snapshot '[data-id=ma-tran]' --filename=target/verify-evidence/actually-output/matrix.aria.md` and `playwright-cli -s=a screenshot --filename=target/verify-evidence/actually-output/matrix.png`.
-  Also save `verify.ps1 db "select title, quadrant, due_at from task"` to `task-rows.json`.
+- **Set the due date.** Pick a date more than 3 days ahead, e.g. `playwright-cli -s=a fill '[data-id=o-han-ngay]' '2026-12-30'`, then `playwright-cli -s=a click '[data-id=o-chon-han-xong]'`.
+  Result: the card sits in `region "Quan trọng"` showing `⏰ 30/12 21:00`, and the quadrant counter reads `1`.
+  The DB row has `quadrant: "important"` and `due_at` equal to 2026-12-30 14:00 UTC (`1798639200000`).
+- **Cancel instead.** Add a second task, drag it, then `playwright-cli -s=a click '[data-id=o-chon-han-huy]'`. The task stays in the inbox and its row keeps `quadrant: "inbox"`, `due_at: null`.
+- **Detail.** Run `playwright-cli -s=a click 'role=button[name="Viết báo cáo verify"]'`.
+  Result: `dialog "Chi tiết việc"` with `Tên việc` and `Hạn chót` filled. Escape closes it.
+- **Done.** Run `playwright-cli -s=a check 'role=region[name="Quan trọng"] >> role=checkbox[name="Đánh dấu xong"]'`, then `playwright-cli -s=a click '[data-id=nut-mo-da-xong]'`.
+  Result: `[data-id=khu-da-xong-noi-dung]` holds the task with the chip `từ Quan trọng` and `↩ Hoàn lại`.
+  `verify.ps1 db "select title, completed_at is not null as done, completed_from from task"` returns `done: 1`, `completed_from: "important"`.
+- **Proof.** Snapshot `role=region[name="Quan trọng"]` (or `[data-id=trang-actually-output]` for the whole page) into `target/verify-evidence/actually-output/` and save the `task` rows.
 
 ## Gotchas
 
-- `[title="Chuyển sang Quan trọng"]` buttons exist in the DOM but are hidden on desktop width. A click times out with "element is not visible". Use drag.
+- `[title="Chuyển sang Quan trọng"]` buttons exist in the DOM but are hidden at desktop width. A click times out with "element is not visible". Use drag.
 - The date input is `type=date`, so `fill` needs `yyyy-mm-dd`. A `dd/mm/yyyy` value is silently ignored: the dialog stays open and nothing is saved.
+- A due date 3 days away or less sends the task to Deadline instead of Quan trọng, with a toast. Pick a date further out.
 - Due dates are stored as UTC milliseconds. The machine is UTC+7, so 21:00 local is 14:00 UTC.
+- Done is `task.completed_at`; there is no `done_at` column.
 - A click that fails with "intercepts pointer events" means a dialog is still open, usually the welcome dialog.

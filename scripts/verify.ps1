@@ -8,10 +8,11 @@
   ./scripts/verify.ps1 start -Name b -Port 9333 # second instance, e.g. pairing
   ./scripts/verify.ps1 doctor
   ./scripts/verify.ps1 db "select title, quadrant from task"
+  ./scripts/verify.ps1 focus                    # bring this instance's window to the front
   ./scripts/verify.ps1 stop                     # or: stop -Name b, stop -All
 #>
 param(
-  [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'doctor', 'db', 'stop')][string]$Action,
+  [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'doctor', 'db', 'focus', 'stop')][string]$Action,
   [Parameter(Position = 1)][string]$Sql,
   [string]$Name = 'a',
   [int]$Port = 9222,
@@ -173,6 +174,29 @@ switch ($Action) {
     if ($Sql -notmatch '^\s*(select|with|pragma)\b') { throw 'Read-only: only SELECT, WITH or PRAGMA.' }
     $s = Get-Content (Get-StateFile $Name) -Raw | ConvertFrom-Json
     Invoke-Db $s.dataDir $Sql
+  }
+
+  'focus' {
+    # The app locks the diary after 60 s without OS focus, and a window driven
+    # over CDP never gets focus by itself. Bring only our own window forward.
+    $s = Get-Content (Get-StateFile $Name) -Raw | ConvertFrom-Json
+    if (-not (Test-OurApp $s)) { throw "instance '$Name' is not running this repo's debug app" }
+    $hwnd = (Get-Process -Id $s.appPid).MainWindowHandle
+    if ($hwnd -eq [IntPtr]::Zero) { throw "instance '$Name' has no main window" }
+    Add-Type -Namespace Verify -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+'@
+    [Verify.Win]::ShowWindow($hwnd, 9) | Out-Null   # SW_RESTORE
+    # Windows only lets the process that last had input change the foreground;
+    # a synthetic Alt tap counts as input.
+    [Verify.Win]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+    [Verify.Win]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    [Verify.Win]::SetForegroundWindow($hwnd) | Out-Null
+    if ([Verify.Win]::GetForegroundWindow() -ne $hwnd) { throw "could not bring instance '$Name' to the front" }
+    Write-Host "focused instance '$Name' (pid $($s.appPid))"
   }
 
   'stop' {

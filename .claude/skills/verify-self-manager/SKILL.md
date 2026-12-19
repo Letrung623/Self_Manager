@@ -19,7 +19,7 @@ the file:
 
 ```bash
 V(){ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 "$@" > target/verify.log 2>&1; local r=$?; cat target/verify.log; return $r; }
-V start; V doctor; V db "select …"; V stop
+V start; V doctor; V db "select …"; V focus; V stop
 ```
 
 Never pipe it (`| grep`, `| tail`). PowerShell 5.1 passes every open handle to
@@ -66,6 +66,19 @@ It is read-only. It prints `ok`/`FAIL` for five checks:
 
 It exits 1 on any FAIL. If the binary is stale, `stop` and `start` again.
 
+## Focus
+
+```powershell
+./scripts/verify.ps1 focus            # or: focus -Name b
+```
+
+A window driven over CDP never has OS focus. The app locks the diary once its
+window has been out of focus for 60 seconds, so diary steps fail without an
+error until the window is in front. `focus` brings this instance's own window to
+the front (it checks the pid is this repo's debug exe) and fails if Windows
+refuses. It changes which window is in front on the desktop, so run it only when
+a step needs focus, and do not click other windows while driving.
+
 ## Drive
 
 ```bash
@@ -96,6 +109,7 @@ Read stored state (read-only; only SELECT, WITH or PRAGMA is accepted):
 ```
 
 Times are stored as Unix milliseconds in UTC. The machine is UTC+7, so 21:00 local is 14:00 UTC.
+The `setting` table is `id` + `value`, and `value` holds JSON (`"\"continuous\""`); read it with `json_extract(value,'$')`.
 
 ## Evidence
 
