@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import { api, errorMessage, isAppError } from '../lib/api';
   import { formatSyncedAt, syncProblemText } from '../lib/format';
+  import { scanQrNative } from '../lib/nativeScan';
   import { readQr } from '../lib/qr';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { PairedDevice, PairResult, SyncStatus } from '../lib/types';
@@ -66,6 +67,8 @@
   // Scanning the code of the other device
   let scanOpen = $state(false);
   let scanMessage = $state('');
+  /** On Android the system scanner reads the code; the picture fallback stays. */
+  let nativeScan = $state(false);
   let connecting = $state(false);
   let video = $state<HTMLVideoElement>();
   let stream: MediaStream | null = null;
@@ -76,6 +79,11 @@
     hideOffer();
     scanMessage = '';
     scanOpen = true;
+    nativeScan = (await api.appState().catch(() => null))?.platform === 'android';
+    if (nativeScan) {
+      await scanWithPhone();
+      return;
+    }
     try {
       const got = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 1280 } }
@@ -93,6 +101,16 @@
     } catch {
       scanMessage =
         'Không dùng được camera trên máy này. Hãy bấm “Hiện mã QR” ở đây rồi dùng máy kia quét, hoặc chọn ảnh chụp mã QR.';
+    }
+  }
+
+  async function scanWithPhone() {
+    scanMessage = '';
+    try {
+      const text = await scanQrNative();
+      if (scanOpen && !gone) await accept(text);
+    } catch {
+      if (scanOpen) scanMessage = 'Chưa quét được mã. Hãy bấm Quét lại, hoặc chọn ảnh chụp mã QR.';
     }
   }
 
@@ -324,11 +342,15 @@
         <button class="nut-icon" data-id="o-quet-qr-dong" aria-label="Đóng" onclick={closeScan}>✕</button>
       </div>
       <div class="o-bat-len-noi">
-        <div class="khung-quet" data-id="khung-camera">
-          <!-- svelte-ignore a11y_media_has_caption -->
-          <video bind:this={video} playsinline muted></video>
-          <span>Hướng camera vào mã QR trên máy kia</span>
-        </div>
+        {#if nativeScan}
+          <button class="nut" data-id="qr-quet-lai" disabled={connecting} onclick={scanWithPhone}>📷 Quét lại</button>
+        {:else}
+          <div class="khung-quet" data-id="khung-camera">
+            <!-- svelte-ignore a11y_media_has_caption -->
+            <video bind:this={video} playsinline muted></video>
+            <span>Hướng camera vào mã QR trên máy kia</span>
+          </div>
+        {/if}
         {#if scanMessage}
           <p class="mo-ta" role="status">{scanMessage}</p>
         {/if}
