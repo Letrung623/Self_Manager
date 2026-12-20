@@ -110,19 +110,60 @@ impl NotifyAlarm {
     }
 }
 
+/// Android notification ids for the timer's phase ends, one per upcoming end.
+#[cfg(target_os = "android")]
+const PHASE_END_IDS: std::ops::Range<i32> = 7001..7021;
+
+#[cfg(target_os = "android")]
+impl NotifyAlarm {
+    fn cancel_phase_notifications(&self) {
+        let _ = self.app.notification().cancel(PHASE_END_IDS.collect());
+    }
+}
+
 impl Alarm for NotifyAlarm {
     fn schedule_phase_ends(&self, ends_at_ms: &[i64]) {
         *self.scheduled.lock().unwrap() = ends_at_ms.to_vec();
+        // Android may freeze the app when the screen is off, so the system posts these.
+        #[cfg(target_os = "android")]
+        {
+            self.cancel_phase_notifications();
+            for (id, end_ms) in PHASE_END_IDS.zip(ends_at_ms) {
+                let Ok(date) =
+                    time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(*end_ms) * 1_000_000)
+                else {
+                    continue;
+                };
+                let _ = self
+                    .app
+                    .notification()
+                    .builder()
+                    .id(id)
+                    .title("⏱ Hết giờ Pomodoro")
+                    .body("Mở Self Manager để sang vòng tiếp theo.")
+                    .schedule(tauri_plugin_notification::Schedule::At {
+                        date,
+                        repeating: false,
+                        allow_while_idle: true,
+                    })
+                    .show();
+            }
+        }
     }
 
     fn cancel_all(&self) {
         self.scheduled.lock().unwrap().clear();
+        #[cfg(target_os = "android")]
+        self.cancel_phase_notifications();
     }
 
     fn ring_and_notify(&self, title: &str, body: &str) {
-        // On Android the notification itself plays the sound.
+        // On Android the scheduled notification for this end already rang.
+        #[cfg(target_os = "android")]
+        let _ = (title, body);
         #[cfg(windows)]
         ring();
+        #[cfg(windows)]
         let _ = self
             .app
             .notification()

@@ -108,6 +108,20 @@ pub fn run() {
 
             app.manage(AppCoreState { svc: svc.clone() });
 
+            // Android 13+ blocks notifications until the owner allows them; the Pomodoro bell
+            // is one, so ask once at start. Later starts see the saved answer and skip this.
+            #[cfg(target_os = "android")]
+            {
+                use tauri_plugin_notification::{NotificationExt, PermissionState};
+                let h = handle.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let n = h.notification();
+                    if matches!(n.permission_state(), Ok(PermissionState::Prompt | PermissionState::PromptWithRationale)) {
+                        let _ = n.request_permission();
+                    }
+                });
+            }
+
             // Without a paired device this opens nothing on the network.
             let svc_sync = svc.clone();
             tauri::async_runtime::spawn(async move {

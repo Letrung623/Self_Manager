@@ -44,6 +44,7 @@ android-native-keyring-store = "2.0.0"
 webpki-roots = "1"
 tauri-plugin-barcode-scanner = "2.5.3"
 tauri-plugin-opener = "2"
+time = "0.3"
 
 [dev-dependencies]
 jsonschema = "0.66.1"
