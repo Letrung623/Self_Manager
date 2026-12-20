@@ -7,6 +7,9 @@
 
   type SubScreen = 'setup' | 'lock' | 'today' | 'old_view' | 'old_edit';
 
+  /** autoSubmit: unlock as soon as the sixth digit is typed (phone keypad). */
+  let { autoSubmit = false }: { autoSubmit?: boolean } = $props();
+
   let status = $state<DiaryStatus>({
     state: 'none',
     has_recovery_code: false,
@@ -264,6 +267,7 @@
     if (pinInput.length >= 6) return;
     lockError = '';
     pinInput += d;
+    if (autoSubmit && pinInput.length === 6 && retryLeft === 0) unlockWithPin();
   }
 
   function backspaceDigit() {
