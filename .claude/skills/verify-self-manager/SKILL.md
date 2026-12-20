@@ -147,13 +147,37 @@ It never stops by process name. The user may have the **installed** app running
 Evidence in `target/verify-evidence/` survives.
 Data folders stay in `%TEMP%\self-manager-verify\`. The repo's safety rules forbid recursive deletes, so those folders are left for the OS temp cleanup.
 
-## Android (not built yet)
+## Android
 
-Once Android Studio is installed, `adb` is in `%LOCALAPPDATA%\Android\Sdk\platform-tools`.
-Connect over Wi-Fi with `adb pair <ip>:<port>`, then `adb connect <ip>:<port>`.
-- Native view tree: `adb exec-out uiautomator dump /dev/tty`, then tap with `adb shell input tap <x> <y>` at the centre of an element's bounds.
-- WebView, debug builds only:
-  1. Find the socket: `adb shell cat /proc/net/unix | grep devtools`.
-  2. Forward it: `adb forward tcp:9223 localabstract:webview_devtools_remote_<pid>`.
-  3. Attach: `playwright-cli attach --cdp=http://127.0.0.1:9223 --session=phone`.
-- Add a `verify.ps1` equivalent and an Android section to each feature file when this is first done.
+The phone app is the same Rust core in a Tauri Android build, with a phone layout
+(`ui/src/mobile/`, bottom tabs `[data-id=thanh-tab]`: Hôm nay, Pomodoro, Lịch, Thêm).
+All steps go through `scripts/android.ps1`; from bash send its output to a file as with
+`verify.ps1`.
+
+```bash
+A(){ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 "$@" > target/android.log 2>&1; local r=$?; cat target/android.log; return $r; }
+A build                  # emulator APK (x86_64); prints BUILT … size=…MB
+A build -Target aarch64  # real phone APK, copied to target/android/SelfManager-arm64-debug.apk
+A install                # adb install -r on the one connected device
+A attach                 # opens the app, forwards its WebView, playwright-cli session "phone"
+A detach
+```
+
+- Device: the emulator `Medium_Phone_API_37.0`
+  (`%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe -avd Medium_Phone_API_37.0 -no-snapshot-save -no-audio`),
+  or a real phone over wireless debugging: `adb pair <ip>:<port>` with the code shown on the
+  phone, then `adb connect <ip>:<port>`. `adb devices` must list exactly one device.
+- Drive the WebView with `playwright-cli -s=phone …` like the desktop. Native screens
+  (permission prompts, the QR scanner) are outside the WebView: read them with
+  `adb exec-out uiautomator dump /dev/tty` and tap the centre of a node's `bounds` with
+  `adb shell input tap <x> <y>`. `adb exec-out screencap -p > shot.png` takes a picture.
+- Read app data with `adb shell run-as app.selfmanager.android …` (debug builds only):
+  the database is `./selfmanager.db`, secrets are `shared_prefs/keyring-default.xml`
+  (values encrypted with an Android Keystore key; never print them).
+- With the on-screen keyboard open, playwright's hit test can report a visible button as
+  covered. Tap it with `adb shell input tap`, or close the keyboard first.
+  `adb shell input keyevent KEYCODE_BACK` can close the app itself; prefer a tap.
+- Timer alarms: `adb shell dumpsys alarm | grep -A3 TimedNotificationPublisher` lists the
+  scheduled phase ends (`window=0 exactAllowReason=policy_permission` means exact), and
+  `adb shell dumpsys notification --noredact` shows what was posted.
+- The debug APK is debuggable (its WebView is open to devtools). Never hand it out as a release.
