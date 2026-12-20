@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use self_manager_app::reading::PdfiumReader;
+use self_manager_app_lib::reading::PdfiumReader;
 use self_manager_core::error::ErrorCode;
 use self_manager_core::platform::{FakeWeb, Platform};
 use self_manager_core::service::CoreService;

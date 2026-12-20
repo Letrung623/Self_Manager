@@ -18,7 +18,18 @@ impl HttpsWeb {
     pub fn new() -> Self {
         // Same reviewed crypto as device sync. Fails harmlessly if already installed.
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::builder()
+        let builder = reqwest::Client::builder();
+        // Android has no Java-side verifier wired up, so check certificates against the
+        // Mozilla root list built into the app. Windows uses the system's verifier.
+        #[cfg(target_os = "android")]
+        let builder = builder.use_preconfigured_tls(
+            rustls::ClientConfig::builder()
+                .with_root_certificates(rustls::RootCertStore {
+                    roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+                })
+                .with_no_client_auth(),
+        );
+        let client = builder
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(15))

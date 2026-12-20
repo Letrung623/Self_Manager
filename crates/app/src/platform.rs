@@ -1,6 +1,7 @@
+//! The operating-system side of the core's platform traits, for Windows and Android.
+
 use std::net::{IpAddr, SocketAddr};
-use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{
@@ -9,9 +10,27 @@ use self_manager_core::platform::{
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
-use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 
+// The same entry API on both: Windows Credential Manager, or on Android app-private storage
+// encrypted with an Android Keystore key (see `init_secret_store`).
+#[cfg(target_os = "android")]
+use keyring_core::{Entry, Error as KeyError};
+#[cfg(windows)]
+use keyring::{Entry, Error as KeyError};
+
+#[cfg(windows)]
 const KEYRING_SERVICE: &str = "app.selfmanager.desktop";
+#[cfg(target_os = "android")]
+const KEYRING_SERVICE: &str = "app.selfmanager.android";
+
+/// Android needs its store chosen once, before the first entry; Windows has a default.
+pub fn init_secret_store() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    keyring_core::set_default_store(
+        android_native_keyring_store::Store::new().map_err(|e| e.to_string())?,
+    );
+    Ok(())
+}
 
 /// A debug build on a throwaway data folder keeps its secrets apart as well.
 fn keyring_service() -> String {
@@ -21,64 +40,64 @@ fn keyring_service() -> String {
     }
 }
 
-pub struct WindowsSecrets;
+pub struct KeyringSecrets;
 
-impl Secrets for WindowsSecrets {
+impl Secrets for KeyringSecrets {
     fn get_secret(&self, name: &str) -> AppResult<Option<Vec<u8>>> {
-        let entry = keyring::Entry::new(&keyring_service(), name).map_err(|e| {
+        let entry = Entry::new(&keyring_service(), name).map_err(|e| {
             AppError::io(
-                format!("Không truy cập được Windows Credential Manager: {e}"),
+                format!("Không truy cập được kho khóa của máy: {e}"),
                 "keyring_entry_error",
             )
         })?;
         match entry.get_secret() {
             Ok(bytes) => Ok(Some(bytes)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(KeyError::NoEntry) => Ok(None),
             Err(e) => Err(AppError::io(
-                format!("Không đọc được khóa bảo mật từ Windows: {e}"),
+                format!("Không đọc được khóa bảo mật của máy: {e}"),
                 "keyring_read_error",
             )),
         }
     }
 
     fn set_secret(&self, name: &str, value: &[u8]) -> AppResult<()> {
-        let entry = keyring::Entry::new(&keyring_service(), name).map_err(|e| {
+        let entry = Entry::new(&keyring_service(), name).map_err(|e| {
             AppError::io(
-                format!("Không truy cập được Windows Credential Manager: {e}"),
+                format!("Không truy cập được kho khóa của máy: {e}"),
                 "keyring_entry_error",
             )
         })?;
         entry.set_secret(value).map_err(|e| {
             AppError::io(
-                format!("Không lưu được khóa bảo mật vào Windows: {e}"),
+                format!("Không lưu được khóa bảo mật vào máy: {e}"),
                 "keyring_write_error",
             )
         })
     }
 
     fn delete_secret(&self, name: &str) -> AppResult<()> {
-        let entry = keyring::Entry::new(&keyring_service(), name).map_err(|e| {
+        let entry = Entry::new(&keyring_service(), name).map_err(|e| {
             AppError::io(
-                format!("Không truy cập được Windows Credential Manager: {e}"),
+                format!("Không truy cập được kho khóa của máy: {e}"),
                 "keyring_entry_error",
             )
         })?;
         match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(KeyError::NoEntry) => Ok(()),
             Err(e) => Err(AppError::io(
-                format!("Không xóa được khóa bảo mật trên Windows: {e}"),
+                format!("Không xóa được khóa bảo mật trên máy: {e}"),
                 "keyring_delete_error",
             )),
         }
     }
 }
 
-pub struct WindowsAlarm {
+pub struct NotifyAlarm {
     app: AppHandle,
     scheduled: Mutex<Vec<i64>>,
 }
 
-impl WindowsAlarm {
+impl NotifyAlarm {
     pub fn new(app: AppHandle) -> Self {
         Self {
             app,
@@ -91,7 +110,7 @@ impl WindowsAlarm {
     }
 }
 
-impl Alarm for WindowsAlarm {
+impl Alarm for NotifyAlarm {
     fn schedule_phase_ends(&self, ends_at_ms: &[i64]) {
         *self.scheduled.lock().unwrap() = ends_at_ms.to_vec();
     }
@@ -101,6 +120,8 @@ impl Alarm for WindowsAlarm {
     }
 
     fn ring_and_notify(&self, title: &str, body: &str) {
+        // On Android the notification itself plays the sound.
+        #[cfg(windows)]
         ring();
         let _ = self
             .app
@@ -117,6 +138,7 @@ impl Alarm for WindowsAlarm {
 }
 
 /// A two-note bell, computed once. Nothing is read from disk, so it cannot go missing.
+#[cfg(windows)]
 fn bell_wav() -> Vec<u8> {
     const RATE: u32 = 44_100;
     const STRIKES: [(f32, f32); 4] = [(0.0, 880.0), (0.45, 1174.7), (1.3, 880.0), (1.75, 1174.7)];
@@ -155,7 +177,10 @@ fn bell_wav() -> Vec<u8> {
 }
 
 /// Plays through Windows itself, so it also sounds while the window is hidden.
+#[cfg(windows)]
 fn ring() {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
     static BELL: OnceLock<Vec<u8>> = OnceLock::new();
     let bell = BELL.get_or_init(bell_wav);
     // SAFETY: the buffer is a complete WAV file and lives as long as the process, which
@@ -169,9 +194,18 @@ fn ring() {
     }
 }
 
-pub struct WindowsFiles;
+pub struct OsFiles {
+    #[cfg_attr(windows, allow(dead_code))]
+    app: AppHandle,
+}
 
-impl Files for WindowsFiles {
+impl OsFiles {
+    pub fn new(app: AppHandle) -> Self {
+        Self { app }
+    }
+}
+
+impl Files for OsFiles {
     fn open_external_url(&self, raw_url: &str) -> AppResult<()> {
         let parsed = url::Url::parse(raw_url).map_err(|_| {
             AppError::validation("Liên kết không hợp lệ", "invalid_url").with_field("link")
@@ -183,7 +217,15 @@ impl Files for WindowsFiles {
                 "unsupported_link_scheme",
             ));
         }
-        Command::new("rundll32.exe")
+        #[cfg(target_os = "android")]
+        {
+            use tauri_plugin_opener::OpenerExt;
+            return self.app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| {
+                AppError::io(format!("Không mở được trình duyệt: {e}"), "open_url_failed")
+            });
+        }
+        #[cfg(windows)]
+        std::process::Command::new("rundll32.exe")
             .arg("url.dll,FileProtocolHandler")
             .arg(parsed.as_str())
             .spawn()
@@ -196,6 +238,15 @@ impl Files for WindowsFiles {
         Ok(())
     }
 
+    #[cfg(target_os = "android")]
+    fn open_system_settings(&self, kind: &str) -> AppResult<()> {
+        Err(AppError::unsupported(
+            format!("Điện thoại chưa hỗ trợ mở cài đặt '{kind}'"),
+            "unsupported_system_settings",
+        ))
+    }
+
+    #[cfg(windows)]
     fn open_system_settings(&self, kind: &str) -> AppResult<()> {
         let uri = match kind {
             "notifications" => "ms-settings:notifications",
@@ -208,7 +259,7 @@ impl Files for WindowsFiles {
                 ));
             }
         };
-        Command::new("rundll32.exe")
+        std::process::Command::new("rundll32.exe")
             .arg("url.dll,FileProtocolHandler")
             .arg(uri)
             .spawn()
@@ -226,7 +277,7 @@ const SERVICE_TYPE: &str = "_selfmanager._tcp.local.";
 
 /// Announces and finds devices over mDNS. The announcement holds an id and a port, never a name.
 #[derive(Default)]
-pub struct WindowsDiscovery {
+pub struct MdnsDiscovery {
     daemon: Mutex<Option<ServiceDaemon>>,
 }
 
@@ -234,7 +285,7 @@ fn mdns_error(e: mdns_sd::Error) -> AppError {
     AppError::network(format!("Không tìm được thiết bị trong mạng: {e}"), "mdns_failed")
 }
 
-impl Discovery for WindowsDiscovery {
+impl Discovery for MdnsDiscovery {
     fn start(&self, id: &str, port: u16, found: PeerFound) -> AppResult<()> {
         let daemon = ServiceDaemon::new().map_err(mdns_error)?;
         let props = [("v", "1"), ("id", id)];

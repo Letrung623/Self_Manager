@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use chrono::{FixedOffset, TimeZone};
 use serde_json::{json, Value};
-use self_manager_app::commands::dispatch_json;
+use self_manager_app_lib::commands::dispatch_json;
 use self_manager_core::platform::{FakeClock, Platform};
 use self_manager_core::service::CoreService;
 

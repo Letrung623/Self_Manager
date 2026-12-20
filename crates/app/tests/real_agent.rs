@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use self_manager_app::agents::LocalAgents;
+use self_manager_app_lib::agents::LocalAgents;
 use self_manager_core::platform::Platform;
 use self_manager_core::service::CoreService;
 

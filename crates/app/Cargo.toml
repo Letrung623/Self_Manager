@@ -3,6 +3,11 @@ name = "self_manager_app"
 version.workspace = true
 edition.workspace = true
 
+[lib]
+name = "self_manager_app_lib"
+# staticlib and cdylib are what the Android build links; rlib keeps the desktop binary and tests.
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2.5.6", features = [] }
 
@@ -11,8 +16,6 @@ self_manager_core = { path = "../core" }
 tauri = { version = "2.13.1", features = ["tray-icon"] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-notification = "2.8.1"
-tauri-plugin-single-instance = "2.5.5"
-keyring = { version = "4.2.0", features = ["windows-native-keyring-store"] }
 tokio = { version = "1.54.2", features = ["full"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
@@ -26,7 +29,21 @@ zeroize = "1"
 pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "image_latest", "thread_safe"] }
 mdns-sd = "0.23.0"
 if-addrs = "0.16.0"
+
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2.5.5"
+keyring = { version = "4.2.0", features = ["windows-native-keyring-store"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Media_Audio", "Win32_Foundation"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Secrets: keyring-core entries kept in app-private SharedPreferences, encrypted with an
+# Android Keystore key. Same keyring family as the Windows store above.
+keyring-core = "1.1.0"
+android-native-keyring-store = "2.0.0"
+# HTTPS roots compiled in (Mozilla's list), so AI calls need no Java-side verifier.
+webpki-roots = "1"
+tauri-plugin-barcode-scanner = "2.5.3"
+tauri-plugin-opener = "2"
 
 [dev-dependencies]
 jsonschema = "0.66.1"
