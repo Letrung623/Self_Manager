@@ -140,7 +140,7 @@
     {#if route.tab === 'hom-nay'}
       <TodayScreen />
     {:else if route.tab === 'pomodoro'}
-      <div class="nhung" data-id="trang-pomodoro">
+      <div class="nhung" data-id="khung-pomodoro">
         <PomodoroPage onTimerUpdated={(tm: Timer) => (sessionsToday = tm.sessions_today)} />
       </div>
     {:else if route.tab === 'lich'}
@@ -148,7 +148,7 @@
     {:else if !morePage}
       <MoreScreen onOpen={(page) => go({ tab: 'them', page })} />
     {:else}
-      <div class="nhung trang-con" data-id="trang-{morePage}">
+      <div class="nhung trang-con" data-id="khung-{morePage}">
         <button class="nut-phu ve" data-id="nut-ve-them" onclick={() => go({ tab: 'them' })}>← Thêm</button>
         {#if morePage === 'muc-tieu'}
           <GoalsPage
