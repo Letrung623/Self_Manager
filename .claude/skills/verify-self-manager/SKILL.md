@@ -1,13 +1,13 @@
 ---
 name: verify-self-manager
-description: Launch, drive and prove behaviour in the Self Manager desktop app (Tauri + WebView2 on Windows) by reading its UI as a text accessibility tree with playwright-cli and checking the SQLite database. Use whenever a change must be shown working in the real app rather than only in tests, or to read the running UI cheaply instead of taking screenshots. Android steps apply once adb is installed.
+description: Launch, drive and prove behaviour in the Self Manager desktop app (Tauri + WebView2 on Windows) by reading its UI as a text accessibility tree with playwright-cli and checking the SQLite database. Use whenever a change must be shown working in the real app rather than only in tests, or to read the running UI cheaply instead of taking screenshots. Android steps use scripts/android.ps1 with the emulator or a phone over adb.
 ---
 
 # Verify Self Manager
 
 The user surface is the Windows desktop app: a Svelte UI inside WebView2,
 calling a Rust core that writes `selfmanager.db` (SQLite). There is no CLI or
-server. The Android app is not built yet (see the end of this file).
+server. The Android build and the phone layout are covered at the end of this file.
 
 You drive the WebView2 page over CDP (Chrome DevTools Protocol) with
 `playwright-cli`. A snapshot is a YAML accessibility tree. It costs far fewer
@@ -78,6 +78,11 @@ error until the window is in front. `focus` brings this instance's own window to
 the front (it checks the pid is this repo's debug exe) and fails if Windows
 refuses. It changes which window is in front on the desktop, so run it only when
 a step needs focus, and do not click other windows while driving.
+
+`focus` does not always keep the diary open. Once the window has been brought to
+the front, the app can still treat it as in the background and lock again about
+a second after each unlock (open product bug, see the Diary gotchas). A freshly
+started instance that was never focused does not show this.
 
 ## Drive
 
@@ -151,14 +156,20 @@ Data folders stay in `%TEMP%\self-manager-verify\`. The repo's safety rules forb
 
 The phone app is the same Rust core in a Tauri Android build, with a phone layout
 (`ui/src/mobile/`, bottom tabs `[data-id=thanh-tab]`: Hôm nay, Pomodoro, Lịch, Thêm).
-All steps go through `scripts/android.ps1`; from bash send its output to a file as with
+To drive the phone layout on the desktop debug build, run
+`playwright-cli -s=a localstorage-set sm-mobile 1`, then `playwright-cli -s=a reload`
+([features/phone-shell.md](features/phone-shell.md)). It only works while the page comes from
+the Vite dev server. Android-only parts (native scanner, scheduled notifications, Keystore)
+still need a device.
+
+All device steps go through `scripts/android.ps1`; from bash send its output to a file as with
 `verify.ps1`.
 
 ```bash
 A(){ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 "$@" > target/android.log 2>&1; local r=$?; cat target/android.log; return $r; }
 A build                  # emulator APK (x86_64); prints BUILT … size=…MB
 A build -Target aarch64  # real phone APK, copied to target/android/SelfManager-arm64-debug.apk
-A install                # adb install -r on the one connected device
+A install                # adb install -r of the APK built last, on the one adb device
 A attach                 # opens the app, forwards its WebView, playwright-cli session "phone"
 A detach
 ```
