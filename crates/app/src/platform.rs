@@ -110,27 +110,44 @@ impl NotifyAlarm {
     }
 }
 
-/// Android notification ids for the timer's phase ends, one per upcoming end.
+/// One notification id per phase end, derived from its time, so rescheduling the same end
+/// replaces its alarm instead of stacking a second one.
 #[cfg(target_os = "android")]
-const PHASE_END_IDS: std::ops::Range<i32> = 7001..7021;
+fn phase_end_id(end_ms: i64) -> i32 {
+    700_000_000 + ((end_ms / 1000).rem_euclid(100_000_000)) as i32
+}
+
+#[cfg(target_os = "android")]
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
 
 #[cfg(target_os = "android")]
 impl NotifyAlarm {
-    fn cancel_phase_notifications(&self) {
-        let _ = self.app.notification().cancel(PHASE_END_IDS.collect());
+    /// Cancels only ends still ahead: one that just rang stays on screen.
+    fn cancel_pending(&self, ends: impl IntoIterator<Item = i64>) {
+        let now = now_ms();
+        let ids: Vec<i32> = ends.into_iter().filter(|e| *e > now).map(phase_end_id).collect();
+        if !ids.is_empty() {
+            let _ = self.app.notification().cancel(ids);
+        }
     }
 }
 
 impl Alarm for NotifyAlarm {
     fn schedule_phase_ends(&self, ends_at_ms: &[i64]) {
-        *self.scheduled.lock().unwrap() = ends_at_ms.to_vec();
+        #[cfg_attr(windows, allow(unused_variables))]
+        let old = std::mem::replace(&mut *self.scheduled.lock().unwrap(), ends_at_ms.to_vec());
         // Android may freeze the app when the screen is off, so the system posts these.
         #[cfg(target_os = "android")]
         {
-            self.cancel_phase_notifications();
-            for (id, end_ms) in PHASE_END_IDS.zip(ends_at_ms) {
+            self.cancel_pending(old.into_iter().filter(|e| !ends_at_ms.contains(e)));
+            let now = now_ms();
+            for end_ms in ends_at_ms.iter().copied().filter(|e| *e > now) {
                 let Ok(date) =
-                    time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(*end_ms) * 1_000_000)
+                    time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(end_ms) * 1_000_000)
                 else {
                     continue;
                 };
@@ -138,7 +155,7 @@ impl Alarm for NotifyAlarm {
                     .app
                     .notification()
                     .builder()
-                    .id(id)
+                    .id(phase_end_id(end_ms))
                     .title("⏱ Hết giờ Pomodoro")
                     .body("Mở Self Manager để sang vòng tiếp theo.")
                     .schedule(tauri_plugin_notification::Schedule::At {
@@ -152,9 +169,10 @@ impl Alarm for NotifyAlarm {
     }
 
     fn cancel_all(&self) {
-        self.scheduled.lock().unwrap().clear();
+        #[cfg_attr(windows, allow(unused_variables))]
+        let old = std::mem::take(&mut *self.scheduled.lock().unwrap());
         #[cfg(target_os = "android")]
-        self.cancel_phase_notifications();
+        self.cancel_pending(old);
     }
 
     fn ring_and_notify(&self, title: &str, body: &str) {
