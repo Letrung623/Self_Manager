@@ -1,0 +1,261 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import Root from '../Root.svelte';
+import DevicePairing from '../components/DevicePairing.svelte';
+import MobileApp from '../mobile/MobileApp.svelte';
+import TodayScreen from '../mobile/TodayScreen.svelte';
+import { checkMove } from '../mobile/moveTask';
+import DiaryPage from '../pages/DiaryPage.svelte';
+import { setApiTransport } from '../lib/api';
+import { fromLocalDateAndTime } from '../lib/format';
+import { toastState } from '../lib/uiState.svelte';
+import type { Task } from '../lib/types';
+import { appError, fakeCore } from './fakeCore';
+
+vi.mock('@tauri-apps/plugin-barcode-scanner', () => ({
+  Format: { QRCode: 'QR_CODE' },
+  checkPermissions: async () => 'granted',
+  requestPermissions: async () => 'granted',
+  scan: async () => ({ content: 'sm-pair:abc', format: 'QR_CODE', bounds: null })
+}));
+
+afterEach(() => {
+  cleanup();
+  setApiTransport(null);
+  localStorage.clear();
+});
+
+const byId = (id: string) => document.querySelector<HTMLElement>(`[data-id="${id}"]`);
+
+const emptyTasks = {
+  inbox: [] as Task[],
+  deadline: [] as Task[],
+  important: [] as Task[],
+  minor: [] as Task[],
+  delegated: [] as Task[],
+  done: [] as Task[],
+  done_count: 0,
+  done_next: null,
+  pending_penalties: []
+};
+
+function task(id: string, title: string, extra: Partial<Task> = {}): Task {
+  return {
+    id,
+    title,
+    quadrant: 'inbox',
+    due_at: null,
+    link: null,
+    note: null,
+    reward: null,
+    penalty: null,
+    delegate_name: null,
+    auto_pushed_from: null,
+    overdue: false,
+    completed_at: null,
+    completed_from: null,
+    source_goal_id: null,
+    created_at: 1,
+    ...extra
+  };
+}
+
+function shellCore(platform: 'windows' | 'android', extra: Record<string, (i: Record<string, unknown>) => unknown> = {}) {
+  return fakeCore({
+    'app.state': () => ({ today: '2026-12-16', weekday: 3, iso_week: 51, platform }),
+    'settings.get': () => ({
+      owner_name: null,
+      default_reward_pomodoro: null,
+      default_penalty_overdue: null,
+      default_penalty_pomodoro: null,
+      night_enabled: false,
+      prep_minutes: 10,
+      work_minutes: 25,
+      rest_minutes: 5,
+      timer_mode: 'continuous',
+      first_launch_done: true
+    }),
+    'sync.status': () => ({
+      state: 'synced',
+      this_device_name: 'Điện thoại',
+      devices: [],
+      problem: 'none',
+      problem_device_id: null
+    }),
+    'timer.get': () => ({
+      status: 'idle',
+      phase: null,
+      mode: 'continuous',
+      cycle: 1,
+      phase_total_ms: 0,
+      remaining_ms: 0,
+      phase_ends_at: null,
+      sessions_today: 2,
+      focus_minutes_today: 50,
+      alarm_ready: true
+    }),
+    'task.list': () => emptyTasks,
+    ...extra
+  });
+}
+
+describe('Shell selection', () => {
+  it('shows the phone layout on Android', async () => {
+    shellCore('android');
+    render(Root, { isDev: false });
+    await waitFor(() => expect(byId('thanh-tab')).toBeTruthy());
+    expect(byId('thanh-ben')).toBeNull();
+  });
+
+  it('keeps the desktop layout on Windows, even with the override in a release build', async () => {
+    shellCore('windows');
+    localStorage.setItem('sm-mobile', '1');
+    render(Root, { isDev: false });
+    await waitFor(() => expect(byId('thanh-ben')).toBeTruthy());
+    expect(byId('thanh-tab')).toBeNull();
+  });
+
+  it('shows the phone layout on Windows in development when sm-mobile is 1', async () => {
+    shellCore('windows');
+    localStorage.setItem('sm-mobile', '1');
+    render(Root, { isDev: true });
+    await waitFor(() => expect(byId('thanh-tab')).toBeTruthy());
+  });
+});
+
+describe('Phone navigation', () => {
+  it('moves between the tabs and the pages under Thêm', async () => {
+    shellCore('android', {
+      'timetable.week': () => {
+        throw { ...appError('NOT_FOUND', 'Chưa có lịch'), details: { reason: 'no_active_timetable' } };
+      },
+      'goal.tree': () => ({ goals: [] }),
+      'roadmap.list': () => ({ items: [], figures: { total_min: 0, fixed_min: 0, roadmap_min: 0, free_min: 0 } }),
+      'diary.status': () => ({ state: 'locked', has_recovery_code: true, retry_after_s: 0 })
+    });
+    render(MobileApp);
+    await waitFor(() => expect(byId('chip-dem-pomo')!.textContent).toContain('2/4 phiên'));
+    expect(byId('dau-trang')!.textContent).toContain('Thứ Tư, 16/12');
+    expect(byId('dau-trang')!.textContent).toContain('Tuần 51 · đã đồng bộ');
+    expect(byId('trang-hom-nay')).toBeTruthy();
+
+    await fireEvent.click(byId('tab-lich')!);
+    await waitFor(() => expect(byId('lich-trong')).toBeTruthy());
+    expect(byId('tab-lich')!.getAttribute('aria-current')).toBe('page');
+
+    await fireEvent.click(byId('tab-them')!);
+    await waitFor(() => expect(byId('di-muc-tieu')!.textContent).toContain('0 mục tiêu năm'));
+    expect(byId('di-nhat-ky')!.textContent).toContain('Đang khóa');
+
+    await fireEvent.click(byId('di-muc-tieu')!);
+    expect(byId('trang-muc-tieu')).toBeTruthy();
+    expect(byId('tab-them')!.getAttribute('aria-current')).toBe('page');
+
+    await fireEvent.click(byId('nut-ve-them')!);
+    expect(byId('trang-them')).toBeTruthy();
+
+    await fireEvent.click(byId('tab-hom-nay')!);
+    expect(byId('trang-hom-nay')).toBeTruthy();
+  });
+});
+
+describe('Move sheet', () => {
+  const now = new Date(2026, 11, 16, 10, 0).getTime();
+
+  it('asks a due date for Quan trọng and Không quan trọng lắm only', () => {
+    expect(checkMove('important', '', '21:00', null, now)).toEqual({ ok: false, error: 'Ô này bắt buộc có hạn chót' });
+    expect(checkMove('minor', '2026-12-15', '21:00', null, now)).toEqual({ ok: false, error: 'Hạn chót phải ở tương lai' });
+    expect(checkMove('deadline', '', '21:00', null, now)).toEqual({ ok: true, dueAt: undefined });
+    expect(checkMove('delegated', '', '', null, now)).toEqual({ ok: true, dueAt: undefined });
+    // The task's own future due date is enough.
+    expect(checkMove('important', '', '21:00', now + 1000, now)).toEqual({ ok: true, dueAt: undefined });
+    // No time given: the core's default 21:00.
+    expect(checkMove('important', '2026-12-30', '', null, now)).toEqual({
+      ok: true,
+      dueAt: new Date(2026, 11, 30, 21, 0).getTime()
+    });
+  });
+
+  it('places a waiting task, blocks a missing due date, and reports the 3-day push', async () => {
+    const waiting = task('t1', 'Gửi CV thực tập');
+    const core = fakeCore({
+      'task.list': () => ({ ...emptyTasks, inbox: [waiting] }),
+      'task.move': ({ quadrant }) => ({ ...waiting, quadrant: quadrant === 'important' ? 'deadline' : quadrant })
+    });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('cho-xep-t1')).toBeTruthy());
+
+    await fireEvent.click(byId('cho-xep-t1')!);
+    expect(screen.getByRole('dialog', { name: 'Xếp vào ô nào?' })).toBeTruthy();
+    expect((byId('s-gio') as HTMLInputElement).value).toBe('21:00');
+
+    await fireEvent.click(byId('s-o-quan-trong')!);
+    await fireEvent.click(byId('s-luu')!);
+    expect(byId('s-loi')!.textContent).toBe('Ô này bắt buộc có hạn chót');
+    expect(core.inputsOf('task.move')).toEqual([]);
+
+    const tomorrow = new Date(Date.now() + 24 * 3600_000);
+    const date = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+    await fireEvent.input(byId('s-ngay')!, { target: { value: date } });
+    await fireEvent.click(byId('s-luu')!);
+
+    await waitFor(() => expect(core.inputsOf('task.move')).toHaveLength(1));
+    expect(core.inputsOf('task.move')[0]).toEqual({
+      id: 't1',
+      quadrant: 'important',
+      due_at: fromLocalDateAndTime(date, '21:00')
+    });
+    await waitFor(() => expect(toastState.message).toBe('Còn dưới 3 ngày nên việc vào thẳng ô Deadline'));
+    expect(byId('sheet-chuyen-o')).toBeNull();
+  });
+});
+
+describe('Diary on the phone', () => {
+  const locked = () => ({ state: 'locked', has_recovery_code: true, retry_after_s: 0 });
+  const handlers = {
+    'diary.status': locked,
+    'app.state': () => ({ today: '2026-12-16', weekday: 3, iso_week: 51, platform: 'android' }),
+    'diary.unlock': () => ({ today: '2026-12-16' }),
+    'diary.get': () => ({ date: '2026-12-16', text: '', saved_at: null }),
+    'diary.list': () => ({ lines: [], next: null })
+  };
+
+  async function typeSix() {
+    await waitFor(() => expect(byId('phim-1')).toBeTruthy());
+    for (let i = 0; i < 6; i++) await fireEvent.click(byId('phim-1')!);
+  }
+
+  it('unlocks as soon as the sixth digit is typed', async () => {
+    const core = fakeCore(handlers);
+    render(DiaryPage, { autoSubmit: true });
+    await typeSix();
+    await waitFor(() => expect(core.inputsOf('diary.unlock')).toEqual([{ pin: '111111' }]));
+  });
+
+  it('still waits for Mở khóa on the desktop', async () => {
+    const core = fakeCore(handlers);
+    render(DiaryPage);
+    await typeSix();
+    expect(core.inputsOf('diary.unlock')).toEqual([]);
+  });
+});
+
+describe('QR pairing on the phone', () => {
+  it('reads the code with the system scanner and pairs', async () => {
+    const core = fakeCore({
+      'app.state': () => ({ today: '2026-12-16', weekday: 3, iso_week: 51, platform: 'android' }),
+      'pair.accept': () => ({
+        pairing_id: 'p1',
+        state: 'paired',
+        device: { id: 'd1', name: 'Laptop', type: 'computer', connected: true, last_synced_at: null }
+      })
+    });
+    render(DevicePairing, {
+      sync: { state: 'unpaired', this_device_name: 'Điện thoại', devices: [], problem: 'none', problem_device_id: null },
+      onChanged: () => {}
+    });
+    await fireEvent.click(byId('cd-quet-qr')!);
+    await waitFor(() => expect(core.inputsOf('pair.accept')).toEqual([{ qr: 'sm-pair:abc' }]));
+    expect(byId('khung-camera')).toBeNull();
+  });
+});

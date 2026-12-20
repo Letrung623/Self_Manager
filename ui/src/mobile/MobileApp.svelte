@@ -1,0 +1,321 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import { api, errorMessage } from '../lib/api';
+  import { HEADER_WEEKDAYS } from '../lib/format';
+  import { askConfirm, showToast, toastState } from '../lib/uiState.svelte';
+  import type { AppStateInfo, Settings, SyncStatus, Timer } from '../lib/types';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import DiaryPage from '../pages/DiaryPage.svelte';
+  import GoalsPage from '../pages/GoalsPage.svelte';
+  import PomodoroPage from '../pages/PomodoroPage.svelte';
+  import RoadmapPage from '../pages/RoadmapPage.svelte';
+  import SettingsPage from '../pages/SettingsPage.svelte';
+  import BottomSheet from './BottomSheet.svelte';
+  import CalendarScreen from './CalendarScreen.svelte';
+  import MoreScreen from './MoreScreen.svelte';
+  import TodayScreen from './TodayScreen.svelte';
+  import { TABS, isDiary, type MobileRoute } from './route';
+  import './mobile.css';
+
+  let route = $state<MobileRoute>({ tab: 'hom-nay' });
+  const morePage = $derived(route.tab === 'them' ? route.page : undefined);
+  let info = $state<AppStateInfo | null>(null);
+  let sync = $state<SyncStatus['state']>('unpaired');
+  let sessionsToday = $state(0);
+  let welcome = $state<{ name: string } | null>(null);
+  let scroller = $state<HTMLElement>();
+  let diaryRef = $state<DiaryPage>();
+  let roadmapRef = $state<RoadmapPage>();
+
+  /** The core closes the diary after 60 s in the background; drafts are stored just before. */
+  const DIARY_FLUSH_AFTER_MS = 55_000;
+  let bgTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const SYNC_TEXT: Record<SyncStatus['state'], string> = {
+    synced: 'đã đồng bộ',
+    syncing: 'đang đồng bộ',
+    disconnected: 'mất kết nối',
+    unpaired: 'chưa ghép máy'
+  };
+
+  async function refreshShell() {
+    try {
+      const [i, s, sy, tm] = await Promise.all([
+        api.appState(),
+        api.settingsGet(),
+        api.syncStatus(),
+        api.timerGet()
+      ]);
+      info = i;
+      sync = sy.state;
+      sessionsToday = tm.sessions_today;
+      if (!s.first_launch_done && !welcome) welcome = { name: s.owner_name ?? '' };
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  /** env(safe-area-inset-*) only reports the notch and bars with viewport-fit=cover. */
+  function coverViewport() {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (meta && !meta.content.includes('viewport-fit')) meta.content += ', viewport-fit=cover';
+  }
+
+  onMount(() => {
+    coverViewport();
+    refreshShell();
+    const unlisteners: (() => void)[] = [];
+    const on = (name: string, cb: (p: unknown) => void) =>
+      api.onEvent(name, cb).then((u) => unlisteners.push(u));
+    on('data_changed', () => refreshShell());
+    on('day_changed', () => refreshShell());
+    on('timer_phase_ended', () => refreshShell());
+    on('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status.state));
+
+    const onHidden = () => {
+      clearTimeout(bgTimer);
+      bgTimer = setTimeout(() => diaryRef?.flushAndLock(), DIARY_FLUSH_AFTER_MS);
+    };
+    const onShown = () => clearTimeout(bgTimer);
+    const onVisibility = () => (document.hidden ? onHidden() : onShown());
+    window.addEventListener('blur', onHidden);
+    window.addEventListener('focus', onShown);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unlisteners.forEach((u) => u());
+      window.removeEventListener('blur', onHidden);
+      window.removeEventListener('focus', onShown);
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearTimeout(bgTimer);
+    };
+  });
+
+  async function go(target: MobileRoute) {
+    const leavingDiary = isDiary(route) && !isDiary(target);
+    if (leavingDiary && diaryRef?.hasUnsavedEdit()) {
+      askConfirm({
+        title: 'Bỏ thay đổi?',
+        body: 'Trang nhật ký cũ đang sửa chưa được lưu.',
+        confirmLabel: 'Bỏ thay đổi',
+        onConfirm: () => {
+          diaryRef?.discardEdit();
+          return go(target);
+        }
+      });
+      return;
+    }
+    if (leavingDiary) await diaryRef?.flushAndLock();
+    route = target;
+    if (scroller) scroller.scrollTop = 0;
+  }
+
+  async function finishWelcome(name: string | null) {
+    try {
+      await api.settingsUpdate({
+        ...(name !== null ? { owner_name: name.trim() || null } : {}),
+        first_launch_done: true
+      });
+      welcome = null;
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  function headerDate(i: AppStateInfo): string {
+    const [, m, d] = i.today.split('-');
+    return `${HEADER_WEEKDAYS[i.weekday - 1] ?? ''}, ${d}/${m}`;
+  }
+</script>
+
+<div class="dt-app" data-id="khung-dien-thoai" data-feature="chung">
+  <header class="dau" data-id="dau-trang" data-feature="chung">
+    <div class="ngay" data-id="ngay-hom-nay">
+      {info ? headerDate(info) : ''}
+      <small>{info ? `Tuần ${info.iso_week} · ` : ''}<span data-id="trang-thai-dong-bo">{SYNC_TEXT[sync]}</span></small>
+    </div>
+    <button class="huy-hieu" data-id="chip-dem-pomo" onclick={() => go({ tab: 'pomodoro' })}>⏱ {sessionsToday}/4 phiên</button>
+  </header>
+
+  <main class="cuon" bind:this={scroller}>
+    {#if route.tab === 'hom-nay'}
+      <TodayScreen />
+    {:else if route.tab === 'pomodoro'}
+      <div class="nhung" data-id="trang-pomodoro">
+        <PomodoroPage onTimerUpdated={(tm: Timer) => (sessionsToday = tm.sessions_today)} />
+      </div>
+    {:else if route.tab === 'lich'}
+      <CalendarScreen onNavigateSettings={() => go({ tab: 'them', page: 'cai-dat' })} />
+    {:else if !morePage}
+      <MoreScreen onOpen={(page) => go({ tab: 'them', page })} />
+    {:else}
+      <div class="nhung trang-con" data-id="trang-{morePage}">
+        <button class="nut-phu ve" data-id="nut-ve-them" onclick={() => go({ tab: 'them' })}>← Thêm</button>
+        {#if morePage === 'muc-tieu'}
+          <GoalsPage
+            onGoalToRoadmap={async (title: string) => {
+              await go({ tab: 'them', page: 'lo-trinh' });
+              await tick();
+              roadmapRef?.openNewWithTitle(title);
+            }}
+          />
+        {:else if morePage === 'lo-trinh'}
+          <RoadmapPage bind:this={roadmapRef} onNavigateSettings={() => go({ tab: 'them', page: 'cai-dat' })} />
+        {:else if morePage === 'nhat-ky'}
+          <DiaryPage bind:this={diaryRef} autoSubmit />
+        {:else}
+          <SettingsPage onSettingsChanged={(_s: Settings, sy: SyncStatus) => (sync = sy.state)} />
+        {/if}
+      </div>
+    {/if}
+  </main>
+
+  <nav class="tab" data-id="thanh-tab" data-feature="chung">
+    {#each TABS as t (t.tab)}
+      <button
+        class:chon={route.tab === t.tab}
+        aria-current={route.tab === t.tab ? 'page' : undefined}
+        data-id="tab-{t.tab}"
+        onclick={() => go({ tab: t.tab } as MobileRoute)}
+      >
+        <span class="bt"><svg viewBox="0 0 24 24" aria-hidden="true">{@html t.icon}</svg></span>
+        {t.label}
+      </button>
+    {/each}
+  </nav>
+
+  <ConfirmDialog />
+
+  {#if welcome}
+    <BottomSheet id="sheet-chao-mung" title="Chào bạn đến với Self Manager" onClose={() => finishWelcome(null)}>
+      <p class="goi-y">Mọi dữ liệu đều nằm trên máy của bạn, không cần tài khoản. Bạn muốn được gọi là gì?</p>
+      <input class="o" placeholder="Ví dụ: Trung (có thể bỏ qua)" aria-label="Tên của bạn" data-id="o-ten-chao" bind:value={welcome.name} />
+      <div class="hai">
+        <button class="nut-phu" data-id="nut-bo-qua-chao" onclick={() => finishWelcome(null)}>Bỏ qua</button>
+        <button class="nut" data-id="nut-bat-dau" onclick={() => finishWelcome(welcome?.name ?? '')}>Bắt đầu</button>
+      </div>
+    </BottomSheet>
+  {/if}
+
+  {#if toastState.visible}
+    <div class="thong-bao" role="status">{toastState.message}</div>
+  {/if}
+</div>
+
+<style>
+  .dau {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 10px
+      max(18px, env(safe-area-inset-left));
+    background: var(--nen);
+    border-bottom: 1.5px solid var(--vien);
+    flex: none;
+  }
+  .ngay {
+    font-weight: 800;
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  .ngay small {
+    display: block;
+    font-weight: 500;
+    font-size: 12px;
+    color: var(--phu);
+  }
+  .huy-hieu {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    min-height: 44px;
+    border-radius: 99px;
+    background: var(--nhan-nhat);
+    border: 1.5px solid var(--nhan);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--chu);
+    cursor: pointer;
+  }
+  .cuon {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .trang-con {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ve {
+    align-self: flex-start;
+  }
+  .tab {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--mat);
+    border-top: 1.5px solid var(--vien);
+    padding: 6px max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+      max(6px, env(safe-area-inset-left));
+  }
+  .tab button {
+    border: 0;
+    background: none;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 0;
+    min-height: 52px;
+    color: var(--phu);
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 14px;
+  }
+  .tab svg {
+    width: 22px;
+    height: 22px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .bt {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 28px;
+    border-radius: 99px;
+    transition: background 0.15s;
+  }
+  .tab button.chon {
+    color: var(--chu);
+  }
+  .tab button.chon .bt {
+    background: var(--nhan);
+  }
+  .tab button.chon svg {
+    stroke: #1c2b2d;
+  }
+  .thong-bao {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    z-index: 70;
+    background: #1c2b2d;
+    color: #fff;
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+</style>

@@ -5,8 +5,8 @@ import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/800.css';
 import './base.css';
 import { mount } from 'svelte';
-import App from './App.svelte';
+import Root from './Root.svelte';
 
-mount(App, {
+mount(Root, {
   target: document.getElementById('app')!
 });

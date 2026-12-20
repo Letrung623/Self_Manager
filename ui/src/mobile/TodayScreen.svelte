@@ -1,0 +1,738 @@
+<script lang="ts" module>
+  /** Penalties already shown since the app started; leaving the tab keeps them. */
+  const knownPenaltyIds = new Set<string>();
+</script>
+
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { api, errorMessage } from '../lib/api';
+  import {
+    formatDueShort,
+    formatTimeLeftChip,
+    fromLocalDateAndTime,
+    quadrantLabel,
+    toLocalInputDate,
+    toLocalInputTime
+  } from '../lib/format';
+  import { askConfirm, showToast } from '../lib/uiState.svelte';
+  import type { Penalty, Task, TaskListResponse } from '../lib/types';
+  import BottomSheet from './BottomSheet.svelte';
+  import { BOARDS, BOARD_IDS, DEFAULT_DUE_TIME, checkMove, needsDue, type Board } from './moveTask';
+
+  type Sheet =
+    | { kind: 'move'; task: Task }
+    | { kind: 'detail'; task: Task }
+    | { kind: 'penalty'; penalty: Penalty };
+
+  let data = $state<TaskListResponse>({
+    inbox: [],
+    deadline: [],
+    important: [],
+    minor: [],
+    delegated: [],
+    done: [],
+    done_count: 0,
+    done_next: null,
+    pending_penalties: []
+  });
+  let chosen = $state<Board>('deadline');
+  let quickTitle = $state('');
+  let doneOpen = $state(false);
+  let nowMs = $state(Date.now());
+  let sheet = $state<Sheet | null>(null);
+
+  // Move sheet "Chuyển sang ô nào?"
+  let mvTitle = $state('');
+  let mvTarget = $state<Board>('deadline');
+  let mvDate = $state('');
+  let mvTime = $state(DEFAULT_DUE_TIME);
+  let mvError = $state('');
+
+  // Detail sheet
+  let dtTitle = $state('');
+  let dtDate = $state('');
+  let dtTime = $state('');
+  let dtLink = $state('');
+  let dtNote = $state('');
+  let dtReward = $state('');
+  let dtPenalty = $state('');
+  let dtDelegate = $state('');
+  let dtError = $state('');
+
+  const board = $derived(BOARDS.find((b) => b.key === chosen)!);
+  const tasks = $derived(data[chosen]);
+  const oldestPenalty = $derived(data.pending_penalties[0] ?? null);
+
+  async function reload() {
+    try {
+      data = await api.taskList();
+      nowMs = Date.now();
+      announce(data.pending_penalties);
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  function announce(penalties: Penalty[]) {
+    const fresh = penalties.filter((p) => !knownPenaltyIds.has(p.id));
+    for (const p of fresh) knownPenaltyIds.add(p.id);
+    if (fresh.length > 0 && !sheet) sheet = { kind: 'penalty', penalty: fresh[0] };
+  }
+
+  onMount(() => {
+    reload();
+    const tick = setInterval(() => (nowMs = Date.now()), 30000);
+    let unlistenData: (() => void) | null = null;
+    let unlistenPenalty: (() => void) | null = null;
+    api.onEvent('data_changed', () => reload()).then((u) => (unlistenData = u));
+    api.onEvent('penalty_created', () => reload()).then((u) => (unlistenPenalty = u));
+    return () => {
+      clearInterval(tick);
+      unlistenData?.();
+      unlistenPenalty?.();
+    };
+  });
+
+  async function addQuick(e: SubmitEvent) {
+    e.preventDefault();
+    const title = quickTitle.trim();
+    if (!title) return;
+    try {
+      await api.taskCreate(title);
+      quickTitle = '';
+      showToast('Đã thêm vào chờ xếp');
+      await reload();
+    } catch (err) {
+      showToast(errorMessage(err));
+    }
+  }
+
+  function openMove(task: Task) {
+    mvTitle = task.title;
+    mvTarget = task.quadrant === 'inbox' ? chosen : task.quadrant;
+    mvDate = toLocalInputDate(task.due_at);
+    mvTime = toLocalInputTime(task.due_at) || DEFAULT_DUE_TIME;
+    mvError = '';
+    sheet = { kind: 'move', task };
+  }
+
+  async function saveMove(task: Task) {
+    const title = mvTitle.trim();
+    if (!title) {
+      mvError = 'Hãy nhập tên việc';
+      return;
+    }
+    const check = checkMove(mvTarget, mvDate, mvTime, task.due_at, Date.now());
+    if (!check.ok) {
+      mvError = check.error;
+      return;
+    }
+    try {
+      if (title !== task.title) await api.taskUpdate(task.id, { title });
+      const res = await api.taskMove(task.id, mvTarget, check.dueAt);
+      sheet = null;
+      if (res.quadrant !== 'inbox') chosen = res.quadrant;
+      showToast(
+        res.quadrant !== mvTarget
+          ? 'Còn dưới 3 ngày nên việc vào thẳng ô Deadline'
+          : `Đã xếp vào ô ${quadrantLabel(res.quadrant)}`
+      );
+      await reload();
+    } catch (e) {
+      mvError = errorMessage(e);
+    }
+  }
+
+  function openDetail(task: Task) {
+    dtTitle = task.title;
+    dtDate = toLocalInputDate(task.due_at);
+    dtTime = toLocalInputTime(task.due_at);
+    dtLink = task.link ?? '';
+    dtNote = task.note ?? '';
+    dtReward = task.reward ?? '';
+    dtPenalty = task.penalty ?? '';
+    dtDelegate = task.delegate_name ?? '';
+    dtError = '';
+    sheet = { kind: 'detail', task };
+  }
+
+  async function saveDetail(task: Task) {
+    const dueAt = dtDate ? fromLocalDateAndTime(dtDate, dtTime || DEFAULT_DUE_TIME) : null;
+    try {
+      await api.taskUpdate(task.id, {
+        title: dtTitle,
+        due_at: dueAt,
+        link: dtLink || null,
+        note: dtNote || null,
+        reward: dtReward || null,
+        penalty: dtPenalty || null,
+        ...(task.quadrant === 'delegated' ? { delegate_name: dtDelegate || null } : {})
+      });
+      sheet = null;
+      await reload();
+    } catch (e) {
+      dtError = errorMessage(e);
+    }
+  }
+
+  function deleteTask(task: Task) {
+    askConfirm({
+      title: 'Xóa việc',
+      body: `Bạn chắc chắn muốn xóa “${task.title}”? Các hình phạt đã kích hoạt vẫn giữ nguyên.`,
+      onConfirm: async () => {
+        await api.taskDelete(task.id);
+        sheet = null;
+        showToast('Đã xóa việc');
+        await reload();
+      }
+    });
+  }
+
+  async function openLink(task: Task) {
+    try {
+      await api.taskOpenLink(task.id);
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function complete(task: Task) {
+    try {
+      await api.taskComplete(task.id);
+      showToast(task.reward ? `🎁 Thưởng: ${task.reward}` : `Xong! “${task.title}”`);
+      await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function restore(task: Task) {
+    try {
+      await api.taskRestore(task.id);
+      showToast(`Đã trả “${task.title}” về ô ${quadrantLabel(task.completed_from)}`);
+      await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function loadMoreDone() {
+    if (!data.done_next) return;
+    try {
+      const more = await api.taskList(data.done_next);
+      data = { ...data, done: [...data.done, ...more.done], done_next: more.done_next };
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function servePenalty(penalty: Penalty) {
+    try {
+      await api.penaltyServe(penalty.id);
+      sheet = null;
+      showToast('Đã ghi nhận: bạn đã chịu phạt');
+      await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  function penaltyReason(p: Penalty): string {
+    return p.kind.startsWith('pomodoro') ? p.source_title : `“${p.source_title}” quá hạn`;
+  }
+
+  function canOpenHttp(link: string | null): boolean {
+    const low = (link ?? '').trim().toLowerCase();
+    return low.startsWith('http://') || low.startsWith('https://');
+  }
+</script>
+
+<section class="trang-dt" data-page data-id="trang-hom-nay" data-feature="actually-output">
+  <div class="tieu-de"><h1>Hôm nay</h1><p>Chỉ ghi việc có đầu ra kiểm chứng được.</p></div>
+
+  {#if oldestPenalty}
+    <button
+      class="phat"
+      data-id="the-dang-chiu-phat"
+      onclick={() => (sheet = { kind: 'penalty', penalty: oldestPenalty })}
+    >
+      <span>⚡</span>
+      <span class="g">
+        Đang chịu phạt: <b>{oldestPenalty.text}</b>
+        {#if data.pending_penalties.length > 1}
+          <small>(+{data.pending_penalties.length - 1} hình phạt khác)</small>
+        {/if}
+      </span>
+      <span class="mui">›</span>
+    </button>
+  {/if}
+
+  <div class="ma-tran" style="--m:{board.color};--mn:{board.light}" data-id="khu-ma-tran">
+    <div class="phan-o" role="tablist" data-id="chuyen-o">
+      {#each BOARDS as b (b.key)}
+        <button
+          role="tab"
+          aria-selected={b.key === chosen}
+          class:chon={b.key === chosen}
+          style="--mau:{b.color}"
+          data-id="tab-o-{BOARD_IDS[b.key]}"
+          onclick={() => (chosen = b.key)}
+        ><i>{data[b.key].length}</i>{b.short}</button>
+      {/each}
+    </div>
+    <div class="dau-o"><h2>{board.label}</h2><span>{tasks.length} việc</span></div>
+    <div class="ds-viec" data-id="ds-viec">
+      {#each tasks as task (task.id)}
+        <div class="viec" style="--mau:{board.color}" data-id="viec-{task.id}">
+          <button class="hop" data-id="nut-xong-{task.id}" aria-label="Đánh dấu xong “{task.title}”" onclick={() => complete(task)}><span></span></button>
+          <button class="noi" data-id="mo-viec-{task.id}" onclick={() => openDetail(task)}>
+            <span class="ten">{task.title}</span>
+            <span class="meta">
+              {#if task.overdue}<span class="chip-dt do">Quá hạn</span>{/if}
+              {#if task.penalty}<span title="Có phạt">⚡</span>{/if}
+              {#if task.reward}<span title="Có thưởng">🎁</span>{/if}
+              {#if task.due_at !== null}
+                <span>⏰ {formatDueShort(task.due_at)}</span>
+                {#if chosen === 'deadline' && !task.overdue}
+                  {@const left = formatTimeLeftChip(task.due_at, nowMs)}
+                  {#if left}<span class="chip-dt">{left}</span>{/if}
+                {/if}
+              {/if}
+              {#if task.delegate_name}<span class="chip-dt">👤 {task.delegate_name}</span>{/if}
+              {#if task.auto_pushed_from}<span>↪ tự đẩy từ {quadrantLabel(task.auto_pushed_from)}</span>{/if}
+            </span>
+          </button>
+          <button class="them" data-id="nut-chuyen-{task.id}" aria-label="Chuyển ô" onclick={() => openMove(task)}>⋯</button>
+        </div>
+      {:else}
+        <div class="rong">Ô này trống. Thêm việc ở Nhập nhanh nhé.</div>
+      {/each}
+    </div>
+  </div>
+
+  <div class="the-dt nhap-nhanh" data-id="khoi-nhap-nhanh">
+    <div class="hang-dau"><h3>Nhập nhanh</h3><span>chạm việc chờ để xếp ô</span></div>
+    <form class="nhap" onsubmit={addQuick}>
+      <input
+        class="o"
+        placeholder="Ví dụ: Gửi CV thực tập FPT"
+        autocomplete="off"
+        aria-label="Tên việc mới"
+        data-id="o-nhap-nhanh"
+        bind:value={quickTitle}
+      />
+      <button class="nut" aria-label="Thêm việc" data-id="nut-them-nhanh">＋</button>
+    </form>
+    {#if data.inbox.length > 0}
+      <div class="cho-xep" data-id="ds-cho-xep">
+        {#each data.inbox as item (item.id)}
+          <button data-id="cho-xep-{item.id}" onclick={() => openMove(item)}>{item.title}</button>
+        {/each}
+      </div>
+    {/if}
+  </div>
+
+  <button class="da-xong" data-id="nut-da-xong" aria-expanded={doneOpen} onclick={() => (doneOpen = !doneOpen)}>
+    <span>✓ Đã xong <span class="so-xong">{data.done_count}</span></span>
+    <span>{doneOpen ? '▴' : '▾'}</span>
+  </button>
+  {#if doneOpen}
+    <div class="ds-viec" data-id="ds-da-xong">
+      {#each data.done as task (task.id)}
+        {@const from = BOARDS.find((b) => b.key === task.completed_from)}
+        <div class="viec xong" style="--mau:{from?.color ?? 'var(--xam)'}" data-id="viec-xong-{task.id}">
+          <span class="hop-xong">✓</span>
+          <div class="noi tinh">
+            <span class="ten">{task.title}</span>
+            {#if from}<span class="meta">từ {from.label}</span>{/if}
+          </div>
+          <button class="nut-phu hoan" data-id="nut-hoan-{task.id}" onclick={() => restore(task)}>↩ Hoàn</button>
+        </div>
+      {:else}
+        <div class="rong">Chưa có việc nào xong.</div>
+      {/each}
+      {#if data.done_next}
+        <button class="nut-phu" data-id="nut-xem-them-da-xong" onclick={loadMoreDone}>Xem thêm</button>
+      {/if}
+    </div>
+  {/if}
+</section>
+
+{#if sheet?.kind === 'move'}
+  {@const task = sheet.task}
+  <BottomSheet
+    id="sheet-chuyen-o"
+    title={task.quadrant === 'inbox' ? 'Xếp vào ô nào?' : 'Chuyển sang ô nào?'}
+    onClose={() => (sheet = null)}
+  >
+    <div>
+      <label class="nhan-o" for="s-ten">Tên việc</label>
+      <input class="o" id="s-ten" data-id="s-ten" placeholder="Có đầu ra kiểm chứng được" bind:value={mvTitle} />
+    </div>
+    <div>
+      <span class="nhan-o">Ô</span>
+      <div class="chon-o">
+        {#each BOARDS as b (b.key)}
+          <button
+            style="--mau:{b.color}"
+            class:chon={b.key === mvTarget}
+            aria-pressed={b.key === mvTarget}
+            data-id="s-o-{BOARD_IDS[b.key]}"
+            onclick={() => {
+              mvTarget = b.key;
+              mvError = '';
+            }}
+          >{b.label}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="hai">
+      <div>
+        <label class="nhan-o" for="s-ngay">Hạn chót</label>
+        <input class="o" id="s-ngay" type="date" data-id="s-ngay" bind:value={mvDate} />
+      </div>
+      <div>
+        <label class="nhan-o" for="s-gio">Giờ</label>
+        <input class="o" id="s-gio" type="time" data-id="s-gio" bind:value={mvTime} />
+      </div>
+    </div>
+    {#if needsDue(mvTarget)}
+      <p class="goi-y">Ô này bắt buộc có hạn chót. Còn dưới 3 ngày thì việc vào thẳng ô Deadline.</p>
+    {/if}
+    {#if mvError}<p class="loi" role="alert" data-id="s-loi">{mvError}</p>{/if}
+    <div class="hai">
+      <button class="nut-phu" data-id="s-huy" onclick={() => (sheet = null)}>Hủy</button>
+      <button class="nut" data-id="s-luu" onclick={() => saveMove(task)}>Lưu</button>
+    </div>
+  </BottomSheet>
+{:else if sheet?.kind === 'detail'}
+  {@const task = sheet.task}
+  <BottomSheet id="sheet-chi-tiet-viec" title="Chi tiết việc" onClose={() => (sheet = null)}>
+    <div>
+      <label class="nhan-o" for="ct-ten">Tên việc</label>
+      <input class="o" id="ct-ten" data-id="ct-ten" bind:value={dtTitle} />
+    </div>
+    <div class="hai">
+      <div>
+        <label class="nhan-o" for="ct-ngay">Hạn chót</label>
+        <input class="o" id="ct-ngay" type="date" data-id="ct-han-ngay" bind:value={dtDate} />
+      </div>
+      <div>
+        <label class="nhan-o" for="ct-gio">Giờ</label>
+        <input class="o" id="ct-gio" type="time" data-id="ct-han-gio" bind:value={dtTime} />
+      </div>
+    </div>
+    {#if task.quadrant === 'delegated'}
+      <div>
+        <label class="nhan-o" for="ct-nho-ai">Nhờ ai</label>
+        <input class="o" id="ct-nho-ai" data-id="ct-nho-ai" placeholder="Tên người nhận việc" bind:value={dtDelegate} />
+      </div>
+    {/if}
+    <div>
+      <label class="nhan-o" for="ct-link">Địa chỉ / Link</label>
+      <div class="nhap">
+        <input class="o" id="ct-link" data-id="ct-link" bind:value={dtLink} />
+        {#if canOpenHttp(task.link)}
+          <button class="nut-phu" data-id="ct-mo-link" onclick={() => openLink(task)}>Mở</button>
+        {/if}
+      </div>
+    </div>
+    <div>
+      <label class="nhan-o" for="ct-ghi-chu">Ghi chú</label>
+      <textarea class="o" id="ct-ghi-chu" rows="3" data-id="ct-ghi-chu" bind:value={dtNote}></textarea>
+    </div>
+    <div>
+      <label class="nhan-o" for="ct-thuong">🎁 Thưởng nếu xong</label>
+      <input class="o" id="ct-thuong" data-id="ct-thuong" bind:value={dtReward} />
+    </div>
+    <div>
+      <label class="nhan-o" for="ct-phat">⚡ Phạt nếu trễ</label>
+      <input class="o" id="ct-phat" data-id="ct-phat" placeholder="Để trống nếu không phạt" bind:value={dtPenalty} />
+    </div>
+    {#if dtError}<p class="loi" role="alert">{dtError}</p>{/if}
+    <div class="hai">
+      <button class="nut-phu nut-do" data-id="ct-xoa" onclick={() => deleteTask(task)}>Xóa</button>
+      <button class="nut" data-id="ct-luu" onclick={() => saveDetail(task)}>Lưu</button>
+    </div>
+  </BottomSheet>
+{:else if sheet?.kind === 'penalty'}
+  {@const p = sheet.penalty}
+  <BottomSheet id="sheet-phat" title="⚡ Hình phạt đã kích hoạt" onClose={() => (sheet = null)}>
+    <p class="goi-y">
+      {#if p.due_at}
+        “{p.source_title}” đã quá hạn lúc <b>{formatDueShort(p.due_at)}</b>.
+      {:else}
+        {penaltyReason(p)}
+      {/if}
+    </p>
+    <div class="the-dt noi-dung-phat" data-id="sp-noi-dung">{p.text}</div>
+    <p class="goi-y">Phạt chỉ kích hoạt 1 lần cho việc này, tới khi bạn làm xong hoặc tự xóa việc.</p>
+    <div class="hai">
+      <button class="nut-phu" data-id="sp-de-sau" onclick={() => (sheet = null)}>Để sau</button>
+      <button class="nut" data-id="sp-da-chiu" onclick={() => servePenalty(p)}>Đã chịu phạt</button>
+    </div>
+  </BottomSheet>
+{/if}
+
+<style>
+  .trang-dt {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .phat {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    background: var(--do-nhat);
+    border: 1.5px solid var(--do);
+    border-radius: 12px;
+    padding: 9px 12px;
+    font-size: 13.5px;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  .phat .g {
+    flex: 1;
+  }
+  .phat .mui {
+    color: var(--do);
+    font-size: 20px;
+    line-height: 1;
+  }
+  .ma-tran {
+    background: var(--mn);
+    border: 2px solid var(--m);
+    border-radius: 20px;
+    padding: 6px 6px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 4px 4px 0 var(--m);
+    margin-bottom: 6px;
+    transition:
+      background 0.2s,
+      border-color 0.2s,
+      box-shadow 0.2s;
+  }
+  .phan-o {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .phan-o button {
+    border: 0;
+    background: transparent;
+    border-radius: 14px;
+    min-height: 58px;
+    padding: 6px 2px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--chu);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.15;
+    gap: 4px;
+    opacity: 0.75;
+  }
+  .phan-o button i {
+    font-style: normal;
+    font-size: 17px;
+    font-weight: 800;
+    min-width: 30px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 99px;
+    color: var(--mau);
+    background: var(--mat);
+  }
+  .phan-o button.chon {
+    background: var(--mau);
+    color: #fff;
+    opacity: 1;
+  }
+  .phan-o button.chon i {
+    background: rgba(255, 255, 255, 0.25);
+    color: #fff;
+  }
+  .dau-o {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 8px 0;
+  }
+  .dau-o h2 {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  .dau-o span {
+    font-size: 12.5px;
+    color: var(--phu);
+    font-weight: 600;
+  }
+  .ds-viec {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 4px;
+  }
+  .viec {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+    background: var(--mat);
+    border: 1.5px solid var(--vien);
+    border-left: 5px solid var(--mau);
+    border-radius: 14px;
+    padding: 4px 4px 4px 2px;
+  }
+  .hop {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    padding: 0;
+  }
+  .hop span {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    border: 2px solid var(--vien2);
+    background: var(--mat);
+  }
+  .hop-xong {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    color: var(--chinh-dam);
+    font-weight: 800;
+  }
+  .noi {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    border: 0;
+    background: none;
+    padding: 8px 0;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  .noi.tinh {
+    cursor: default;
+  }
+  .ten {
+    font-weight: 600;
+    font-size: 14.5px;
+    line-height: 1.35;
+  }
+  .viec.xong .ten {
+    text-decoration: line-through;
+    color: var(--nhat);
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 5px;
+    font-size: 12px;
+    color: var(--phu);
+    align-items: center;
+  }
+  .them {
+    flex: none;
+    border: 0;
+    background: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 9px;
+    color: var(--phu);
+    cursor: pointer;
+    font-size: 18px;
+  }
+  .hoan {
+    flex: none;
+    align-self: center;
+    padding: 0 10px;
+    font-size: 12.5px;
+    margin-right: 4px;
+  }
+  .nhap-nhanh {
+    background: var(--mat2);
+  }
+  .hang-dau {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .hang-dau span {
+    font-size: 12px;
+    color: var(--phu);
+  }
+  .nhap {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .nhap .nut {
+    flex: none;
+    width: 46px;
+    padding: 0;
+    font-size: 22px;
+  }
+  .cho-xep {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .cho-xep button {
+    border: 1.5px dashed var(--vien2);
+    background: var(--mat);
+    border-radius: 99px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 44px;
+    text-align: left;
+  }
+  .da-xong {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    border: 0;
+    background: var(--mat2);
+    border-radius: 14px;
+    padding: 12px 14px;
+    min-height: 46px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .so-xong {
+    color: var(--chinh-dam);
+  }
+  .noi-dung-phat {
+    font-size: 17px;
+    font-weight: 700;
+  }
+  textarea.o {
+    resize: vertical;
+  }
+</style>

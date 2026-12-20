@@ -1,0 +1,134 @@
+/* Phone shell only: every rule sits under .dt-app so the desktop layout never sees it. */
+.dt-app {
+  --mat: #FFFFFF;
+  --mat2: #FBF6EA;
+  --phu: #66716F;
+  --nhat: #9AA3A0;
+  --vien2: #D9CFBA;
+  --do: #EF4638;
+  --do-nhat: #FFE8E5;
+  --cam: #F59A0B;
+  --cam-nhat: #FFF1D3;
+  --lam: #3D7FF2;
+  --lam-nhat: #E4EEFF;
+  --xam: #8C949B;
+  --xam-nhat: #EEF0F2;
+  --mo: rgba(20, 30, 31, .45);
+
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--nen);
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+.dt-app * { min-width: 0; }
+
+.dt-app .tieu-de h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.dt-app .tieu-de p { color: var(--phu); font-size: 13.5px; margin-top: 2px; }
+
+.dt-app .the-dt { background: var(--mat); border: 1.5px solid var(--vien); border-radius: 16px; padding: 14px; }
+.dt-app .the-dt h3 { font-size: 15px; font-weight: 700; }
+
+/* Touch targets: at least 44px for every button, also inside the reused pages. */
+.dt-app .nut,
+.dt-app .nut-phu { min-height: 44px; border-radius: 12px; }
+.dt-app .nut-nho { min-height: 36px; }
+.dt-app .nut-icon { min-width: 44px; min-height: 44px; }
+.dt-app .nut-vang { background: var(--nhan); color: #1C2B2D; border-color: #1C2B2D; box-shadow: 0 3px 0 #1C2B2D; }
+.dt-app .nut-do { color: var(--do); }
+.dt-app button:focus-visible,
+.dt-app input:focus-visible,
+.dt-app textarea:focus-visible { outline: 3px solid var(--chinh); outline-offset: 2px; }
+
+.dt-app .o {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1.5px solid var(--vien2);
+  background: var(--mat);
+  font-size: 16px;
+  outline: none;
+}
+.dt-app .o:focus { border-color: var(--chinh); }
+.dt-app .nhan-o { display: block; font-size: 13px; font-weight: 700; margin-bottom: 5px; }
+.dt-app .hai { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dt-app .goi-y { font-size: 12.5px; color: var(--phu); margin-top: 4px; }
+.dt-app .loi { color: var(--do); font-weight: 700; font-size: 13px; }
+.dt-app .rong {
+  text-align: center;
+  color: var(--phu);
+  font-size: 13px;
+  padding: 14px;
+  border: 1.5px dashed var(--vien2);
+  border-radius: 14px;
+  background: var(--mat);
+}
+.dt-app .chip-dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--mat2);
+  font-weight: 600;
+  font-size: 11.5px;
+}
+.dt-app .chip-dt.do { background: var(--do); color: #fff; }
+
+.dt-app .chon-o { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dt-app .chon-o button {
+  border: 1.5px solid var(--vien);
+  border-left: 5px solid var(--mau);
+  background: var(--mat);
+  border-radius: 12px;
+  min-height: 50px;
+  padding: 6px 10px;
+  font-weight: 700;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.dt-app .chon-o button.chon { background: var(--chinh-nhat); border-color: var(--chinh); border-left-color: var(--mau); }
+
+.dt-app .dai-ngay { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.dt-app .dai-ngay button {
+  border: 1.5px solid var(--vien);
+  background: var(--mat);
+  border-radius: 12px;
+  min-height: 44px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--phu);
+  font-weight: 600;
+  position: relative;
+}
+.dt-app .dai-ngay button b { font-size: 16px; color: var(--chu); }
+.dt-app .dai-ngay button.nay::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--chinh);
+}
+.dt-app .dai-ngay button.chon { background: var(--chu); border-color: var(--chu); color: var(--nen); }
+.dt-app .dai-ngay button.chon b { color: var(--nen); }
+
+/* Reused desktop pages: drop their outer padding, the scroll area already has it. */
+.dt-app .nhung .trang { padding: 0 0 8px; }
+.dt-app .nhung h1 { font-size: 24px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dt-app *, .dt-app *::before, .dt-app *::after { animation: none !important; transition: none !important; }
+}
+
+/* Dialogs from the reused pages and the confirm box sit above bottom sheets. */
+.dt-app .o-bat-len { z-index: 60; }
