@@ -1,6 +1,8 @@
 # Self Manager — notes for coding agents
 
 - Spec files are fixed: do not edit `WebNOcode_*.md`, `WebNOcode_*.commands.json` or `WebNOcode_FE/`.
+- Before changing a feature or the UI, read `docs/README.md` (map of the living spec and design guide)
+  and the feature file it points to; update that file in the same commit when behaviour changes.
 - Code map: if `graphify-out/graph.json` exists, ask it before reading many files
   (`graphify def NAME`, `graphify callers NAME`, `graphify outline FILE`,
   `graphify query "<question>"`). Refresh after big changes with `graphify update .`.
