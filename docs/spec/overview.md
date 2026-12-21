@@ -20,14 +20,15 @@ Gom vào một app những thứ một sinh viên cần để làm việc có k�
 - **Mục tiêu**: cây mục tiêu năm / 3 tháng / tuần.
 - **Nhật ký**: khoá bằng PIN, mã hoá trên đĩa.
 - **Ghép máy bằng QR** và đồng bộ trực tiếp qua mạng LAN (cùng Wi-Fi), không qua server.
-- **Sao lưu** ra file mã hoá, **tự cập nhật** từ GitHub Releases, **xuất báo cáo lỗi**.
+- **Sao lưu** ra file mã hoá, **xuất báo cáo lỗi**; trên Android có **tự cập nhật** từ GitHub Releases
+  (Windows chưa có, cài bản mới bằng tay).
 - Trên Android có thêm **widget màn hình chính** và đồng bộ nền.
 
 ## Nền tảng và đặc điểm
 
 | Mục | Giá trị |
 |---|---|
-| Nền tảng | Windows 10+ x64 (installer `.exe`), Android 10+ (`.apk`) |
+| Nền tảng | Windows 10+ x64 (installer `.exe`), Android 7+ (`.apk`, `minSdk 24`; spec gốc ghi 10+) |
 | Định danh | `app.selfmanager.desktop` (Windows), `app.selfmanager.android` (Android) |
 | Stack | Tauri 2 · UI Svelte 5 + TypeScript · core Rust · SQLite · một ít Kotlin cho Android |
 | Dữ liệu | Chỉ nằm trên máy người dùng (local-first). Không tài khoản, không cloud, không analytics |
