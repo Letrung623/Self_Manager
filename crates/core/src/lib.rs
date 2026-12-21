@@ -3,6 +3,7 @@ pub mod backup;
 pub mod crypto;
 pub mod db;
 pub mod diary;
+pub mod errlog;
 pub mod error;
 pub mod goals;
 pub mod import;
