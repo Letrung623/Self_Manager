@@ -6,6 +6,7 @@
 .EXAMPLE
   ./scripts/android.ps1 build                    # emulator (x86_64) debug APK
   ./scripts/android.ps1 build -Target aarch64    # real phone (arm64) debug APK
+  ./scripts/android.ps1 build -Version 0.1.1     # same, reporting another app version (update tests)
   ./scripts/android.ps1 install                  # install the last built APK on the one adb device
   ./scripts/android.ps1 attach                   # open the app and attach playwright-cli session "phone"
   ./scripts/android.ps1 detach
@@ -14,7 +15,8 @@ param(
   [Parameter(Mandatory, Position = 0)][ValidateSet('build', 'install', 'attach', 'detach')][string]$Action,
   [ValidateSet('x86_64', 'aarch64')][string]$Target = 'x86_64',
   [string]$Session = 'phone',
-  [int]$Port = 9223
+  [int]$Port = 9223,
+  [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,7 +52,13 @@ switch ($Action) {
     $log = Join-Path $root "target\android-build-$Target.log"
     Push-Location (Join-Path $root 'crates\app')
     try {
-      Invoke-Native { npx.cmd --prefix ../../ui tauri android build --debug --apk --target $Target --ci } | Set-Content -Encoding utf8 $log
+      $extra = @()
+      if ($Version) {
+        $cfg = Join-Path $root 'target\android-version.json'
+        [IO.File]::WriteAllText($cfg, "{`"version`": `"$Version`"}")
+        $extra = @('--config', $cfg)
+      }
+      Invoke-Native { npx.cmd --prefix ../../ui tauri android build --debug --apk --target $Target --ci @extra } | Set-Content -Encoding utf8 $log
       if ($LASTEXITCODE -ne 0) { throw "Android build failed; see $log" }
     } finally { Pop-Location }
     New-Item -ItemType Directory -Force $apkDir | Out-Null

@@ -25,6 +25,19 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // Release signing: the owner's key stays outside the repository. scripts/release-android.ps1
+    // sets these variables for one build only.
+    val releaseKeystore = System.getenv("SM_KEYSTORE")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("SM_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SM_KEY_ALIAS") ?: "selfmanager"
+                keyPassword = System.getenv("SM_KEY_PASSWORD") ?: System.getenv("SM_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
@@ -39,6 +52,9 @@ android {
             }
         }
         getByName("release") {
+            if (releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                enable = true
             }
