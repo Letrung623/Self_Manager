@@ -1,0 +1,137 @@
+---
+summary: Bố cục vỏ desktop và vỏ điện thoại, cách chọn vỏ, kéo thả cùng cách thay thế bằng chạm/bàn phím, và chuyển động đang dùng.
+code: [ui/src/Root.svelte, ui/src/lib/shell.ts, ui/src/App.svelte, ui/src/mobile/MobileApp.svelte, ui/src/mobile/route.ts, ui/src/mobile/TodayScreen.svelte, ui/src/mobile/moveTask.ts, ui/src/mobile/CalendarScreen.svelte, ui/src/mobile/MoreScreen.svelte, ui/src/mobile/BottomSheet.svelte, ui/src/pages/ActuallyOutputPage.svelte, ui/src/pages/PomodoroPage.svelte, ui/src/base.css]
+related: [principles.md, components.md, shape-type-spacing.md, accessibility.md]
+---
+# Bố cục và chuyển động
+
+## 1. Chọn vỏ (shell)
+
+[`Root.svelte`](../../ui/src/Root.svelte) hỏi core nền tảng (`api.appState().platform`, thử lại tới 20 lần
+cách 100ms khi Android khởi động nguội) rồi gọi `chooseShell` trong
+[`lib/shell.ts`](../../ui/src/lib/shell.ts):
+
+- `platform === 'android'` → vỏ điện thoại [`MobileApp.svelte`](../../ui/src/mobile/MobileApp.svelte).
+- Còn lại → vỏ desktop [`App.svelte`](../../ui/src/App.svelte).
+- Chỉ ở bản dev (Vite dev server): `localStorage['sm-mobile'] = '1'` ép vỏ điện thoại trên Windows
+  để thử. Bản build bỏ qua cờ này.
+
+Vỏ **không** đổi theo độ rộng cửa sổ. Cửa sổ desktop hẹp (≤ 900px) chỉ làm bố cục desktop gọn lại.
+
+## 2. Vỏ desktop
+
+```
+┌────────────┬──────────────────────────────────────────────┐
+│ .thanh-ben │ .dau-trang (sticky): ngày · Tuần N | đồng bộ, ⏱ n/4 phiên │
+│  236px     ├──────────────────────────────────────────────┤
+│  logo      │ .trang: .tieu-de-trang, rồi thẻ/lưới của trang │
+│  menu …    │                                              │
+│  Cài đặt ↓ │                                              │
+└────────────┴──────────────────────────────────────────────┘
+```
+
+- `.khung-trang`: lưới `236px 1fr`. Thanh bên sticky cao 100vh, nền trắng, viền phải.
+- Menu `.muc-menu` (biểu tượng ký tự + chữ). Mục đang chọn: nền `--nhan`. "Cài đặt" là `.muc-menu-day`
+  nằm đáy, có đường chia phía trên.
+
+| Mục menu | `data-id` | Trang |
+|---|---|---|
+| ◩ Actually Output | `menu-actually-output` | `ActuallyOutputPage` (trang mở đầu) |
+| ⏱ Pomodoro | `menu-pomodoro` | `PomodoroPage` |
+| ▦ Thời khóa biểu | `menu-thoi-khoa-bieu` | `TimetablePage` (3 bước: nhập → rà soát & sửa → xem tuần) |
+| 🧭 Lộ trình dài hạn | `menu-lo-trinh` | `RoadmapPage` |
+| ◎ Mục tiêu | `menu-muc-tieu` | `GoalsPage` |
+| ✎ Nhật ký | `menu-nhat-ky` | `DiaryPage` |
+| ⚙ Cài đặt | `menu-cai-dat` | `SettingsPage` |
+
+- Đầu trang: `#ngay-hom-nay`, chip đồng bộ `#trang-thai-dong-bo` (đèn + chữ), chip `#chip-dem-pomo`
+  (bấm → Pomodoro).
+- Chuyển trang: đổi `currentPage`, cuộn về đầu. Rời Nhật ký đang sửa dở → `askConfirm` "Bỏ thay đổi?";
+  rời Nhật ký thì lưu nháp và khoá.
+- **≤ 900px:** thanh bên thành ngăn kéo `position: fixed` (z 40, rộng 260px), mở/đóng bằng nút ☰
+  `#nut-mo-menu`; mọi bố cục nhiều cột về 1 cột; cột nhập nhanh lên đầu (`order: -1`).
+- Trang thêm mới: thêm vào `PageKey`, thêm một `.muc-menu` với `data-id="menu-<tên>"`, render trong
+  `<main class="vung-chinh">`.
+
+## 3. Vỏ điện thoại
+
+```
+┌──────────────────────────────┐
+│ .dau: logo · "Thứ Tư, 16/12" │  ← safe-area trên
+│        Tuần 51 · đã đồng bộ  [⏱ n/4 phiên] │
+├──────────────────────────────┤
+│ main.cuon (cuộn dọc)          │
+│   màn của tab đang chọn       │
+├──────────────────────────────┤
+│ nav.tab: AO | Pomodoro | Lịch | Thêm │  ← safe-area dưới
+└──────────────────────────────┘
+```
+
+- Gốc `.dt-app` cố định toàn màn (`position: fixed; inset: 0`), cột flex. Mọi CSS điện thoại nằm dưới
+  `.dt-app` nên không lọt sang desktop.
+- **4 tab** (từ `TABS` trong [`route.ts`](../../ui/src/mobile/route.ts)), icon SVG nét + chữ:
+
+| Tab | `data-id` | Nội dung |
+|---|---|---|
+| Actually Output | `tab-hom-nay` | [`TodayScreen`](../../ui/src/mobile/TodayScreen.svelte): ma trận dạng bảng vuốt |
+| Pomodoro | `tab-pomodoro` | `PomodoroPage` desktop nhúng trong `.nhung` |
+| Lịch | `tab-lich` | [`CalendarScreen`](../../ui/src/mobile/CalendarScreen.svelte): "Xem lịch" / "Rà soát & sửa", dải 7 ngày |
+| Thêm | `tab-them` | [`MoreScreen`](../../ui/src/mobile/MoreScreen.svelte): Mục tiêu, Lộ trình dài hạn, Nhật ký, Cài đặt |
+
+- Tab đang chọn: `aria-current="page"`, chữ `--chu`, icon nằm trong viên `--nhan`.
+- Trang trong "Thêm" là **trang desktop nhúng** trong `.nhung.trang-con`, có nút "← Thêm"
+  (`#nut-ve-them`). Vì nhúng, các trang này phải chạy tốt ở bề rộng điện thoại (luật ≤ 900px).
+- Màn riêng của điện thoại dùng `BottomSheet` thay hộp thoại; trang desktop nhúng vẫn dùng
+  `.o-bat-len` (z 60).
+- Toast điện thoại nằm trên thanh tab.
+
+**Khi thêm màn mới cho điện thoại:** nếu dùng thường xuyên → cân nhắc màn riêng trong `ui/src/mobile/`;
+nếu ít dùng → thêm vào `MORE_PAGES` (trang desktop nhúng) với `data-id="di-<tên>"`.
+
+## 4. Kéo thả và cách thay thế
+
+Kéo thả **luôn có đường thay thế** bằng chạm và bàn phím. Bảng dưới là hiện trạng:
+
+| Chỗ | Kéo thả | Thay thế |
+|---|---|---|
+| Ma trận desktop | HTML5 `draggable` trên `.the-viec`, `.manh-nhap`, `.dong-xong`; thả vào `.o-ma-tran` | Nút màu `.chuyen-o` (4 ô, có `title` "Chuyển sang …"): hiện khi ≤ 900px **hoặc** khi thẻ có focus bên trong (`:focus-within`) |
+| Thả vào Quan trọng / Không QT | — | Hỏi hạn chót qua hộp `#o-chon-han` ("Đưa vào ô") |
+| Khu đã xong desktop | Kéo lên ô | Nút "↩ Hoàn lại", bỏ tick |
+| Việc nhỏ Pomodoro | Kéo dòng `.dong-viec-nho` để sắp thứ tự | Nút ↑ ↓ `.len-xuong`: **chỉ hiện khi ≤ 900px** |
+| Ma trận điện thoại | Pointer events: giữ chip "chờ xếp", kéo ≥ 8px thì thành kéo; thả lên bảng đang mở hoặc lên tab ô (`data-drop-board`). Bóng kéo `.bong-keo` theo ngón tay | Chạm chip → sheet "Xếp vào ô nào?"; nút ⋯ trên việc → sheet "Chuyển sang ô nào?" |
+| Nhập TKB | Thả file/ảnh vào `.vung-tha-file` | Nút "Chọn file" / "Chọn ảnh" |
+
+Quy tắc khi làm kéo thả mới:
+- Desktop dùng HTML5 drag & drop như ma trận; điện thoại dùng pointer events + `setPointerCapture`
+  như `TodayScreen` (HTML5 drag không chạy trên cảm ứng).
+- Ngưỡng bắt đầu kéo 8px (`DRAG_START_PX`); sau khi kéo/vuốt thì nuốt cú click kế tiếp trong 400ms
+  để không mở nhầm việc.
+- Phải có nút/lệnh làm cùng việc, đến được bằng Tab và bằng chạm. Ẩn tay nắm ⋮⋮ trên màn hẹp.
+- Vùng thả đang được nhắm: viền/khung nét đứt theo màu đích (mẫu `.tha-vao` trong `TodayScreen`).
+
+## 5. Vuốt chuyển bảng (điện thoại)
+
+`swipeBoard` trong [`moveTask.ts`](../../ui/src/mobile/moveTask.ts): vuốt ngang ≥ 50px
+(`SWIPE_MIN_PX`) và độ lệch ngang ≥ 1.5 lần độ lệch dọc thì sang bảng kế (trái → bảng sau).
+Thứ tự bảng: Deadline → Quan trọng → Không QT → Nhờ người. Hàng tab ô phía trên (`role="tablist"`) là
+cách thay thế bằng chạm. Vuốt dọc vẫn là cuộn trang.
+
+## 6. Chuyển động
+
+Chuyển động ít, ngắn (≤ 0.22s), chỉ để chỉ hướng hoặc phản hồi:
+
+| Chỗ | Hiệu ứng | Thời gian |
+|---|---|---|
+| `.nut`, `.nut-vang` hover | Lún xuống 1px, bóng cứng ngắn lại (không có transition) | tức thì |
+| `.cong-tac` | Nền + núm trượt | 0.15s |
+| Mũi tên mục tiêu `.mui-ten` | Xoay 90° khi mở `details` | 0.15s |
+| Tab điện thoại `.bt` | Đổi nền | 0.15s |
+| Đổi bảng ma trận điện thoại | Svelte `fly` ngang 40px theo hướng vuốt | 160ms (0 khi không có hướng) |
+| Bảng ma trận khi kéo | Chuyển `box-shadow`/viền | 0.2s |
+| `BottomSheet` | Lớp phủ mờ dần (`hien`) + tấm trượt lên (`len`, ease-out) | 0.18s / 0.22s |
+| Vòng Pomodoro | Cập nhật `stroke-dashoffset` mỗi nhịp, không animation CSS | — |
+
+- `prefers-reduced-motion: reduce` **chỉ được tôn trọng trong vỏ điện thoại** (`mobile.css` tắt mọi
+  animation/transition dưới `.dt-app`). Vỏ desktop chưa có luật này.
+- Không dùng animation lặp, nhấp nháy, hay chuyển trang có hiệu ứng. Đổi trang là thay ngay.
+- Chuyển động mới: ≤ 0.22s, dùng `ease-out`, và phải tắt được bởi reduced-motion.
