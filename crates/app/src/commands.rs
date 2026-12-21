@@ -5,7 +5,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{Manager, State};
 
-use self_manager_core::error::{AppError, AppResult};
+use self_manager_core::errlog::{self, ErrorEvent, ErrorLog, ErrorSource};
+use self_manager_core::error::{AppError, AppResult, ErrorCode};
 use self_manager_core::goals::{Goal, GoalLevel};
 use self_manager_core::penalties::Penalty;
 use self_manager_core::pomodoro::{SmallTaskList, SmallTaskPatch, Timer};
@@ -20,6 +21,7 @@ use self_manager_core::timetable::{
 
 pub struct AppCoreState {
     pub svc: Arc<CoreService>,
+    pub errors: Arc<ErrorLog>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -596,6 +598,71 @@ pub async fn system_openSettings(
     input: SystemOpenSettingsInput,
 ) -> Result<Value, AppError> {
     state.svc.system_open_settings(&input.kind)?;
+    Ok(json!({}))
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PageErrorSource {
+    Command,
+    Ui,
+}
+
+/// What the page may report about a failure. Unknown fields (a message, say) reject
+/// the whole record; a field that fails its pattern is dropped.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ErrorsRecordInput {
+    pub source: PageErrorSource,
+    #[serde(default, deserialize_with = "errlog::de_command")]
+    pub command: Option<String>,
+    #[serde(default, deserialize_with = "errlog::de_code")]
+    pub code: Option<ErrorCode>,
+    #[serde(default, deserialize_with = "errlog::de_reason")]
+    pub reason: Option<String>,
+    #[serde(default, deserialize_with = "errlog::de_location")]
+    pub location: Option<String>,
+}
+
+impl ErrorsRecordInput {
+    pub fn into_event(self, at_ms: i64) -> ErrorEvent {
+        ErrorEvent {
+            at_ms,
+            source: match self.source {
+                PageErrorSource::Command => ErrorSource::Command,
+                PageErrorSource::Ui => ErrorSource::Ui,
+            },
+            command: self.command,
+            code: self.code,
+            reason: self.reason,
+            location: self.location,
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn errors_record(
+    state: State<'_, AppCoreState>,
+    input: ErrorsRecordInput,
+) -> Result<Value, AppError> {
+    state.errors.record(&input.into_event(chrono::Utc::now().timestamp_millis()));
+    Ok(json!({}))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ErrorsExportInput {
+    pub destination: String,
+}
+
+#[tauri::command]
+pub async fn errors_export(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: ErrorsExportInput,
+) -> Result<Value, AppError> {
+    let text = crate::errors::report(&state.errors, app.package_info().version.to_string());
+    crate::errors::write_report(&app, &input.destination, &text)?;
     Ok(json!({}))
 }
 

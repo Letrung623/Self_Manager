@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod errors;
 pub mod platform;
 pub mod reading;
 pub mod update;
@@ -18,6 +19,7 @@ use crate::platform::{
 };
 use crate::reading::PdfiumReader;
 use crate::web::HttpsWeb;
+use self_manager_core::errlog::ErrorLog;
 use self_manager_core::platform::{OsRandom, Platform, SystemClock};
 use self_manager_core::pomodoro::TimerStatus;
 use self_manager_core::service::CoreService;
@@ -55,6 +57,7 @@ pub fn run() {
         builder = builder
             .plugin(tauri_plugin_barcode_scanner::init())
             .plugin(tauri_plugin_opener::init())
+            .plugin(tauri_plugin_fs::init())
             .plugin(crate::update::android::init());
     }
     builder
@@ -69,6 +72,8 @@ pub fn run() {
                 .app_data_dir()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
             let data_dir = test_data_dir().unwrap_or(data_dir);
+            let errors = Arc::new(ErrorLog::new(&data_dir));
+            crate::errors::install_panic_hook(errors.clone());
             let db_path = data_dir.join("selfmanager.db");
 
             let reading = handle.path().resource_dir().unwrap_or_default().join("resources/reading");
@@ -106,7 +111,7 @@ pub fn run() {
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
             let svc = Arc::new(svc);
 
-            app.manage(AppCoreState { svc: svc.clone() });
+            app.manage(AppCoreState { svc: svc.clone(), errors });
 
             // Android 13+ blocks notifications until the owner allows them; the Pomodoro bell
             // is one, so ask once at start. Later starts see the saved answer and skip this.
@@ -297,6 +302,8 @@ pub fn run() {
             commands::backup_export,
             commands::backup_inspect,
             commands::backup_restore,
+            commands::errors_record,
+            commands::errors_export,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

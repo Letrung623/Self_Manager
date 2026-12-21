@@ -49,10 +49,53 @@ async function call<T>(cmd: string, input?: Record<string, unknown>): Promise<T>
     return customTransport<T>(cmd, input);
   }
   const wire = cmd.replace(/\./g, '_');
-  if (input !== undefined) {
-    return invoke<T>(wire, { input });
+  try {
+    return await invoke<T>(wire, input !== undefined ? { input } : {});
+  } catch (err) {
+    recordError({
+      source: 'command',
+      command: snakeCase(cmd),
+      ...(isAppError(err) ? { code: err.code, reason: err.details.reason } : {})
+    });
+    throw err;
   }
-  return invoke<T>(wire, {});
+}
+
+/** `smallTask.setDone` -> `small_task.set_done`, `TypeError` -> `type_error`. */
+function snakeCase(s: string): string {
+  return s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+}
+
+/** Fire and forget: the error log must never delay or change what the page sees. */
+function recordError(input: Record<string, unknown>) {
+  invoke('errors_record', { input }).catch(() => {});
+}
+
+/** Only the script's file name and position: never the message or the full URL. */
+export function scriptLocation(url: string, line: number, col: number): string | undefined {
+  const file = url.split(/[?#]/)[0].split(/[\\/]/).pop();
+  return file ? `${file}:${line}:${col}` : undefined;
+}
+
+/** Position of the top stack frame. The stack starts with `Name: message`, which may span lines. */
+export function stackLocation(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !error.stack) return undefined;
+  const header = String(error).split('\n').length;
+  for (const line of error.stack.split('\n').slice(header)) {
+    const m = line.match(/^\s+at\s.*?([^\s(]+):(\d+):(\d+)\)?\s*$/);
+    if (m) return scriptLocation(m[1], Number(m[2]), Number(m[3]));
+  }
+  return undefined;
+}
+
+/** An app error rejection is already recorded by `call`. */
+export function recordUiError(error: unknown, location?: string) {
+  if (customTransport || isAppError(error)) return;
+  recordError({
+    source: 'ui',
+    ...(error instanceof Error ? { reason: snakeCase(error.name) } : {}),
+    ...(location ? { location } : {})
+  });
 }
 
 export function isAppError(err: unknown): err is AppError {
@@ -236,6 +279,9 @@ export const api = {
     call<TimetableImportResponse>('timetable.importAi', { source, pin }),
   timetableImportAgent: (source: string) =>
     call<TimetableImportResponse>('timetable.importAgent', { source }),
+
+  errorsExport: (destination: string) =>
+    call<Record<string, never>>('errors.export', { destination }),
 
   backupExport: (password: string, destination: string) =>
     call<{ warning: 'none' | 'no_recovery_code' }>('backup.export', { password, destination }),

@@ -205,6 +205,20 @@
     }
   }
 
+  async function exportErrorReport() {
+    const today = toLocalInputDate(Date.now());
+    const dest = await api.pickSaveFile(`SelfManager-bao-cao-loi-${today}.txt`, [
+      { name: 'Văn bản', extensions: ['txt'] }
+    ]);
+    if (!dest || typeof dest !== 'string') return;
+    try {
+      await api.errorsExport(dest);
+      showToast('Đã lưu báo cáo lỗi ra file');
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
   async function pickRestoreFile() {
     const src = await api.pickFile([
       { name: 'Self Manager Backup', extensions: ['smbackup'] }
@@ -393,6 +407,16 @@
             }}
           >Lưu bản dự phòng ra file</button>
           <button class="nut-phu" data-id="cd-khoi-phuc-sao-luu" onclick={pickRestoreFile}>Khôi phục từ file</button>
+        </div>
+      </section>
+
+      <section class="the rong" data-id="cd-bao-loi" data-feature="cai-dat">
+        <div class="the-tieu-de">
+          <h2>Báo lỗi</h2>
+          <span class="nho">Chỉ gồm phiên bản, hệ điều hành, giờ và mã lỗi · không có nội dung của bạn · file nằm trên máy, app không gửi đi đâu</span>
+        </div>
+        <div class="hang">
+          <button class="nut-phu" data-id="cd-xuat-bao-cao-loi" onclick={exportErrorReport}>Xuất báo cáo lỗi</button>
         </div>
       </section>
 
