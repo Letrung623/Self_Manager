@@ -4,7 +4,7 @@ import Root from '../Root.svelte';
 import DevicePairing from '../components/DevicePairing.svelte';
 import MobileApp from '../mobile/MobileApp.svelte';
 import TodayScreen from '../mobile/TodayScreen.svelte';
-import { checkMove } from '../mobile/moveTask';
+import { checkMove, swipeBoard } from '../mobile/moveTask';
 import DiaryPage from '../pages/DiaryPage.svelte';
 import { setApiTransport } from '../lib/api';
 import { fromLocalDateAndTime } from '../lib/format';
@@ -18,6 +18,15 @@ vi.mock('@tauri-apps/plugin-barcode-scanner', () => ({
   requestPermissions: async () => 'granted',
   scan: async () => ({ content: 'sm-pair:abc', format: 'QR_CODE', bounds: null })
 }));
+
+// jsdom has no Web Animations API; Svelte transitions need element.animate.
+if (!Element.prototype.animate) {
+  Element.prototype.animate = function () {
+    const anim = { onfinish: null as null | (() => void), cancel() {}, finished: Promise.resolve() };
+    queueMicrotask(() => anim.onfinish?.());
+    return anim as unknown as Animation;
+  };
+}
 
 afterEach(() => {
   cleanup();
@@ -207,6 +216,92 @@ describe('Move sheet', () => {
     });
     await waitFor(() => expect(toastState.message).toBe('Còn dưới 3 ngày nên việc vào thẳng ô Deadline'));
     expect(byId('sheet-chuyen-o')).toBeNull();
+  });
+});
+
+describe('Swipe and drag on Hôm nay', () => {
+  const selected = () => document.querySelector('[data-id^="tab-o-"][aria-selected="true"]')?.getAttribute('data-id');
+
+  it('turns a horizontal swipe into the next or previous board', () => {
+    expect(swipeBoard('deadline', -80, 5)).toBe('important');
+    expect(swipeBoard('important', 80, 5)).toBe('deadline');
+    expect(swipeBoard('delegated', -80, 0)).toBeNull();
+    expect(swipeBoard('deadline', 80, 0)).toBeNull();
+    // Short or mostly vertical moves are taps and scrolls.
+    expect(swipeBoard('deadline', -30, 0)).toBeNull();
+    expect(swipeBoard('deadline', -80, 70)).toBeNull();
+  });
+
+  it('switches board when the list is swiped, without opening the task under the finger', async () => {
+    const t = task('t9', 'Viết báo cáo', { quadrant: 'deadline' });
+    const core = fakeCore({ 'task.list': () => ({ ...emptyTasks, deadline: [t] }) });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('mo-viec-t9')).toBeTruthy());
+    expect(selected()).toBe('tab-o-deadline');
+
+    const row = byId('mo-viec-t9')!;
+    await fireEvent.pointerDown(row, { clientX: 300, clientY: 200, pointerId: 1 });
+    await fireEvent.pointerUp(row, { clientX: 180, clientY: 210, pointerId: 1 });
+    await fireEvent.click(row);
+    expect(selected()).toBe('tab-o-quan-trong');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await fireEvent.pointerDown(byId('khu-ma-tran')!, { clientX: 100, clientY: 200, pointerId: 2 });
+    await fireEvent.pointerUp(byId('khu-ma-tran')!, { clientX: 220, clientY: 200, pointerId: 2 });
+    expect(selected()).toBe('tab-o-deadline');
+    expect(core.inputsOf('task.move')).toEqual([]);
+  });
+
+  async function dragChipOnto(chip: HTMLElement, target: HTMLElement) {
+    // jsdom does no layout, so say which element is under the finger.
+    document.elementFromPoint = () => target;
+    await fireEvent.pointerDown(chip, { clientX: 50, clientY: 600, pointerId: 3, button: 0 });
+    await fireEvent.pointerMove(chip, { clientX: 60, clientY: 400, pointerId: 3 });
+    expect(byId('bong-keo')?.textContent).toBe(chip.textContent);
+    await fireEvent.pointerUp(chip, { clientX: 60, clientY: 300, pointerId: 3 });
+    await fireEvent.click(chip);
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+  }
+
+  it('asks a due date when a waiting task is dropped on Quan trọng', async () => {
+    const waiting = task('t1', 'Gửi CV thực tập');
+    const core = fakeCore({ 'task.list': () => ({ ...emptyTasks, inbox: [waiting] }) });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('cho-xep-t1')).toBeTruthy());
+
+    await dragChipOnto(byId('cho-xep-t1')!, byId('tab-o-quan-trong')!);
+    expect(screen.getByRole('dialog', { name: 'Xếp vào ô nào?' })).toBeTruthy();
+    expect(byId('s-o-quan-trong')!.getAttribute('aria-pressed')).toBe('true');
+    expect((byId('s-gio') as HTMLInputElement).value).toBe('21:00');
+    expect(core.inputsOf('task.move')).toEqual([]);
+  });
+
+  it('moves a waiting task dropped on Nhờ người straight away', async () => {
+    const waiting = task('t1', 'Nhờ An in tài liệu');
+    const core = fakeCore({
+      'task.list': () => ({ ...emptyTasks, inbox: [waiting] }),
+      'task.move': ({ quadrant }) => ({ ...waiting, quadrant })
+    });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('cho-xep-t1')).toBeTruthy());
+
+    await dragChipOnto(byId('cho-xep-t1')!, byId('tab-o-nho')!);
+    await waitFor(() => expect(core.inputsOf('task.move')).toHaveLength(1));
+    expect(core.inputsOf('task.move')[0]).toMatchObject({ id: 't1', quadrant: 'delegated' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(toastState.message).toBe('Đã xếp vào ô Nhờ người khác'));
+    expect(selected()).toBe('tab-o-nho');
+  });
+
+  it('still opens the sheet on a plain tap', async () => {
+    fakeCore({ 'task.list': () => ({ ...emptyTasks, inbox: [task('t1', 'Đọc chương 3')] }) });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('cho-xep-t1')).toBeTruthy());
+    const chip = byId('cho-xep-t1')!;
+    await fireEvent.pointerDown(chip, { clientX: 50, clientY: 600, pointerId: 4, button: 0 });
+    await fireEvent.pointerUp(chip, { clientX: 51, clientY: 601, pointerId: 4 });
+    await fireEvent.click(chip);
+    expect(screen.getByRole('dialog', { name: 'Xếp vào ô nào?' })).toBeTruthy();
   });
 });
 

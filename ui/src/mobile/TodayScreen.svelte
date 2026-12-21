@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { fly } from 'svelte/transition';
   import { api, errorMessage } from '../lib/api';
   import {
     formatDueShort,
@@ -17,7 +18,7 @@
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Penalty, Task, TaskListResponse } from '../lib/types';
   import BottomSheet from './BottomSheet.svelte';
-  import { BOARDS, BOARD_IDS, DEFAULT_DUE_TIME, checkMove, needsDue, type Board } from './moveTask';
+  import { BOARDS, BOARD_IDS, DEFAULT_DUE_TIME, checkMove, needsDue, swipeBoard, type Board } from './moveTask';
 
   type Sheet =
     | { kind: 'move'; task: Task }
@@ -40,6 +41,17 @@
   let doneOpen = $state(false);
   let nowMs = $state(Date.now());
   let sheet = $state<Sheet | null>(null);
+  /** -1 or 1: which side the next board slides in from. */
+  let slideFrom = $state(0);
+
+  // Swipe the board left/right, and drag a waiting task onto a board.
+  let swipeStart: { x: number; y: number } | null = null;
+  let drag = $state<{ task: Task; x0: number; y0: number; x: number; y: number; moved: boolean; over: Board | null } | null>(null);
+  /** The click that ends a swipe or a drag must not also open a task. A touch that moved may
+   * fire no click at all, so this is a short window rather than a flag. */
+  let swallowClicksUntil = 0;
+  const swallowNextClick = () => (swallowClicksUntil = performance.now() + 400);
+  const DRAG_START_PX = 8;
 
   // Move sheet "Chuyển sang ô nào?"
   let mvTitle = $state('');
@@ -107,6 +119,87 @@
     }
   }
 
+  function showBoard(next: Board) {
+    const step = BOARDS.findIndex((b) => b.key === next) - BOARDS.findIndex((b) => b.key === chosen);
+    slideFrom = Math.sign(step);
+    chosen = next;
+  }
+
+  function onBoardPointerDown(e: PointerEvent) {
+    swipeStart = drag ? null : { x: e.clientX, y: e.clientY };
+  }
+
+  function onBoardPointerUp(e: PointerEvent) {
+    if (!swipeStart) return;
+    const next = swipeBoard(chosen, e.clientX - swipeStart.x, e.clientY - swipeStart.y);
+    swipeStart = null;
+    if (next) {
+      swallowNextClick();
+      showBoard(next);
+    }
+  }
+
+  function onClickCapture(e: MouseEvent) {
+    if (performance.now() > swallowClicksUntil) return;
+    e.stopPropagation();
+    e.preventDefault();
+  }
+
+  function boardAt(x: number, y: number): Board | null {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop-board]');
+    return (el?.dataset.dropBoard as Board | undefined) ?? null;
+  }
+
+  function onChipPointerDown(e: PointerEvent, task: Task) {
+    if (e.button !== 0) return;
+    try {
+      // Keep receiving the moves once the finger leaves the chip.
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // The pointer is already gone (released before this ran): nothing to capture.
+    }
+    drag = { task, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, over: null };
+  }
+
+  function onChipPointerMove(e: PointerEvent) {
+    if (!drag) return;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (!drag.moved && Math.hypot(drag.x - drag.x0, drag.y - drag.y0) >= DRAG_START_PX) drag.moved = true;
+    if (drag.moved) drag.over = boardAt(drag.x, drag.y);
+  }
+
+  function onChipPointerUp(e: PointerEvent) {
+    if (!drag) return;
+    const { task, moved } = drag;
+    const target = moved ? boardAt(e.clientX, e.clientY) : null;
+    drag = null;
+    if (!moved) return;
+    swallowNextClick();
+    if (target) dropOn(task, target);
+  }
+
+  /** Same rule as the desktop: Quan trọng and Không QT ask for a due date first. */
+  async function dropOn(task: Task, target: Board) {
+    if (needsDue(target)) {
+      openMove(task);
+      mvTarget = target;
+      return;
+    }
+    try {
+      const res = await api.taskMove(task.id, target);
+      if (res.quadrant !== 'inbox') showBoard(res.quadrant);
+      showToast(
+        res.quadrant !== target
+          ? 'Còn dưới 3 ngày nên việc vào thẳng ô Deadline'
+          : `Đã xếp vào ô ${quadrantLabel(res.quadrant)}`
+      );
+      await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
   function openMove(task: Task) {
     mvTitle = task.title;
     mvTarget = task.quadrant === 'inbox' ? chosen : task.quadrant;
@@ -131,7 +224,7 @@
       if (title !== task.title) await api.taskUpdate(task.id, { title });
       const res = await api.taskMove(task.id, mvTarget, check.dueAt);
       sheet = null;
-      if (res.quadrant !== 'inbox') chosen = res.quadrant;
+      if (res.quadrant !== 'inbox') showBoard(res.quadrant);
       showToast(
         res.quadrant !== mvTarget
           ? 'Còn dưới 3 ngày nên việc vào thẳng ô Deadline'
@@ -247,7 +340,7 @@
   }
 </script>
 
-<section class="trang-dt" data-page data-id="trang-hom-nay" data-feature="actually-output">
+<section class="trang-dt" data-page data-id="trang-hom-nay" data-feature="actually-output" onclickcapture={onClickCapture}>
   <div class="tieu-de"><h1>Hôm nay</h1><p>Chỉ ghi việc có đầu ra kiểm chứng được.</p></div>
 
   {#if oldestPenalty}
@@ -267,21 +360,36 @@
     </button>
   {/if}
 
-  <div class="ma-tran" style="--m:{board.color};--mn:{board.light}" data-id="khu-ma-tran">
+  <div
+    class="ma-tran"
+    class:dang-keo={drag?.moved}
+    class:tha-vao={drag?.moved && drag.over === chosen}
+    style="--m:{board.color};--mn:{board.light}"
+    data-id="khu-ma-tran"
+    role="group"
+    aria-label="Các ô việc, vuốt trái hoặc phải để đổi ô"
+    data-drop-board={chosen}
+    onpointerdown={onBoardPointerDown}
+    onpointerup={onBoardPointerUp}
+    onpointercancel={() => (swipeStart = null)}
+  >
     <div class="phan-o" role="tablist" data-id="chuyen-o">
       {#each BOARDS as b (b.key)}
         <button
           role="tab"
           aria-selected={b.key === chosen}
           class:chon={b.key === chosen}
+          class:tha-vao={drag?.moved && drag.over === b.key}
           style="--mau:{b.color}"
           data-id="tab-o-{BOARD_IDS[b.key]}"
-          onclick={() => (chosen = b.key)}
+          data-drop-board={b.key}
+          onclick={() => showBoard(b.key)}
         ><i>{data[b.key].length}</i>{b.short}</button>
       {/each}
     </div>
     <div class="dau-o"><h2>{board.label}</h2><span>{tasks.length} việc</span></div>
-    <div class="ds-viec" data-id="ds-viec">
+    {#key chosen}
+    <div class="ds-viec" data-id="ds-viec" in:fly={{ x: slideFrom * 40, duration: slideFrom ? 160 : 0 }}>
       {#each tasks as task (task.id)}
         <div class="viec" style="--mau:{board.color}" data-id="viec-{task.id}">
           <button class="hop" data-id="nut-xong-{task.id}" aria-label="Đánh dấu xong “{task.title}”" onclick={() => complete(task)}><span></span></button>
@@ -308,10 +416,11 @@
         <div class="rong">Ô này trống. Thêm việc ở Nhập nhanh nhé.</div>
       {/each}
     </div>
+    {/key}
   </div>
 
   <div class="the-dt nhap-nhanh" data-id="khoi-nhap-nhanh">
-    <div class="hang-dau"><h3>Nhập nhanh</h3><span>chạm việc chờ để xếp ô</span></div>
+    <div class="hang-dau"><h3>Nhập nhanh</h3><span>chạm để chọn ô, hoặc kéo lên ô muốn xếp</span></div>
     <form class="nhap" onsubmit={addQuick}>
       <input
         class="o"
@@ -326,11 +435,23 @@
     {#if data.inbox.length > 0}
       <div class="cho-xep" data-id="ds-cho-xep">
         {#each data.inbox as item (item.id)}
-          <button data-id="cho-xep-{item.id}" onclick={() => openMove(item)}>{item.title}</button>
+          <button
+            data-id="cho-xep-{item.id}"
+            class:dang-keo={drag?.moved && drag.task.id === item.id}
+            onclick={() => openMove(item)}
+            onpointerdown={(e) => onChipPointerDown(e, item)}
+            onpointermove={onChipPointerMove}
+            onpointerup={onChipPointerUp}
+            onpointercancel={() => (drag = null)}
+          >{item.title}</button>
         {/each}
       </div>
     {/if}
   </div>
+
+  {#if drag?.moved}
+    <div class="bong-keo" data-id="bong-keo" style="left:{drag.x}px;top:{drag.y}px" aria-hidden="true">{drag.task.title}</div>
+  {/if}
 
   <button class="da-xong" data-id="nut-da-xong" aria-expanded={doneOpen} onclick={() => (doneOpen = !doneOpen)}>
     <span>✓ Đã xong <span class="so-xong">{data.done_count}</span></span>
@@ -701,7 +822,42 @@
     gap: 6px;
     margin-top: 10px;
   }
+  .ma-tran {
+    touch-action: pan-y;
+  }
+  .ma-tran.dang-keo {
+    outline: 2px dashed var(--m);
+    outline-offset: 3px;
+  }
+  .ma-tran.tha-vao,
+  .phan-o button.tha-vao {
+    outline: 3px solid var(--chu);
+    outline-offset: 2px;
+  }
+  .bong-keo {
+    position: fixed;
+    z-index: 50;
+    transform: translate(-50%, -130%);
+    pointer-events: none;
+    max-width: 70vw;
+    padding: 8px 14px;
+    border-radius: 99px;
+    background: var(--mat);
+    border: 2px solid var(--chu);
+    box-shadow: 3px 3px 0 var(--chu);
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cho-xep button.dang-keo {
+    opacity: 0.4;
+  }
   .cho-xep button {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     border: 1.5px dashed var(--vien2);
     background: var(--mat);
     border-radius: 99px;
