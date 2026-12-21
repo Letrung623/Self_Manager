@@ -13,7 +13,7 @@ the week. File import reads the file on the machine with no network.
 
 ## How to get to it (user POV)
 
-- Choose `Thời khóa biểu` in the sidebar (`[data-id=menu-thoi-khoa-bieu]`). With no active timetable it opens on `Nhập thời khóa biểu`; otherwise choose `[data-id=nut-chinh-sua-tkb]` from the week view.
+- Choose `Thời khóa biểu` in the sidebar (`[data-id=menu-thoi-khoa-bieu]`). With no active timetable it opens on `Nhập thời khóa biểu`; otherwise choose `⟲ Nhập lại lịch` (`[data-id=nut-nhap-lai-lich]`), then `+ Tạo lịch mới` (no `data-id`; use role + name). `[data-id=nut-chinh-sua-tkb]` opens `Rà soát & chỉnh sửa` for the active timetable, not the import screen.
 - Drag a file onto `Kéo file vào đây` (`aria-label="Thả file lịch vào đây"`), or choose `Chọn file` (`[data-id=nut-chon-file]`).
 - Photos go through the `Nhập từ ảnh (AI)` card, which needs [AI picture reading setup](./ai-reading.md).
 
@@ -40,6 +40,7 @@ Preconditions:
 ## Gotchas
 
 - `Chọn file`, `Chọn ảnh` and backup export/restore use native dialogs. Only the drop zones are reachable. The drop path sends the same bytes the app would read, so it exercises the real import.
+- `Xong → Xem lịch` stays disabled while any event has a problem. A `kiểm tra lại giờ` mark is not a problem.
 - Rows are written at import time, before `Xong → Xem lịch`. The review step edits rows that already exist.
 - `setting` has columns `id` and `value`, and `value` is JSON (`"\"…\""`). Compare with `json_extract(value,'$')`.
 - The fixtures in `crates/core/tests/fixtures/` (`list.csv`, `grid.xlsx`, `week.ics`, …) are the known-good inputs.

@@ -79,10 +79,10 @@ the front (it checks the pid is this repo's debug exe) and fails if Windows
 refuses. It changes which window is in front on the desktop, so run it only when
 a step needs focus, and do not click other windows while driving.
 
-`focus` does not always keep the diary open. Once the window has been brought to
-the front, the app can still treat it as in the background and lock again about
-a second after each unlock (open product bug, see the Diary gotchas). A freshly
-started instance that was never focused does not show this.
+`focus` usually keeps the diary open, but once it did not: the app treated the
+window as in the background and locked again about a second after each unlock
+(see the Diary gotchas). Without `focus`, unlocking only works in the first
+60 seconds after `start`.
 
 ## Drive
 

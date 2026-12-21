@@ -45,6 +45,6 @@ Preconditions:
 - `check '[data-id=che-do-ngat-quang]'` times out: the radio input itself is hidden. Click its label instead.
 - Done is stored in `daily_completion` (one row per task per day), not in `small_task`.
 - Phase lengths are in minutes (`tl-chuan-bi`, `tl-lam`, `tl-nghi`). Do not wait for a real phase to end. Prove the state change, not the full countdown.
-- A phase end rings the Windows bell and shows a notification. It is audible on the test machine.
+- A phase end plays the app's own bell sound through Windows and shows a notification. It is audible on the test machine.
 - `timer_state` is a single row (`id = 1`). Read it again after each action. Do not cache it.
 - `Quay lại` (`nut-quay-lai`) also leaves the timer `paused`.

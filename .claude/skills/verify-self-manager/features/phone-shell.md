@@ -30,12 +30,12 @@ Preconditions:
 
 - Fresh instance from `verify.ps1 start`, doctor all `ok`, welcome dialog closed.
 - `playwright-cli -s=a localstorage-set sm-mobile 1`, then `playwright-cli -s=a reload`.
-  Result: `[data-id=khung-dien-thoai]` and `[data-id=thanh-tab]` exist and `[data-id=thanh-ben]` does not.
+  Result: `[data-id=khung-dien-thoai]`, `[data-id=thanh-tab]` and the header logo `[data-id=logo]` exist and `[data-id=thanh-ben]` does not.
 - On a phone: `scripts/android.ps1 attach` and use session `phone` instead (see SKILL.md, Android).
 
 - **Add.** Click `[data-id=tab-hom-nay]`, fill `[data-id=o-nhap-nhanh]` with `Nộp báo cáo điện thoại`, click `[data-id=nut-them-nhanh]`.
   Result: toast `Đã thêm vào chờ xếp` and a chip `[data-id=cho-xep-<task id>]` in `[data-id=ds-cho-xep]`.
-- **Move.** Read the chip's id with `eval`, click it.
+- **Move.** Read the id of the chip whose text is the new title with `eval` (an instance used for other features may hold more chips), click it.
   Result: `[data-id=sheet-chuyen-o]` opens with `Xếp vào ô nào?`; `[data-id=s-gio]` is `21:00`.
   Click `[data-id=s-o-quan-trong]`, fill `[data-id=s-ngay]` with `2026-12-30`, click `[data-id=s-luu]`.
   Result: under `[data-id=tab-o-quan-trong]` the row reads `Nộp báo cáo điện thoại ⏰ 30/12 21:00`.
@@ -60,5 +60,7 @@ Preconditions:
 - After pairing, the other device's diary syncs in, so Thêm → Nhật ký can open on the lock screen even on a fresh instance.
 - Android-only parts are not reachable on the desktop: the native QR scanner (`[data-id=qr-quet-lai]` to scan again), scheduled Pomodoro notifications and the Keystore secret store. Prove them on the emulator or a phone.
 - Self-update (`ph-update`) on the emulator: serve a folder holding `android-latest.json` (`{version, apk_url, sha256}`) and a higher-version debug APK with `python -I -m http.server 8765 --bind 127.0.0.1`, run `adb reverse tcp:8765 tcp:8765`, and build the older APK with `$env:SM_UPDATE_MANIFEST_URL='http://127.0.0.1:8765/android-latest.json'; ./scripts/android.ps1 build -Version 0.1.0`. Use `127.0.0.1`, not `10.0.2.2`: Android 17 blocks apps from local-network addresses and the fetch times out. Only debug builds accept these http hosts.
-- Auto-update is off on a fresh install and asks nothing at first launch. Turning `cd-cong-tac-cap-nhat` on opens "Install unknown apps": Back without allowing → stays `off` with `cd-cap-nhat-loi`; allow → `app_meta.auto_update = on`, and the next app start runs the check. The result is in `app_meta.auto_update_last` (`installing 0.1.1` or `error: …`); a check runs at most once per 24h (`auto_update_checked_at`).
+- Auto-update is off on a fresh install and asks nothing at first launch. Turning `cd-cong-tac-cap-nhat` on opens "Install unknown apps": Back without allowing → stays `off` with `cd-cap-nhat-loi`; allow → `app_meta.auto_update = on`, and the next app start runs the check, but only on an unmetered network (Wi-Fi); otherwise `auto_update_last` stays unwritten. The result is in `app_meta.auto_update_last` (`installing 0.1.1` or `error: …`); a check runs at most once per 24h (`auto_update_checked_at`).
 - Google Play Protect shows "App scan recommended" before installing a sideloaded update. Open "More details" → "Install without scanning"; do not send the APK to Google. Then `dumpsys package app.selfmanager.android | grep versionName` shows the new version.
+- The Move step's date `2026-12-30` lands in Deadline (with a toast) from 2026-12-27 on, because 3 days or less goes to Deadline. Pick a date at least 4 days ahead. `due_at` is in UTC; `1798639200000` is 30/12 21:00 in UTC+7.
+- A swipe needs at least 50 px, mostly sideways (horizontal ≥ 1.5 × vertical). A chip drag starts after 8 px; a shorter move is a tap and opens the sheet.
