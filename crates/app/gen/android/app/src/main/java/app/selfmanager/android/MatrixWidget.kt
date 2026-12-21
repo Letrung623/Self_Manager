@@ -81,7 +81,7 @@ abstract class MatrixWidget : AppWidgetProvider() {
 
     internal fun fillTitles(views: RemoteViews, lines: IntArray, more: Int, count: Int, titles: List<String>) {
       lines.forEachIndexed { j, id ->
-        val text = titles.getOrNull(j) ?: if (j == 0 && count == 0) "Không có việc" else ""
+        val text = titles.getOrNull(j)?.let { "○ $it" } ?: if (j == 0 && count == 0) "Không có việc" else ""
         views.setTextViewText(id, text)
         views.setViewVisibility(id, if (text.isEmpty()) View.GONE else View.VISIBLE)
       }
