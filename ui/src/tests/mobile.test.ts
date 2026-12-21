@@ -122,7 +122,7 @@ describe('Shell selection', () => {
     shellCore('android', {
       'app.state': () => {
         calls += 1;
-        if (calls === 1) throw appError('INTERNAL', 'state not managed');
+        if (calls === 1) throw appError('IO', 'state not managed');
         return { today: '2026-12-16', weekday: 3, iso_week: 51, platform: 'android' };
       }
     });

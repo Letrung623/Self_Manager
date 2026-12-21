@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api } from './lib/api';
   import { chooseShell, readDevOverride, type Shell } from './lib/shell';
+  import type { AppStateInfo } from './lib/types';
   import App from './App.svelte';
   import MobileApp from './mobile/MobileApp.svelte';
 
@@ -11,7 +12,7 @@
 
   // On a cold start of a release build on Android the first call can arrive
   // before the core is ready, so a failure is retried before giving up.
-  async function platform(): Promise<string> {
+  async function platform(): Promise<AppStateInfo['platform']> {
     for (let attempt = 1; ; attempt++) {
       try {
         return (await api.appState()).platform;
