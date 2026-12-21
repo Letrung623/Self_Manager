@@ -168,7 +168,7 @@
 <div class="khung-trang" data-id="khung-trang" data-feature="chung">
   <aside class="thanh-ben" data-id="thanh-ben" data-feature="chung" hidden={!mobileMenuOpen}>
     <div class="logo" data-id="logo" data-feature="chung">
-      <div class="logo-dau">SM</div>
+      <img class="logo-dau" src="/logo.png" alt="" />
       <div class="logo-chu">
         Self Manager
         {#if settings.owner_name}

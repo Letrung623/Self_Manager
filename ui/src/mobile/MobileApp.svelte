@@ -129,6 +129,7 @@
 
 <div class="dt-app" data-id="khung-dien-thoai" data-feature="chung">
   <header class="dau" data-id="dau-trang" data-feature="chung">
+    <img class="logo-dau" src="/logo.png" alt="Self Manager" data-id="logo" />
     <div class="ngay" data-id="ngay-hom-nay">
       {info ? headerDate(info) : ''}
       <small>{info ? `Tuần ${info.iso_week} · ` : ''}<span data-id="trang-thai-dong-bo">{SYNC_TEXT[sync]}</span></small>
@@ -213,7 +214,14 @@
     border-bottom: 1.5px solid var(--vien);
     flex: none;
   }
+  .logo-dau {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    object-fit: contain;
+  }
   .ngay {
+    flex: 1;
     font-weight: 800;
     font-size: 15px;
     line-height: 1.2;
