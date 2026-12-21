@@ -35,6 +35,10 @@ $text = [IO.File]::ReadAllText($conf)
 $text = [regex]::Replace($text, '"version":\s*"[^"]*"', "`"version`": `"$Version`"", 1)
 [IO.File]::WriteAllText($conf, $text, (New-Object Text.UTF8Encoding $false))
 
+# The build and apksigner both need Android Studio's Java.
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+$env:ANDROID_HOME = $sdk
+
 if ($SkipBuild) {
   if (-not (Test-Path $apkOut)) { throw "No APK from an earlier build: $apkOut" }
 } else {
@@ -45,8 +49,6 @@ try {
   $env:SM_KEYSTORE = $Keystore
   $env:SM_KEY_ALIAS = $Alias
   $env:SM_KEYSTORE_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
-  $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-  $env:ANDROID_HOME = $sdk
   $ndk = Get-ChildItem (Join-Path $sdk 'ndk') -Directory | Sort-Object Name | Select-Object -Last 1
   if (-not $ndk) { throw 'No NDK under the Android SDK.' }
   $env:NDK_HOME = $ndk.FullName
