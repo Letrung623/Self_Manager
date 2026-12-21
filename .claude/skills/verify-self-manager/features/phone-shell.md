@@ -14,6 +14,7 @@ driven without a phone.
 - `ph-drag` drags a waiting chip onto a board tab or the open board; Quan trọng and Không QT ask for a due date, Deadline and Nhờ người move at once.
 - `ph-tabs` switches to Lịch, Thêm and Pomodoro.
 - `ph-diary-auto` unlocks the diary on the sixth PIN digit, with no `Mở khóa` press.
+- `ph-update` (Android only) self-updates from the latest GitHub release; Thêm → Cài đặt → `[data-id=cd-cong-tac-cap-nhat]`. Hidden on the desktop.
 
 ## How to get to it (user POV)
 
@@ -58,3 +59,6 @@ Preconditions:
 - A due date 3 days away or less goes to Deadline with a toast, as on the desktop. `s-loi` shows `Ô này bắt buộc có hạn chót` when Quan trọng or Không QT has no date.
 - After pairing, the other device's diary syncs in, so Thêm → Nhật ký can open on the lock screen even on a fresh instance.
 - Android-only parts are not reachable on the desktop: the native QR scanner (`[data-id=qr-quet-lai]` to scan again), scheduled Pomodoro notifications and the Keystore secret store. Prove them on the emulator or a phone.
+- Self-update (`ph-update`) on the emulator: serve a folder holding `android-latest.json` (`{version, apk_url, sha256}`) and a higher-version debug APK with `python -I -m http.server 8765 --bind 127.0.0.1`, run `adb reverse tcp:8765 tcp:8765`, and build the older APK with `$env:SM_UPDATE_MANIFEST_URL='http://127.0.0.1:8765/android-latest.json'; ./scripts/android.ps1 build -Version 0.1.0`. Use `127.0.0.1`, not `10.0.2.2`: Android 17 blocks apps from local-network addresses and the fetch times out. Only debug builds accept these http hosts.
+- First launch asks for notifications, then opens "Install unknown apps". Back without allowing → `app_meta.auto_update = off`; allow → `on` and the check runs. The result is in `app_meta.auto_update_last` (`installing 0.1.1` or `error: …`); a check runs at most once per 24h (`auto_update_checked_at`).
+- Google Play Protect shows "App scan recommended" before installing a sideloaded update. Open "More details" → "Install without scanning"; do not send the APK to Google. Then `dumpsys package app.selfmanager.android | grep versionName` shows the new version.
