@@ -14,6 +14,8 @@ driven without a phone.
 - `ph-drag` drags a waiting chip onto a board tab or the open board; Quan trọng and Không QT ask for a due date, Deadline and Nhờ người move at once.
 - `ph-tabs` switches to Lịch, Thêm and Pomodoro.
 - `ph-diary-auto` unlocks the diary on the sixth PIN digit, with no `Mở khóa` press.
+- `ph-widget` (Android only) two home-screen widgets: `Actually Output · 4 ô` (4x2, all boards) and `Actually Output · từng ô` (2x2, one board, `‹` `›` cycle it).
+- `ph-bg-sync` (Android only) `Đồng bộ cả khi tắt màn hình`, Thêm → Cài đặt → `[data-id=cd-cong-tac-dong-bo-nen]`, off by default. On, it runs the foreground service `SyncService` so sync keeps going with the screen off. Hidden on the desktop.
 - `ph-update` (Android only) self-updates from the latest GitHub release; Thêm → Cài đặt → `[data-id=cd-cong-tac-cap-nhat]`. Hidden on the desktop.
 
 ## How to get to it (user POV)
@@ -64,3 +66,33 @@ Preconditions:
 - Google Play Protect shows "App scan recommended" before installing a sideloaded update. Open "More details" → "Install without scanning"; do not send the APK to Google. Then `dumpsys package app.selfmanager.android | grep versionName` shows the new version.
 - The Move step's date `2026-12-30` lands in Deadline (with a toast) from 2026-12-27 on, because 3 days or less goes to Deadline. Pick a date at least 4 days ahead. `due_at` is in UTC; `1798639200000` is 30/12 21:00 in UTC+7.
 - A swipe needs at least 50 px, mostly sideways (horizontal ≥ 1.5 × vertical). A chip drag starts after 8 px; a shorter move is a tap and opens the sheet.
+
+## Widgets and background sync (Android)
+
+Native screens: read them with `adb exec-out uiautomator dump /dev/tty` and tap node centres (see SKILL.md, Android).
+
+- **Providers registered.** `adb shell dumpsys appwidget | grep selfmanager` lists `MatrixWidgetLarge` and `MatrixWidgetSmall`; placed widgets show under `Widgets:` with `provider=…selfmanager…`.
+- **Add a widget.** `adb shell input keyevent HOME`, long-press an empty spot (`adb shell input swipe 540 900 540 900 1500`), tap `Widgets`, tap `Search`, `adb shell input text Self`, tap the `Self Manager` row, tap a preview, then tap `Add Actually Output · … widget`.
+  Result: the widget shows `Actually Output`, the date (`Thứ Ba, 22/12`, large only), each board's count and first three open titles, `+N việc`, and the footer `⏱ n/4 phiên` and `Đồng bộ HH:MM` (`Chưa đồng bộ` when never synced). Prove with `adb exec-out screencap -p`.
+- **Cycle.** On the small widget, tap `›` / `‹`; `uiautomator dump` shows the `label` node go `Deadline · n` → `Quan trọng · n` → `Không quan trọng lắm · n` → `Nhờ người · n` → `Deadline · n`. The index is kept per widget.
+- **Live data.** Add and move a task in the app (Add, Move above), press Home: within a second the widget shows it. A sync merge redraws it too.
+- **Tap.** The task area opens `MainActivity` (`dumpsys activity activities | grep topResumed`).
+- **Background sync switch.** Turn `cd-cong-tac-dong-bo-nen` on.
+  Result: `app_meta.background_sync = on`; `dumpsys activity services app.selfmanager.android` lists `.SyncService` with `isForeground=true … types=0x40000000` (specialUse); `dumpsys power` holds `PARTIAL_WAKE_LOCK 'SelfManager:sync'`; `dumpsys wifi` lists `WifiLock{SelfManager:sync`; the notification `Self Manager đang đồng bộ` is posted. Off: the service and both locks are gone, `background_sync = off`. With it on, the service also starts at each app launch.
+- **Sync with the screen off.** Needs a paired desktop instance (below). `adb shell dumpsys battery unplug`, `adb shell input keyevent POWER`, `adb shell dumpsys deviceidle force-idle`, then add a task on the desktop.
+  Result with the switch on: the phone database has the task within about 5 s (`mScreenOn=false mState=IDLE`). With it off it does not arrive until the screen is back on. Afterwards: `dumpsys deviceidle unforce`, `dumpsys battery reset`, `input keyevent WAKEUP`.
+
+### Pairing the emulator with a desktop instance
+
+The emulator cannot reach the desktop's LAN address (Android 17 blocks local-network access), and a QR code on the desktop screen cannot be scanned. Pairing is only a precondition here, so it goes through `adb reverse` and the app's own `pair_accept`:
+
+1. `verify.ps1 start`, close the welcome dialog, Settings → `cd-hien-qr`.
+2. Decode the code in the desktop page: `playwright-cli -s=a run-code` with a function that serialises `[data-id=o-ma-qr-lon] svg` to an image and passes it to `readQr` from `/src/lib/qr.ts`. The result is the JSON payload with `port`.
+3. `adb reverse tcp:<port> tcp:<port>` and replace `addresses` with `["127.0.0.1"]`.
+4. On the phone session: `eval "window.__TAURI_INTERNALS__.invoke('pair_accept',{input:{qr:<payload string>}})"`. Result: `state: paired`; the phone's tasks appear in the desktop `task` table.
+
+Read the phone database with `adb exec-out run-as app.selfmanager.android cat selfmanager.db` and `selfmanager.db-wal` into one folder and open it with Python `sqlite3` (debug builds only).
+
+### Release-like APK
+
+R8 only runs in release builds. Build `tauri android build --apk --target x86_64` without `SM_KEYSTORE` (unsigned), then sign with the debug key: `cmd /c "apksigner sign --ks %USERPROFILE%\.android\debug.keystore --ks-pass pass:android --out <signed.apk> <unsigned.apk> 2>&1"` (apksigner is in `build-tools\<version>`). Same key as the debug APK, so `adb install -r` keeps the data and the pairing. The WebView is not debuggable: drive it with `uiautomator dump` and taps; `run-as` does not work.
