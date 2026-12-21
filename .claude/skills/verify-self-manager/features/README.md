@@ -41,7 +41,7 @@ Keep implementation details out. Name only user paths, handles, state, commands 
 | [Device pairing](./device-pairing.md) | QR pairing between two instances, live sync, revoke | 2026-12-21 (all sub-features) |
 | [AI picture reading setup](./ai-reading.md) | API key save, wrong PIN, delete; scan and choose installed AI | 2026-12-21 (offline paths; real AI reads not driven) |
 | [Timetable import](./timetable-import.md) | drop a file, review, activate the week | 2026-12-21 (`tkb-drop-file`, `tkb-review`, `tkb-activate`) |
-| [Phone shell](./phone-shell.md) | phone layout, quick add, move sheet, tabs, diary on the sixth digit | 2026-12-21 (desktop override; Android-only parts on the emulator earlier the same day) |
+| [Phone shell](./phone-shell.md) | phone layout, quick add, move sheet, swipe boards, drag to a board, tabs, diary on the sixth digit | 2026-12-21 (desktop override; Android-only parts on the emulator earlier the same day) |
 
 Not mapped yet: Roadmap (Lộ trình dài hạn, `menu-lo-trinh`), Goals (Mục tiêu,
 `menu-muc-tieu`), and the other Settings sections (Thưởng – Phạt, Thời gian làm

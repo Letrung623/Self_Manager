@@ -10,6 +10,8 @@ driven without a phone.
 - `ph-shell` shows the phone frame and bottom tabs in place of the sidebar.
 - `ph-add` quick-adds a task on Hôm nay; it waits in the `chờ xếp` chip row.
 - `ph-move` taps a waiting chip, picks a board and a due date in the sheet `Xếp vào ô nào?`.
+- `ph-swipe` swipes the board left or right to the next or previous board.
+- `ph-drag` drags a waiting chip onto a board tab or the open board; Quan trọng and Không QT ask for a due date, Deadline and Nhờ người move at once.
 - `ph-tabs` switches to Lịch, Thêm and Pomodoro.
 - `ph-diary-auto` unlocks the diary on the sixth PIN digit, with no `Mở khóa` press.
 
@@ -37,6 +39,11 @@ Preconditions:
   Click `[data-id=s-o-quan-trong]`, fill `[data-id=s-ngay]` with `2026-12-30`, click `[data-id=s-luu]`.
   Result: under `[data-id=tab-o-quan-trong]` the row reads `Nộp báo cáo điện thoại ⏰ 30/12 21:00`.
   `verify.ps1 db "select title, quadrant, due_at from task where title like 'Nộp%'"` returns `important`, `1798639200000`.
+- **Swipe.** With the mouse: `mouse.down` near the right edge of `[data-id=khu-ma-tran]`, move 250 px left in steps, `mouse.up` (in `playwright-cli run-code`). On a phone: `adb shell input swipe <x1> <y> <x2> <y> 250` in screen pixels (CSS px × `devicePixelRatio`).
+  Result: the selected `[data-id^=tab-o-]` moves one board to the right; a right swipe moves it back. No task opens.
+- **Drag.** Same pointer moves from the centre of a `cho-xep-<id>` chip to the centre of `[data-id=tab-o-nho]` (phone: `input swipe … 900`).
+  Result: during the move `[data-id=bong-keo]` shows the title; after the drop the task is `delegated` and the board shows Nhờ người.
+  Dropped on `tab-o-quan-trong` or `tab-o-khong-qt` instead, the sheet `Xếp vào ô nào?` opens with that board pressed and `21:00`; nothing moves until `s-luu`.
 - **Tabs.** Click `tab-lich`, `tab-them`, `tab-pomodoro`. Each shows `[data-id=trang-lich]`, `trang-them`, `trang-pomodoro`.
 - **Diary on the sixth digit.** With a diary PIN set, open `tab-them` → `di-nhat-ky` and click `[data-id=phim-1]` … `phim-6`.
   Result: `[data-id=o-viet-nhat-ky]` appears with no `nut-mo-khoa` click.
@@ -44,6 +51,8 @@ Preconditions:
 
 ## Gotchas
 
+- Gesture targets are found with `elementFromPoint`, so drive drags with real pointer moves (playwright mouse or adb), not `dispatchEvent`.
+- Read the phone database with `adb exec-out run-as … cat selfmanager.db` and the `-wal` file too; `adb shell` mangles binary output.
 - `sm-mobile` stays in that instance's `localStorage`. Start a fresh instance for desktop checks afterwards.
 - Board tabs are `tab-o-deadline`, `tab-o-quan-trong`, `tab-o-khong-qt`, `tab-o-nho`; the sheet's board buttons are `s-o-…` with `aria-pressed`.
 - A due date 3 days away or less goes to Deadline with a toast, as on the desktop. `s-loi` shows `Ô này bắt buộc có hạn chót` when Quan trọng or Không QT has no date.
