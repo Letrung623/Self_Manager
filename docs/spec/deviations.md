@@ -1,0 +1,102 @@
+---
+summary: Chỗ code 0.3.0 khác spec gốc WebNOcode_*.md, và các lỗi/giới hạn đã biết tìm thấy khi viết spec.
+code: []
+related: [overview.md, architecture.md, data-model.md, features/]
+---
+# Lệch spec gốc và lỗi đã biết
+
+File này gom hai loại thông tin để người sửa code thấy ngay:
+
+1. **Lệch spec gốc**: code khác `WebNOcode_ideas.md` / `WebNOcode_DesignSystem.md`, thường là chủ ý
+   (thêm tính năng, đổi cách làm). Spec trong `docs/spec/` mô tả theo code.
+2. **Lỗi & giới hạn đã biết**: hành vi có vẻ sai hoặc thiếu, phát hiện lúc đọc code để viết spec
+   (2026-12-22). Chưa sửa. Mục nào ghi "cần kiểm chứng" là mới thấy qua code, chưa chạy thử.
+
+Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng được link. Sửa xong một lỗi thì xoá dòng ở
+đây và cập nhật file tính năng trong cùng commit.
+
+## 1. Lệch spec gốc
+
+### Phạm vi: phần thêm so với spec gốc
+
+| Thêm | File |
+|---|---|
+| Đọc ảnh/PDF scan bằng AI (API key riêng hoặc AI cài trên máy), thay cho OCR Tesseract trên máy | [ai-reading.md](features/ai-reading.md), [timetable-import.md](features/timetable-import.md) |
+| Tự cập nhật từ GitHub Releases (chỉ Android) | [update-errlog.md](features/update-errlog.md) |
+| Ghi lỗi trên máy và xuất báo cáo lỗi | [update-errlog.md](features/update-errlog.md) |
+| Widget màn hình chính Android | [mobile-android.md](features/mobile-android.md) |
+| Công tắc đồng bộ nền Android (foreground service); spec gốc: chỉ khi app ở foreground | [sync-pairing.md](features/sync-pairing.md) |
+| Từ chối đồng bộ khi đồng hồ hai máy lệch > 1 giờ (`clock_skew`) | [sync-pairing.md](features/sync-pairing.md) |
+| Trạng thái nhật ký `needs_unify` + `diary.unify` (hai máy tự tạo nhật ký sau khi đã ghép) | [diary.md](features/diary.md) |
+| Khoá `first_launch_done` (được đồng bộ) | [settings.md](features/settings.md) |
+| Lỗi sự kiện `incomplete`, cho phép trường NULL để chứa hàng AI đọc thiếu | [timetable.md](features/timetable.md) |
+| Sửa mục tiêu được đổi cha; core tính tiến độ cả mục tiêu năm (UI không hiện) | [goals.md](features/goals.md) |
+
+### Nền tảng, kiến trúc, dữ liệu
+
+- Android tối thiểu là **7.0** (`minSdk 24`), spec gốc ghi 10+. Bản release chỉ build `arm64`.
+- Module core là một `mod.rs` mỗi tính năng, không chia service/repo. Kotlin nằm trong
+  `crates/app/gen/android`, không có `plugins/platform-android/`. mDNS làm bằng Rust (`mdns-sd`).
+- Trait Platform không có `Ocr`; có thêm `Web`, `Agents`, `Pdf`, `EventSink`.
+- "Một hàng ghi" là `Mutex` quanh transaction. Scheduler chạy mỗi 60 s và khi pha đồng hồ hết; không có
+  mốc riêng 00:00, không đợi sync 10 s lúc mở app.
+- Kiểu TypeScript trong `ui/src/lib/types.ts` viết tay, không dùng `crates/core/bindings/` do `ts-rs` sinh.
+- Lỗi giải mã input của command gọi thẳng là chuỗi của Tauri, không phải `AppError`.
+- Dữ liệu khác tên/cột so với spec gốc (`updated_by`, `penalty_event`, `small_task`, `timer_state`,
+  `paired_device`), thêm bảng `ai_key`, `ai_attempt`, thêm khoá `app_meta` và khoá trong kho khoá OS.
+  Xem [data-model.md](data-model.md).
+- Kho khoá Windows là Credential Manager (crate `keyring`), không phải DPAPI.
+- Khoá AI **được đồng bộ** (bản niêm phong) nhưng không sao lưu; spec gốc nói không bao giờ đồng bộ.
+
+### Hành vi
+
+| Tính năng | Khác spec gốc | File |
+|---|---|---|
+| Phạt | Popup hiện từng phạt một kèm "Còn N hình phạt nữa", chỉ khi trang Actually Output mở | [penalties.md](features/penalties.md) |
+| Phạt | Huỷ phạt chạy sau mọi lần gộp dữ liệu, kể cả khôi phục sao lưu | [penalties.md](features/penalties.md) |
+| Pomodoro | Đóng ngày trễ tối đa ~1 phút sau 00:00; Android chỉ có thông báo hẹn trước, không chuông trong app | [pomodoro.md](features/pomodoro.md) |
+| Cài đặt | Thời lượng Pomodoro nằm ở trang Pomodoro; mục "Thời gian làm việc & Tên" | [settings.md](features/settings.md) |
+| Thời khoá biểu | Điện thoại xem từng ngày (không lưới 7 cột), không có ô nhập file | [timetable.md](features/timetable.md) |
+| Nhật ký | Ghép máy khi cả hai có nhật ký: hỏi PIN **cả hai** máy; hai bản cùng ngày được ghép khi mở trang | [diary.md](features/diary.md) |
+| Đồng bộ | QR mang tối đa 4 địa chỉ | [sync-pairing.md](features/sync-pairing.md) |
+| Điện thoại | Ma trận xem 1 ô mỗi lần + vuốt/kéo, thay cho 4 ô với nút chuyển | [mobile-android.md](features/mobile-android.md) |
+| Sao lưu | Loại `ai_key` khỏi file; file không mở được phần nhật ký thì bỏ phần đó thay vì từ chối cả file | [backup.md](features/backup.md) |
+
+## 2. Lỗi & giới hạn đã biết
+
+### Ảnh hưởng người dùng
+
+| # | Vấn đề | File |
+|---|---|---|
+| K-01 | **Sao lưu và AI đọc ảnh trên Android có thể hỏng**: hộp chọn file trả `content://`, code đọc/ghi bằng `tokio::fs` (chỉ xuất báo cáo lỗi xử lý `content://`). Cần kiểm chứng trên máy | [backup.md](features/backup.md), [ai-reading.md](features/ai-reading.md) |
+| K-02 | Hạn chót có ngày mà trống giờ: desktop lấy 23:59, điện thoại lấy 21:00 | [actually-output.md](features/actually-output.md) |
+| K-03 | Sheet chuyển ô trên điện thoại cho đưa việc đã quá hạn vào Deadline / Nhờ người khác, quá hạn ngay | [actually-output.md](features/actually-output.md) |
+| K-04 | Phạt riêng của việc nhỏ hiện lý do "“<tên>” quá hạn"; câu "Phạt chỉ kích hoạt 1 lần cho việc này…" hiện cả với phạt Pomodoro | [penalties.md](features/penalties.md) |
+| K-05 | Phạt Pomodoro tạo lúc nửa đêm chỉ hiện khi người dùng mở trang Actually Output | [penalties.md](features/penalties.md) |
+| K-06 | Mục tiêu dài 201–300 ký tự bấm "→ Actually Output" bị lỗi (tên việc tối đa 200) | [goals.md](features/goals.md) |
+| K-07 | "Xếp lại" ở Lộ trình báo `no_active_timetable` khi chưa có TKB đang dùng (lưu thì tự tạo TKB) | [roadmap.md](features/roadmap.md) |
+| K-08 | Đổi ưu tiên/thời lượng việc dài hạn chỉ xếp lại TKB đang dùng; chỉ đổi tên việc thiếu buổi vẫn hiện "Lịch của bạn đã full" | [roadmap.md](features/roadmap.md) |
+| K-09 | Tắt buổi Khuya khi còn sự kiện đêm: điện thoại không hiện các sự kiện đó, lịch bị lỗi `outside_day_part`, không kích hoạt lại được | [timetable.md](features/timetable.md) |
+| K-10 | "Mở lại" trong "Các lịch đã tạo" thất bại im lặng nếu lịch còn lỗi | [timetable.md](features/timetable.md) |
+| K-11 | Nhập TKB bằng AI không đổi tiết → giờ, không cộng 1440 cho giờ trước 07:00 như nhập file | [timetable-import.md](features/timetable-import.md) |
+| K-12 | Mật khẩu sao lưu dài > 200 ký tự vẫn báo "Mật khẩu cần ít nhất 8 ký tự" | [backup.md](features/backup.md) |
+| K-13 | Hộp chào mừng hiện một lần cho cả nhóm máy đã ghép (vì `first_launch_done` được đồng bộ) | [settings.md](features/settings.md) |
+| K-14 | Pomodoro: không có nút dừng hẳn; chưa xử lý bị từ chối quyền thông báo (`alarm_ready` luôn `true`); đổi chế độ khi đang chạy không hẹn lại thông báo Android | [pomodoro.md](features/pomodoro.md) |
+| K-15 | Android chưa chặn chụp màn hình ở màn nhật ký (`FLAG_SECURE`) | [diary.md](features/diary.md) |
+| K-16 | Nút Back của Android không đóng hộp thoại / bottom sheet | [mobile-android.md](features/mobile-android.md) |
+| K-17 | Sau merge, `repair()` không đánh dấu sự kiện chồng giờ `needs_review` | [sync-pairing.md](features/sync-pairing.md) |
+| K-18 | Windows chưa có tự cập nhật | [update-errlog.md](features/update-errlog.md) |
+| K-19 | Widget ghi "Nhờ người" thay vì "Nhờ người khác"; màu chữ "Quan trọng" khác app | [mobile-android.md](features/mobile-android.md) |
+
+### Kỹ thuật & giao diện
+
+- Lỗi Rust không đi qua command (vòng đồng bộ, tự cập nhật, scheduler) không được ghi log, trừ panic.
+- Số phiên bản chỉ đúng ở `crates/app/tauri.conf.json`; `Cargo.toml` và `ui/package.json` vẫn 0.1.0.
+- Bản sao `selfmanager.bak-<version>` bị chép lại mỗi lần mở app.
+- Không có CI (`.github/` không tồn tại). Chưa có test tự động cho Undo việc nhỏ và chuông Android.
+- Giao diện: còn màu hardcode trên màn điện thoại, nhiều nút icon thiếu `aria-label`, desktop chưa có
+  `:focus-visible` chung, hộp thoại không giữ focus, chưa có style `disabled`. Xem
+  [design/colors.md](../design/colors.md) và [design/accessibility.md](../design/accessibility.md).
+- `data-id` thẻ việc không đồng nhất: desktop dùng id thô, điện thoại dùng `viec-{id}`.
+- File verify `diary.md` ghi rằng thấy màn khoá sau khi đặt PIN; có thể do tự khoá khi cửa sổ CDP mất
+  focus. Cần kiểm chứng.
