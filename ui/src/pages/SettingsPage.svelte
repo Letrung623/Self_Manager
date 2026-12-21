@@ -4,6 +4,7 @@
   import AiSettings from '../components/AiSettings.svelte';
   import LocalAiSettings from '../components/LocalAiSettings.svelte';
   import DevicePairing from '../components/DevicePairing.svelte';
+  import UpdateSettings from '../components/UpdateSettings.svelte';
   import { formatRecoveryCode, toLocalInputDate } from '../lib/format';
   import { showToast } from '../lib/uiState.svelte';
   import type { BackupSummary, DiaryStatus, Settings, SyncStatus } from '../lib/types';
@@ -340,6 +341,8 @@
           <div class="gian nho">Sáng 07:00–11:35 · Chiều 13:00–17:30 · Tối 18:30–21:00</div>
         </div>
       </section>
+
+      <UpdateSettings />
 
       <section class="the" data-id="cd-bao-mat" data-feature="cai-dat nhat-ky">
         <div class="the-tieu-de"><h2>Bảo mật Nhật ký</h2></div>

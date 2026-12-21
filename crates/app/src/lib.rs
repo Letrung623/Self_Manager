@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod platform;
 pub mod reading;
+pub mod update;
 pub mod web;
 #[cfg(windows)]
 pub mod agents;
@@ -55,7 +56,8 @@ pub fn run() {
     {
         builder = builder
             .plugin(tauri_plugin_barcode_scanner::init())
-            .plugin(tauri_plugin_opener::init());
+            .plugin(tauri_plugin_opener::init())
+            .plugin(crate::update::android::init());
     }
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -114,11 +116,18 @@ pub fn run() {
             {
                 use tauri_plugin_notification::{NotificationExt, PermissionState};
                 let h = handle.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let n = h.notification();
-                    if matches!(n.permission_state(), Ok(PermissionState::Prompt | PermissionState::PromptWithRationale)) {
-                        let _ = n.request_permission();
-                    }
+                let svc_update = svc.clone();
+                tauri::async_runtime::spawn(async move {
+                    let n = h.clone();
+                    let _ = tauri::async_runtime::spawn_blocking(move || {
+                        let n = n.notification();
+                        if matches!(n.permission_state(), Ok(PermissionState::Prompt | PermissionState::PromptWithRationale)) {
+                            let _ = n.request_permission();
+                        }
+                    })
+                    .await;
+                    // After the notification prompt, so the two questions do not overlap.
+                    crate::update::android::on_start(h, svc_update).await;
                 });
             }
 
@@ -234,6 +243,8 @@ pub fn run() {
             commands::timer_resetPhase,
             commands::timer_get,
             commands::stash_dropped_file,
+            commands::update_status,
+            commands::update_set,
             commands::timetable_import,
             commands::timetable_importAi,
             commands::ai_status,

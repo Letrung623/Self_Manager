@@ -38,6 +38,9 @@ export type TransportFn = <T>(cmd: string, args?: Record<string, unknown>) => Pr
 
 let customTransport: TransportFn | null = null;
 
+/** Self-update of the phone app (app-only command, not in the shared contract). */
+export type UpdateStatus = { available: boolean; enabled: boolean; version: string };
+
 export function setApiTransport(fn: TransportFn | null) {
   customTransport = fn;
 }
@@ -216,6 +219,9 @@ export const api = {
     call<Record<string, never>>('pair.cancel', { pairing_id }),
   pairRevoke: (device_id: string) =>
     call<Record<string, never>>('pair.revoke', { device_id }),
+
+  updateStatus: () => call<UpdateStatus>('update.status'),
+  updateSet: (enabled: boolean) => call<UpdateStatus>('update.set', { enabled }),
 
   aiStatus: () => call<AiStatus>('ai.status'),
   aiAgents: () => call<AiAgents>('ai.agents'),

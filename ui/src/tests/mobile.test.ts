@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Root from '../Root.svelte';
 import DevicePairing from '../components/DevicePairing.svelte';
+import UpdateSettings from '../components/UpdateSettings.svelte';
 import MobileApp from '../mobile/MobileApp.svelte';
 import TodayScreen from '../mobile/TodayScreen.svelte';
 import { checkMove, swipeBoard } from '../mobile/moveTask';
@@ -302,6 +303,43 @@ describe('Swipe and drag on Hôm nay', () => {
     await fireEvent.pointerUp(chip, { clientX: 51, clientY: 601, pointerId: 4 });
     await fireEvent.click(chip);
     expect(screen.getByRole('dialog', { name: 'Xếp vào ô nào?' })).toBeTruthy();
+  });
+});
+
+describe('Self-update switch', () => {
+  it('stays hidden where the app cannot update itself', async () => {
+    const core = fakeCore({ 'update.status': () => ({ available: false, enabled: false, version: '0.1.0' }) });
+    render(UpdateSettings);
+    await waitFor(() => expect(core.calls).toHaveLength(1));
+    expect(byId('cd-cap-nhat')).toBeNull();
+  });
+
+  it('shows the running version and turns the switch off', async () => {
+    const core = fakeCore({
+      'update.status': () => ({ available: true, enabled: true, version: '0.2.0' }),
+      'update.set': ({ enabled }) => ({ available: true, enabled, version: '0.2.0' })
+    });
+    render(UpdateSettings);
+    await waitFor(() => expect(byId('cd-cong-tac-cap-nhat')).toBeTruthy());
+    const box = byId('cd-cong-tac-cap-nhat') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(byId('cd-cap-nhat')!.textContent).toContain('Đang dùng bản 0.2.0');
+
+    await fireEvent.click(box);
+    await waitFor(() => expect(core.inputsOf('update.set')).toEqual([{ enabled: false }]));
+    expect(box.checked).toBe(false);
+  });
+
+  it('explains why it stays off when Android permission is refused', async () => {
+    fakeCore({
+      'update.status': () => ({ available: true, enabled: false, version: '0.2.0' }),
+      'update.set': () => ({ available: true, enabled: false, version: '0.2.0' })
+    });
+    render(UpdateSettings);
+    await waitFor(() => expect(byId('cd-cong-tac-cap-nhat')).toBeTruthy());
+    await fireEvent.click(byId('cd-cong-tac-cap-nhat')!);
+    await waitFor(() => expect(byId('cd-cap-nhat-loi')).toBeTruthy());
+    expect((byId('cd-cong-tac-cap-nhat') as HTMLInputElement).checked).toBe(false);
   });
 });
 

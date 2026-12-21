@@ -644,6 +644,46 @@ pub async fn stash_dropped_file(
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Self-update of the phone app: whether it exists here, the switch, and the running version.
+#[tauri::command]
+pub async fn update_status(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+) -> Result<crate::update::UpdateStatus, AppError> {
+    #[cfg(target_os = "android")]
+    return Ok(crate::update::android::status(&app, &state.svc).await);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = &state;
+        Ok(crate::update::UpdateStatus {
+            available: false,
+            enabled: false,
+            version: app.package_info().version.to_string(),
+        })
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct UpdateSetInput {
+    pub enabled: bool,
+}
+
+/// Turning it on asks Android for the "install unknown apps" permission first.
+#[tauri::command]
+pub async fn update_set(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: UpdateSetInput,
+) -> Result<crate::update::UpdateStatus, AppError> {
+    #[cfg(target_os = "android")]
+    return Ok(crate::update::android::set_enabled(&app, &state.svc, input.enabled).await);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = input.enabled;
+        update_status(app, state).await
+    }
+}
+
 dispatched! {
     timetable_import => "timetable.import",
     diary_status => "diary.status",
