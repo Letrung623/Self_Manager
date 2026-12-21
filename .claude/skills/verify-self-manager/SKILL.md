@@ -155,7 +155,7 @@ Data folders stay in `%TEMP%\self-manager-verify\`. The repo's safety rules forb
 ## Android
 
 The phone app is the same Rust core in a Tauri Android build, with a phone layout
-(`ui/src/mobile/`, bottom tabs `[data-id=thanh-tab]`: Hôm nay, Pomodoro, Lịch, Thêm).
+(`ui/src/mobile/`, bottom tabs `[data-id=thanh-tab]`: Actually Output, Pomodoro, Lịch, Thêm).
 To drive the phone layout on the desktop debug build, run
 `playwright-cli -s=a localstorage-set sm-mobile 1`, then `playwright-cli -s=a reload`
 ([features/phone-shell.md](features/phone-shell.md)). It only works while the page comes from

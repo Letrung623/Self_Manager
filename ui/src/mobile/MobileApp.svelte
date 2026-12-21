@@ -284,6 +284,8 @@
     min-height: 52px;
     color: var(--phu);
     font-size: 11.5px;
+    line-height: 1.15;
+    text-align: center;
     font-weight: 600;
     border-radius: 14px;
   }

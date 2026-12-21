@@ -1,6 +1,6 @@
 # Phone shell
 
-The phone layout of the same app: a header, four bottom tabs (Hôm nay, Pomodoro,
+The phone layout of the same app: a header, four bottom tabs (Actually Output, Pomodoro,
 Lịch, Thêm) and bottom sheets in place of dialogs. It is what Android shows. On
 the desktop debug build it can be switched on for testing, so most of it can be
 driven without a phone.
@@ -8,7 +8,7 @@ driven without a phone.
 ## Sub-features
 
 - `ph-shell` shows the phone frame and bottom tabs in place of the sidebar.
-- `ph-add` quick-adds a task on Hôm nay; it waits in the `chờ xếp` chip row.
+- `ph-add` quick-adds a task on Actually Output; it waits in the `chờ xếp` chip row.
 - `ph-move` taps a waiting chip, picks a board and a due date in the sheet `Xếp vào ô nào?`.
 - `ph-swipe` swipes the board left or right to the next or previous board.
 - `ph-drag` drags a waiting chip onto a board tab or the open board; Quan trọng and Không QT ask for a due date, Deadline and Nhờ người move at once.

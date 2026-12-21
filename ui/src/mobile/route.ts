@@ -9,7 +9,7 @@ export type MobileTab = MobileRoute['tab'];
 export const TABS: { tab: MobileTab; label: string; icon: string }[] = [
   {
     tab: 'hom-nay',
-    label: 'Hôm nay',
+    label: 'Actually Output',
     icon: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'
   },
   {

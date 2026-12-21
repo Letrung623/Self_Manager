@@ -232,7 +232,7 @@ describe('Move sheet', () => {
   });
 });
 
-describe('Swipe and drag on Hôm nay', () => {
+describe('Swipe and drag on Actually Output', () => {
   const selected = () => document.querySelector('[data-id^="tab-o-"][aria-selected="true"]')?.getAttribute('data-id');
 
   it('turns a horizontal swipe into the next or previous board', () => {

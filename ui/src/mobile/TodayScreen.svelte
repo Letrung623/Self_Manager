@@ -335,7 +335,7 @@
 </script>
 
 <section class="trang-dt" data-page data-id="trang-hom-nay" data-feature="actually-output" onclickcapture={onClickCapture}>
-  <div class="tieu-de"><h1>Hôm nay</h1><p>Chỉ ghi việc có đầu ra kiểm chứng được.</p></div>
+  <div class="tieu-de"><h1>Actually Output</h1><p>Chỉ ghi việc có đầu ra kiểm chứng được.</p></div>
 
   {#if oldestPenalty}
     <button
