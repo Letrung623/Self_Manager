@@ -382,6 +382,7 @@
                 draggable="true"
                 role="group"
                 data-id={task.id}
+                aria-describedby={task.note ? `ghi-chu-${task.id}` : undefined}
                 ondragstart={(e) => onDragStart(e, task, false)}
               >
                 <span class="tay-nam">⋮⋮</span>
@@ -396,6 +397,9 @@
                   <div class="phu">
                     {#if task.overdue}
                       <span class="chip chip-do">Quá hạn</span>
+                    {/if}
+                    {#if task.note}
+                      <span aria-hidden="true">📝</span>
                     {/if}
                     {#if task.reward}
                       <span title="Có thưởng">🎁</span>
@@ -426,6 +430,9 @@
                     <button class="nen-nho" title="Chuyển sang Nhờ người khác" onclick={() => moveTaskTo(task, 'delegated')}></button>
                   </div>
                 </div>
+                {#if task.note}
+                  <div class="ghi-chu-noi" role="tooltip" id={`ghi-chu-${task.id}`}>{task.note}</div>
+                {/if}
               </div>
             {/each}
 
@@ -671,5 +678,34 @@
   .the-viec:focus-within .chuyen-o,
   .manh-nhap:focus-within .chuyen-o {
     display: flex;
+  }
+  .the-viec {
+    position: relative;
+  }
+  .ghi-chu-noi {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: calc(100% + 6px);
+    z-index: 20;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: var(--chu);
+    color: var(--be-mat);
+    font-size: 12.5px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 180px;
+    overflow: auto;
+    box-shadow: var(--bong-lon);
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.12s ease 0.25s;
+    pointer-events: none;
+  }
+  .the-viec:hover .ghi-chu-noi {
+    visibility: visible;
+    opacity: 1;
   }
 </style>

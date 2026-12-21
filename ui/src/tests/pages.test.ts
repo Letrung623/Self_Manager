@@ -76,6 +76,35 @@ describe('Actually Output', () => {
     await waitFor(() => expect(byId('dai-dang-chiu-phat').textContent).toContain('Rửa chén'));
     expect(byId('o-phat-kich-hoat')).toBeNull();
   });
+
+  it('shows a task note when the pointer rests on its tile', async () => {
+    const task = (id: string, note: string | null): Task => ({
+      id,
+      title: id,
+      quadrant: 'important',
+      due_at: null,
+      link: null,
+      note,
+      reward: null,
+      penalty: null,
+      delegate_name: null,
+      auto_pushed_from: null,
+      overdue: false,
+      completed_at: null,
+      completed_from: null,
+      source_goal_id: null,
+      created_at: 1
+    } as Task);
+    fakeCore({
+      'task.list': () => ({ ...empty, important: [task('Viết báo cáo', 'Gửi cô Lan trước 9h'), task('Đọc sách', null)] })
+    });
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('Viết báo cáo')).toBeTruthy());
+    const note = screen.getByRole('tooltip');
+    expect(note.textContent).toBe('Gửi cô Lan trước 9h');
+    expect(byId('Viết báo cáo').getAttribute('aria-describedby')).toBe(note.id);
+    expect(byId('Đọc sách').hasAttribute('aria-describedby')).toBe(false);
+  });
 });
 
 describe('Pomodoro', () => {
