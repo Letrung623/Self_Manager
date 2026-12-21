@@ -146,7 +146,6 @@ pub async fn save(
 ) -> AppResult<Goal> {
     let cleaned = clean_required_text(title, 300, "title")?;
 
-    // Validate level vs parent_id (P-08)
     match level {
         GoalLevel::Year => {
             if parent_id.is_some() {
@@ -357,7 +356,6 @@ pub async fn delete_goal(
         ));
     }
 
-    // BFS subtree
     let mut to_delete = vec![id.to_string()];
     let mut idx = 0;
     while idx < to_delete.len() {

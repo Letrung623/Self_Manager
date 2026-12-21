@@ -1,4 +1,3 @@
-/** Reads a QR code with the phone camera through the Tauri barcode scanner (Android only). */
 export async function scanQrNative(): Promise<string> {
   const scanner = await import('@tauri-apps/plugin-barcode-scanner');
   let permission = await scanner.checkPermissions();

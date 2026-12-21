@@ -45,21 +45,18 @@
   let penaltyOverdue = $state('');
   let penaltyPomo = $state('');
 
-  // Dialog o-doi-pin
   let changePinOpen = $state(false);
   let oldPin = $state('');
   let newPin1 = $state('');
   let newPin2 = $state('');
   let pinErr = $state('');
 
-  // Dialog o-ma-khoi-phuc
   let recPromptOpen = $state(false);
   let recPromptPin = $state('');
   let recPromptErr = $state('');
   let recDisplayOpen = $state(false);
   let recCode = $state('');
 
-  // Dialog S-15 Backup Export / Restore
   let exportOpen = $state(false);
   let exportPass1 = $state('');
   let exportPass2 = $state('');

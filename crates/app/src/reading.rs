@@ -1,6 +1,3 @@
-//! Offline PDF reader on top of the bundled PDFium library. Pictures are read by AI
-//! (`self_manager_core::ai`), so no OCR engine ships with the app.
-
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -8,7 +5,6 @@ use pdfium_render::prelude::*;
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{GrayImage, Pdf, PdfChar, PdfPage};
 
-/// Pixels per PDF point: enough to keep hairline rulings visible.
 const SCALE: f32 = 2.0;
 const MAX_PAGES: i32 = 20;
 

@@ -177,9 +177,7 @@ describe('Move sheet', () => {
     expect(checkMove('minor', '2026-12-15', '21:00', null, now)).toEqual({ ok: false, error: 'Hạn chót phải ở tương lai' });
     expect(checkMove('deadline', '', '21:00', null, now)).toEqual({ ok: true, dueAt: undefined });
     expect(checkMove('delegated', '', '', null, now)).toEqual({ ok: true, dueAt: undefined });
-    // The task's own future due date is enough.
     expect(checkMove('important', '', '21:00', now + 1000, now)).toEqual({ ok: true, dueAt: undefined });
-    // No time given: the core's default 21:00.
     expect(checkMove('important', '2026-12-30', '', null, now)).toEqual({
       ok: true,
       dueAt: new Date(2026, 11, 30, 21, 0).getTime()
@@ -228,7 +226,6 @@ describe('Swipe and drag on Hôm nay', () => {
     expect(swipeBoard('important', 80, 5)).toBe('deadline');
     expect(swipeBoard('delegated', -80, 0)).toBeNull();
     expect(swipeBoard('deadline', 80, 0)).toBeNull();
-    // Short or mostly vertical moves are taps and scrolls.
     expect(swipeBoard('deadline', -30, 0)).toBeNull();
     expect(swipeBoard('deadline', -80, 70)).toBeNull();
   });

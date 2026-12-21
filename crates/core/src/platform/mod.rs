@@ -80,7 +80,6 @@ impl FakeClock {
         }
     }
 
-    /// Wed 16/12/2026 13:00 local (+07:00)
     pub fn spec_default() -> Self {
         let offset = 7 * 3600;
         let fixed = FixedOffset::east_opt(offset).unwrap();
@@ -269,7 +268,6 @@ impl Secrets for FakeSecrets {
     }
 }
 
-/// 8-bit grayscale pixels, row by row.
 #[derive(Debug, Clone)]
 pub struct GrayImage {
     pub width: usize,
@@ -277,7 +275,6 @@ pub struct GrayImage {
     pub pixels: Vec<u8>,
 }
 
-/// The answer to an HTTPS request.
 pub struct WebResponse {
     pub status: u16,
     pub body: Vec<u8>,
@@ -311,7 +308,6 @@ impl Web for NoWeb {
     }
 }
 
-/// Records requests and answers them from a queue, for tests.
 #[derive(Default)]
 pub struct FakeWeb {
     pub requests: Mutex<Vec<(String, Vec<(String, String)>, Vec<u8>)>>,
@@ -345,19 +341,14 @@ pub type PipeFuture<'a, T> = Pin<Box<dyn Future<Output = AppResult<T>> + Send + 
 /// A line-by-line conversation with an AI program already installed on this computer.
 /// Dropping it stops the program.
 pub trait AgentPipe: Send {
-    /// The empty folder the program was started in.
     fn folder(&self) -> &str;
     fn send<'a>(&'a mut self, line: String) -> PipeFuture<'a, ()>;
-    /// The next line the program wrote, or None once it closed its output.
-    /// Fails with `agent_timeout` after `wait_ms`.
     fn recv<'a>(&'a mut self, wait_ms: u64) -> PipeFuture<'a, Option<String>>;
 }
 
 /// Finds and starts AI programs the owner installed. Never downloads or installs anything.
 pub trait Agents: Send + Sync {
-    /// Whether this device can run local AI programs at all (laptop yes, phone no).
     fn available(&self) -> bool;
-    /// Full path of the first of `names` installed here.
     fn locate(&self, names: &[&str]) -> Option<String>;
     /// Starts `program` in a new empty folder, with no window.
     fn start<'a>(&'a self, program: &'a str, args: &'a [String]) -> PipeFuture<'a, Box<dyn AgentPipe>>;
@@ -379,12 +370,10 @@ impl Agents for NoAgents {
     }
 }
 
-/// Programs that answer from a script, for tests. Each `start` takes the next script.
 #[derive(Default)]
 pub struct FakeAgents {
     pub installed: Mutex<HashMap<String, String>>,
     pub scripts: Mutex<std::collections::VecDeque<Vec<String>>>,
-    /// Every start: program, args, and the lines sent to it.
     pub runs: Arc<Mutex<Vec<(String, Vec<String>, Vec<String>)>>>,
 }
 
@@ -442,7 +431,6 @@ impl Agents for FakeAgents {
     }
 }
 
-/// One character with its box in pixels of the rendered page.
 #[derive(Debug, Clone)]
 pub struct PdfChar {
     pub ch: char,
@@ -454,7 +442,6 @@ pub struct PdfChar {
 
 pub struct PdfPage {
     pub image: GrayImage,
-    /// Empty for a scanned page, which only AI image reading can read.
     pub chars: Vec<PdfChar>,
 }
 
@@ -494,14 +481,12 @@ impl Files for FakeFiles {
     }
 }
 
-/// Called with the first 16 hex digits of a certificate fingerprint and where it was seen.
 pub type PeerFound = Box<dyn Fn(String, Vec<std::net::SocketAddr>) + Send + Sync>;
 
 /// Finds other devices on the local network. Nothing but the id and the port is announced.
 pub trait Discovery: Send + Sync {
     fn start(&self, id: &str, port: u16, found: PeerFound) -> AppResult<()>;
     fn stop(&self);
-    /// Addresses of this device on local networks.
     fn local_addresses(&self) -> Vec<std::net::IpAddr>;
 }
 

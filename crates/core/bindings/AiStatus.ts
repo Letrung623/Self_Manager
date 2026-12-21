@@ -6,16 +6,4 @@ export type AiStatus = { configured: boolean, provider: AiProvider | null, regio
 /**
  * The last four characters of the key, never more.
  */
-key_hint: string | null, 
-/**
- * False when the key came from a paired device whose secret has not arrived yet.
- */
-usable_here: boolean, retry_after_s: bigint, tries_left: bigint, providers: Array<AiProviderInfo>, 
-/**
- * Whether this device can use AI programs installed on it (laptop only).
- */
-agents_here: boolean, 
-/**
- * The installed AI program chosen for reading pictures, if any.
- */
-agent: string | null, agent_name: string | null, };
+key_hint: string | null, usable_here: boolean, retry_after_s: bigint, tries_left: bigint, providers: Array<AiProviderInfo>, agents_here: boolean, agent: string | null, agent_name: string | null, };

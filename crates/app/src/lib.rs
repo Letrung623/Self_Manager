@@ -29,12 +29,10 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 const DIARY_BACKGROUND_LIMIT: Duration = Duration::from_secs(60);
 
-/// Debug builds can run on a throwaway folder instead of the owner's data.
 fn test_data_dir() -> Option<std::path::PathBuf> {
     cfg!(debug_assertions).then(|| std::env::var_os("SELF_MANAGER_TEST_DIR"))?.map(Into::into)
 }
 
-/// Whether the app is on screen. Android reports it through suspend and resume events.
 #[cfg(target_os = "android")]
 static IN_FRONT: AtomicBool = AtomicBool::new(true);
 
@@ -131,13 +129,11 @@ pub fn run() {
                 });
             }
 
-            // Without a paired device this opens nothing on the network.
             let svc_sync = svc.clone();
             tauri::async_runtime::spawn(async move {
                 let _ = svc_sync.sync_start().await;
             });
 
-            // Tray icon so closing window while timer runs keeps running in tray (P-04)
             #[cfg(windows)]
             {
             let show_item = MenuItem::with_id(app, "show", "Mở Self Manager", true, None::<&str>)?;
@@ -163,7 +159,6 @@ pub fn run() {
                 .build(app)?;
             }
 
-            // Background scheduler & timer reconciliation loop
             let svc_bg = svc.clone();
             tauri::async_runtime::spawn(async move {
                 let mut tick = 0u64;
@@ -171,7 +166,6 @@ pub fn run() {
                 loop {
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     tick += 1;
-                    // AC-42: the diary closes after 60 s in the background.
                     #[cfg(windows)]
                     let in_front = handle
                         .get_webview_window("main")

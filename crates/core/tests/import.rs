@@ -77,7 +77,6 @@ async fn ac_30_import_ics_xlsx_csv() {
     );
     assert_eq!(r.skipped[0].reason, SkipReason::NoTime);
 
-    // The same subject reuses one category across files.
     let cats = svc.category_list().await.unwrap();
     assert_eq!(cats.iter().filter(|c| c.name == "Mạng máy tính").count(), 1);
     assert_eq!(svc.timetable_list().await.unwrap().len(), 5);

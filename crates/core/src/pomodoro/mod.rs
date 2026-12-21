@@ -432,7 +432,6 @@ async fn apply_done_state(
         .execute(&mut **tx)
         .await?;
     } else {
-        // Also soft-delete any earlier live completion for non-repeating tasks if unticked today
         let prev: Option<(String, String)> = sqlx::query_as(
             "SELECT id, versions FROM daily_completion WHERE small_task_id = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1",
         )
@@ -637,8 +636,6 @@ pub async fn delete_small_task(
     list_small_tasks(tx, plat).await
 }
 
-/// Closes all missed days strictly before `today`, in chronological order (BR-06, BR-07, AC-15..AC-17, P-05).
-/// Ids of the small tasks that were still open when `date` ended (BR-07).
 pub async fn open_small_tasks_at_end_of(
     tx: &mut Transaction<'_, Sqlite>,
     date: &str,
@@ -677,7 +674,6 @@ pub async fn close_missed_days(
         return Ok((false, Vec::new()));
     }
 
-    // Clear tick_undo rows from previous dates when date changes
     sqlx::query("DELETE FROM tick_undo WHERE date < ?")
         .bind(&today_str)
         .execute(&mut **tx)
@@ -775,8 +771,6 @@ pub async fn close_missed_days(
 
     Ok((true, created_penalties))
 }
-
-// ---------------- Timer ----------------
 
 type TimerDbRow = (
     Option<String>,
@@ -1106,7 +1100,6 @@ pub async fn timer_start(
             row.6 = Some(now_ms + row.7);
         }
         _ => {
-            // idle -> start new run
             let run_id = plat.random.new_uuid_v7(now_ms);
             let (phase, mins) = if s.prep_minutes > 0 {
                 ("prep", s.prep_minutes)

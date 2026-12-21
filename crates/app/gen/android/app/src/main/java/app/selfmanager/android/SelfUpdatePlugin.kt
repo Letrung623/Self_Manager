@@ -29,10 +29,6 @@ class InstallArgs {
   lateinit var path: String
 }
 
-/**
- * Installs an update APK that the Rust side has already downloaded and checked. Android itself
- * refuses the APK unless it is signed with this app's key.
- */
 @TauriPlugin
 class SelfUpdatePlugin(private val activity: Activity) : Plugin(activity) {
   private val action = "${activity.packageName}.SELF_UPDATE_STATUS"
@@ -41,7 +37,6 @@ class SelfUpdatePlugin(private val activity: Activity) : Plugin(activity) {
     override fun onReceive(context: Context, intent: Intent) {
       val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
       if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-        // Android wants the owner to confirm: show its own install screen.
         @Suppress("DEPRECATION")
         val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
         confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -62,7 +57,6 @@ class SelfUpdatePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(JSObject().put("granted", canInstallNow()))
   }
 
-  /** Opens Android's "Install unknown apps" switch for this app and reports the answer. */
   @Command
   fun requestInstallPermission(invoke: Invoke) {
     if (canInstallNow()) {
@@ -78,7 +72,6 @@ class SelfUpdatePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(JSObject().put("granted", canInstallNow()))
   }
 
-  /** Wi-Fi or another network the owner does not pay for by the megabyte. */
   @Command
   fun unmetered(invoke: Invoke) {
     val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

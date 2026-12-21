@@ -114,7 +114,6 @@ const TABLES: &[Table] = &[
     },
 ];
 
-/// Version key of the columns that only make sense together.
 pub const WRAPS_UNIT: &str = "pin_wrap";
 pub const ENTRY_UNIT: &str = "entry";
 /// An AI key row changes as a whole: the provider, the sealed key and its tombstone go together.
@@ -154,7 +153,6 @@ fn select_sql(t: &Table, filter: &str) -> String {
     format!("SELECT json_object({}) FROM {} WHERE {filter}", parts.join(", "), t.name)
 }
 
-/// Rows whose `local_seq` is greater than `after_seq`, parents first.
 pub async fn export_rows(
     tx: &mut Transaction<'_, Sqlite>,
     after_seq: i64,
@@ -303,7 +301,6 @@ async fn load_row(
         .transpose()
 }
 
-/// One row as it would be exported.
 pub async fn row_of(
     tx: &mut Transaction<'_, Sqlite>,
     name: &'static str,
@@ -440,7 +437,6 @@ pub async fn merge_rows(
     Ok(areas)
 }
 
-/// Writes one or more columns of a row with a fresh stamp.
 pub async fn stamp_update(
     tx: &mut Transaction<'_, Sqlite>,
     table_name: &'static str,
@@ -619,7 +615,6 @@ async fn repoint_category(
     Ok(())
 }
 
-/// BR-05: merged data may show that a pending penalty should never have fired.
 pub async fn void_unearned_penalties(
     tx: &mut Transaction<'_, Sqlite>,
     now_ms: i64,

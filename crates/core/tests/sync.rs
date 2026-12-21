@@ -1,5 +1,3 @@
-//! Several cores in one process, talking over real TLS on the loopback address.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -36,7 +34,6 @@ async fn node(name: &str) -> Node {
     Node { svc, clock, secrets, events }
 }
 
-/// Every synced row without this device's own bookkeeping.
 async fn dump(n: &Node) -> Vec<TableRow> {
     let mut tx = n.svc.pool.begin().await.unwrap();
     let mut rows = export_rows(&mut tx, 0).await.unwrap();
@@ -109,7 +106,6 @@ async fn ac_49_two_devices_identical() {
     assert!(b.events.events.lock().unwrap().iter().any(|(n, _)| n == "sync_status_changed"));
     assert_eq!(a.svc.sync_status().await.unwrap().devices[0].name, "Máy bàn");
 
-    // The diary opens with the same PIN on the other device.
     until("the diary secret has arrived", async || {
         b.svc.diary_status().await.unwrap().state == DiaryState::Locked
     })
@@ -117,7 +113,6 @@ async fn ac_49_two_devices_identical() {
     b.svc.diary_unlock("482913").await.unwrap();
     assert_eq!(b.svc.diary_get("2026-12-16").await.unwrap().text, "Trang chung");
 
-    // Later changes arrive live, in both directions.
     let t = b.svc.task_create("Thêm sau").await.unwrap();
     until("live push", async || {
         a.svc.task_list(None).await.unwrap().inbox.iter().any(|x| x.id == t.id)
@@ -135,7 +130,6 @@ async fn ac_50_field_level_merge() {
     let t = a.svc.task_create("Gốc").await.unwrap();
     pair(&a, &b).await;
     same_data(&[&a, &b]).await;
-    // Offline on both sides.
     a.svc.sync_stop();
     b.svc.sync_stop();
     a.clock.advance_ms(1000);
@@ -156,7 +150,6 @@ async fn ac_50_field_level_merge() {
     }
 }
 
-/// Merges everything both ways without the network.
 async fn exchange(a: &Node, b: &Node) {
     for _ in 0..2 {
         for (from, to) in [(a, b), (b, a)] {
@@ -238,7 +231,7 @@ async fn late_sync_voids_penalty() {
     let due = a.clock.now_ms() + 3_600_000;
     a.svc.task_move(&t.id, Quadrant::Deadline, Some(due), None).await.unwrap();
     exchange(&a, &b).await;
-    b.svc.task_complete(&t.id).await.unwrap(); // in time, offline
+    b.svc.task_complete(&t.id).await.unwrap();
     a.clock.advance_ms(2 * 3_600_000);
     b.clock.advance_ms(2 * 3_600_000);
     a.svc.run_scheduler().await.unwrap();
@@ -258,13 +251,11 @@ async fn ac_53_and_p_11_untrusted_peers_refused() {
     for bad in ["", "xin chào", "{\"v\":1}"] {
         assert_eq!(b.svc.pair_accept(bad).await.unwrap_err().code, ErrorCode::Validation);
     }
-    // Another network address in a QR code is never dialled.
     let qr = a.svc.pair_offer().await.unwrap().qr_svg;
     let outside = qr.replace("127.0.0.1", "8.8.8.8");
     assert_eq!(b.svc.pair_accept(&outside).await.unwrap_err().code, ErrorCode::Validation);
     let newer = qr.replacen("\"v\":1", "\"v\":2", 1);
     assert_eq!(b.svc.pair_accept(&newer).await.unwrap_err().code, ErrorCode::Version);
-    // A wrong fingerprint means another machine answers.
     let mut fake: serde_json::Value = serde_json::from_str(&qr).unwrap();
     fake["fingerprint"] = "ab".repeat(32).into();
     assert_eq!(
@@ -272,14 +263,12 @@ async fn ac_53_and_p_11_untrusted_peers_refused() {
         ErrorCode::Network
     );
 
-    // Expired on the scanner, and expired on the showing device.
     b.clock.advance_ms(6 * 60_000);
     assert_eq!(b.svc.pair_accept(&qr).await.unwrap_err().code, ErrorCode::Validation);
     b.clock.advance_ms(-6 * 60_000);
     a.clock.advance_ms(6 * 60_000);
     assert_eq!(b.svc.pair_accept(&qr).await.unwrap_err().code, ErrorCode::AuthFailed);
 
-    // A token works once; a stopped offer not at all.
     let qr = a.svc.pair_offer().await.unwrap().qr_svg;
     b.svc.pair_accept(&qr).await.unwrap();
     assert_eq!(c.svc.pair_accept(&qr).await.unwrap_err().code, ErrorCode::AuthFailed);
@@ -289,7 +278,6 @@ async fn ac_53_and_p_11_untrusted_peers_refused() {
     assert!(c.svc.task_list(None).await.unwrap().inbox.is_empty());
     same_data(&[&a, &b]).await;
 
-    // Revoked: the connection ends and later changes stay here.
     let b_id = a.svc.sync_status().await.unwrap().devices[0].id.clone();
     a.svc.pair_revoke(&b_id).await.unwrap();
     assert_eq!(a.svc.pair_revoke(&b_id).await.unwrap_err().code, ErrorCode::NotFound);
@@ -298,7 +286,7 @@ async fn ac_53_and_p_11_untrusted_peers_refused() {
         b.svc.sync_status().await.unwrap().state == SyncState::Disconnected
     })
     .await;
-    tokio::time::sleep(Duration::from_secs(6)).await; // B redials meanwhile
+    tokio::time::sleep(Duration::from_secs(6)).await;
     assert_eq!(b.svc.task_list(None).await.unwrap().inbox.len(), 1);
     assert_eq!(b.svc.sync_status().await.unwrap().state, SyncState::Disconnected);
 }
@@ -310,7 +298,6 @@ async fn ac_55_clock_skew_applies_nothing_until_fixed() {
     same_data(&[&a, &b]).await;
     a.svc.sync_stop();
     b.svc.sync_stop();
-    // The next start of both apps, one with a wrong clock.
     let (a2, b2) = (reopen(&a), reopen(&b));
     b.clock.advance_ms(2 * 3_600_000);
     let t = a2.task_create("Chỉ ở A").await.unwrap();
@@ -343,7 +330,6 @@ async fn ac_56_both_diaries_paired_with_both_pins() {
     let qr = a.svc.pair_offer().await.unwrap().qr_svg;
     let r = b.svc.pair_accept(&qr).await.unwrap();
     assert_eq!(r.state, PairState::DiaryPinsRequired);
-    // Cancelling changes nothing on either side.
     let before = (dump(&a).await, dump(&b).await);
     b.svc.pair_cancel(&r.pairing_id).await.unwrap();
     assert_eq!(
@@ -420,7 +406,6 @@ async fn changes_travel_through_a_common_device() {
     same_data(&[&a, &b, &c]).await;
 }
 
-/// P-12: any order and repetition of merges converges, and no change escapes its stamp.
 #[tokio::test(flavor = "multi_thread")]
 async fn p_12_three_device_convergence() {
     for seed in 0..40u64 {
@@ -491,7 +476,6 @@ async fn p_12_three_device_convergence() {
                     }
                 }
                 _ => {
-                    // One-way merge, possibly repeated.
                     let from = dump(&nodes[dice(3)]).await;
                     for _ in 0..=dice(2) {
                         let mut tx = n.svc.pool.begin().await.unwrap();
@@ -516,7 +500,6 @@ async fn p_12_three_device_convergence() {
             rounds += 1;
             assert!(rounds < 6, "seed {seed} does not converge: {:#?}", diff(&d[0], &d[1]));
         }
-        // Afterwards nothing changes any more.
         let before = dump(&nodes[0]).await;
         let rows = dump(&nodes[1]).await;
         let mut tx = nodes[0].svc.pool.begin().await.unwrap();
@@ -536,7 +519,6 @@ fn diff(a: &[TableRow], b: &[TableRow]) -> Vec<(TableRow, Option<TableRow>)> {
         .collect()
 }
 
-/// AC-55: a transfer cut in the middle leaves nothing half applied, and the next one completes.
 #[tokio::test(flavor = "multi_thread")]
 async fn ac_55_interrupted_transfer() {
     let (a, b) = (node("A").await, node("B").await);

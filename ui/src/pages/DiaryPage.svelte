@@ -7,7 +7,6 @@
 
   type SubScreen = 'setup' | 'lock' | 'today' | 'old_view' | 'old_edit';
 
-  /** autoSubmit: unlock as soon as the sixth digit is typed (phone keypad). */
   let { autoSubmit = false }: { autoSubmit?: boolean } = $props();
 
   let status = $state<DiaryStatus>({
@@ -18,21 +17,18 @@
   let subScreen = $state<SubScreen>('lock');
   let todayDate = $state('');
 
-  // Setup S-14
   let setupStep = $state<'pin1' | 'pin2' | 'recovery'>('pin1');
   let setupPin1 = $state('');
   let setupPin2 = $state('');
   let setupRecoveryCode = $state('');
   let setupError = $state('');
 
-  // Lock S-08
   let pinInput = $state('');
   let lockError = $state('');
   let retryLeft = $state(0);
   let unifyOwn = $state('');
   let unifyOther = $state('');
 
-  // Recovery / Erase dialog o-dung-ma-khoi-phuc
   let recoverOpen = $state(false);
   let recoverMode = $state<'code' | 'erase'>('code');
   let recoverCode = $state('');
@@ -42,7 +38,6 @@
   let recoverError = $state('');
   let eraseRecoveryShown = $state('');
 
-  // Today S-09
   let openedDate = $state('');
   let todayText = $state('');
   let savedAtMs = $state<number | null>(null);
@@ -53,7 +48,6 @@
   let reviewMobileOpen = $state(false);
   let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Old page S-10 / S-11
   let oldDate = $state('');
   let oldText = $state('');
   let oldEditText = $state('');
@@ -62,7 +56,7 @@
     if (!dateStr) return '';
     const [y, m, d] = dateStr.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
-    const wd = (dt.getDay() + 6) % 7; // Mon=0..Sun=6
+    const wd = (dt.getDay() + 6) % 7;
     return HEADER_WEEKDAYS[wd] ?? '';
   }
 
@@ -145,7 +139,6 @@
     dirty = false;
   }
 
-  /** Another device may have written to the open page. */
   async function onDataChanged() {
     const before = status.state;
     if (before !== 'unlocked') {
@@ -191,7 +184,6 @@
       try {
         await api.diarySave(openedDate, todayText);
       } catch {
-        // Ignore if already locked
       }
     }
     if (status.state === 'unlocked' && hasUnsavedEdit()) {
@@ -214,7 +206,6 @@
         const appSt = await api.appState();
         todayDate = appSt.today;
       } catch {
-        // ignore
       }
     }, 15000);
 
@@ -388,7 +379,6 @@
     }
   }
 
-  /** Runs `then` at once, or after the owner agrees to drop an unsaved edit. */
   function afterDiscard(then: () => Promise<void> | void) {
     if (!hasUnsavedEdit()) {
       discardEdit();

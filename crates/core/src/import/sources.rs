@@ -1,5 +1,3 @@
-//! File types: recognised by content, then read into table cells or events.
-
 use std::io::Cursor;
 
 use calamine::{Data, Reader, Xlsx};
@@ -29,7 +27,6 @@ fn damaged() -> AppError {
     unsupported("File bị hỏng hoặc không đúng định dạng", "file_damaged")
 }
 
-/// The extension and the content must agree (P-06).
 pub fn detect(path: &str, bytes: &[u8]) -> AppResult<Kind> {
     let extension = std::path::Path::new(path)
         .extension()
@@ -76,7 +73,6 @@ fn decode_text(bytes: &[u8]) -> Option<String> {
     (!text.contains('\0') && !text.trim().is_empty()).then(|| text.to_string())
 }
 
-/// Reads every kind except images, which go to AI image import.
 pub fn parse(kind: Kind, bytes: &[u8], pdf: &dyn Pdf, offset_secs: i32) -> AppResult<Parsed> {
     match kind {
         Kind::Xlsx => from_xlsx(bytes),
@@ -164,7 +160,6 @@ fn from_xlsx(bytes: &[u8]) -> AppResult<Parsed> {
     Ok(best)
 }
 
-/// Local wall time of an iCalendar value. UTC values are shifted to this device's zone.
 fn ics_time(value: &str, offset_secs: i32) -> Option<NaiveDateTime> {
     let v = value.trim();
     if let Some(utc) = v.strip_suffix('Z') {
@@ -175,7 +170,6 @@ fn ics_time(value: &str, offset_secs: i32) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%S").ok()
 }
 
-/// "PT1H30M" → minutes.
 fn ics_duration(value: &str) -> Option<i64> {
     let (mut total, mut number) = (0, String::new());
     for c in value.trim().trim_start_matches(['+', 'P']).chars() {
@@ -222,7 +216,7 @@ fn from_ics(bytes: &[u8], offset_secs: i32) -> AppResult<Parsed> {
             continue;
         };
         if NaiveDate::parse_from_str(&raw_start, "%Y%m%d").is_ok() {
-            skip(SkipReason::NoTime); // whole-day event
+            skip(SkipReason::NoTime);
             continue;
         }
         let start = ics_time(&raw_start, offset_secs);
@@ -235,7 +229,6 @@ fn from_ics(bytes: &[u8], offset_secs: i32) -> AppResult<Parsed> {
             skip(SkipReason::Unreadable);
             continue;
         };
-        // Times from 00:00 to 07:00 belong to the night of the day before.
         let minute = i64::from(start.hour() * 60 + start.minute());
         let (minute, day) = if minute < 420 {
             (minute + 1440, start.date() - Duration::days(1))
@@ -269,7 +262,6 @@ fn from_ics(bytes: &[u8], offset_secs: i32) -> AppResult<Parsed> {
                 room: get("LOCATION"),
                 needs_review: false,
             };
-            // The same class in another week is expected, not worth reporting.
             if !out.drafts.contains(&d) {
                 out.drafts.push(d);
             }

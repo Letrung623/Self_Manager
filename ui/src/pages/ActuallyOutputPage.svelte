@@ -41,7 +41,6 @@
   let draggingTaskId = $state<string | null>(null);
   let draggingFromDone = $state(false);
 
-  // Dialog o-chon-han
   let dueDialogOpen = $state(false);
   let dueDialogTask = $state<Task | null>(null);
   let dueDialogTarget = $state<'important' | 'minor'>('important');
@@ -50,7 +49,6 @@
   let dueDialogTime = $state('21:00');
   let dueDialogError = $state('');
 
-  // Dialog o-chi-tiet-viec
   let detailOpen = $state(false);
   let detailTask = $state<Task | null>(null);
   let dtTitle = $state('');
@@ -63,7 +61,6 @@
   let dtDelegate = $state('');
   let detailError = $state('');
 
-  // Dialog o-phat-kich-hoat
   let penaltyModalOpen = $state(false);
   let penaltyModalItems = $state<Penalty[]>([]);
 
@@ -671,7 +668,6 @@
 {/if}
 
 <style>
-  /* Keyboard focus fallback for desktop move buttons per WebNOcode_ideas.md */
   .the-viec:focus-within .chuyen-o,
   .manh-nhap:focus-within .chuyen-o {
     display: flex;

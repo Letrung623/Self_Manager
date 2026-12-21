@@ -26,7 +26,6 @@ pub struct Who {
     pub name: String,
     #[serde(rename = "device_type")]
     pub kind: String,
-    /// Where this device listens.
     pub port: u16,
 }
 
@@ -76,7 +75,6 @@ pub async fn receive<R: AsyncRead + Unpin>(r: &mut R) -> Result<Message, Closed>
     serde_json::from_slice(&body).map_err(|_| Closed)
 }
 
-/// Splits rows so that no frame comes near the limit.
 pub fn batches(rows: Vec<TableRow>, up_to_seq: i64) -> Vec<Message> {
     const TARGET: usize = 1024 * 1024;
     let mut groups: Vec<Vec<TableRow>> = vec![Vec::new()];

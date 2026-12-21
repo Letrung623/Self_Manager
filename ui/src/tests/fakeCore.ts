@@ -7,7 +7,6 @@ export function appError(code: AppError['code'], message: string): AppError {
   return { code, message, details: { reason: 'test' } };
 }
 
-/** Answers commands from a table and records every call. */
 export function fakeCore(handlers: Record<string, Handler>) {
   const calls: { name: string; input: Record<string, unknown> }[] = [];
   setApiTransport(async <T>(name: string, input: Record<string, unknown> = {}) => {

@@ -1,6 +1,3 @@
-//! AI programs already installed on the laptop: found without downloading anything, run with
-//! no tools, every permission refused, and their answer checked row by row like an import.
-
 use std::sync::Arc;
 
 use self_manager_core::error::ErrorCode;
@@ -55,7 +52,6 @@ async fn scan_lists_only_programs_already_installed() {
     assert_eq!(usable, ["claude", "gemini"]);
     assert!(found.agents.iter().filter(|a| !a.installed).all(|a| !a.usable));
 
-    // Only Gemini was started, with its own ACP flag, and told it has no files or terminal.
     let runs = agents.runs.lock().unwrap().clone();
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].0, "C:\\npm\\gemini.cmd");

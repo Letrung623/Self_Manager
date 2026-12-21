@@ -44,8 +44,6 @@ pub fn clean_optional_text(
     }
 }
 
-/// Simple lexicographic position string generator.
-/// Uses base-36 midpoints between `prev` and `next` (using digits '0'..'9', 'a'..'z').
 pub fn position_after(prev: Option<&str>) -> String {
     match prev {
         None => "m00000".to_string(),
@@ -94,7 +92,6 @@ pub fn position_between(prev: Option<&str>, next: Option<&str>) -> String {
             continue;
         }
         prefix_equal = false;
-        // a + 1 == b or a > b (only when lo ended or hi > lo earlier): pick midpoint in [a, 36)
         if a + 1 < DIGITS.len() {
             let mid = (a + DIGITS.len()) / 2;
             out.push(DIGITS[mid]);
@@ -132,7 +129,6 @@ pub fn parse_hhmm(s: &str) -> Option<i64> {
     }
 }
 
-/// Convert HH:MM into internal minute offset where 00:00..06:59 is 1440..1859 (night part)
 pub fn clock_to_event_min(hhmm: &str) -> Option<i64> {
     let m = parse_hhmm(hhmm)?;
     if m < 7 * 60 {

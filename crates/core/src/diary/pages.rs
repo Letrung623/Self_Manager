@@ -1,5 +1,3 @@
-//! Encrypted pages. Each device writes only its own row per date; readers combine the rows.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -11,7 +9,6 @@ use crate::error::{AppError, AppResult};
 use crate::platform::Platform;
 use crate::sync::merge::ENTRY_UNIT;
 
-/// Device id → stamp of the newest version of a page the writer had read.
 pub type Seen = BTreeMap<String, String>;
 
 #[derive(Serialize, Deserialize)]
@@ -33,13 +30,10 @@ struct Version {
 pub struct Opened {
     pub text: String,
     pub saved_at: Option<i64>,
-    /// Every version this text takes into account.
     pub seen: Seen,
-    /// True when the text exists only as a combination of several versions.
     combined: bool,
 }
 
-/// Pages restored from another diary carry `~<tag>` after the original writer's id.
 fn aad(date: &str, device: &str, key_id: &str) -> Vec<u8> {
     let writer = device.split('~').next().unwrap_or(device);
     format!("{date}|{writer}|{key_id}").into_bytes()
@@ -52,7 +46,6 @@ fn note_seen(seen: &mut Seen, device: &str, stamp: &str) {
     }
 }
 
-/// Versions of a date that no other version has already taken into account, oldest first.
 async fn live_versions(tx: &mut Transaction<'_, Sqlite>, date: &str) -> AppResult<Vec<Version>> {
     #[allow(clippy::type_complexity)]
     let rows: Vec<(String, String, Vec<u8>, Vec<u8>, String, String, i64)> = sqlx::query_as(
@@ -91,7 +84,6 @@ async fn live_versions(tx: &mut Transaction<'_, Sqlite>, date: &str) -> AppResul
     Ok(live)
 }
 
-/// Reads a date with the given keys. Versions under other keys are left alone.
 pub async fn read(
     tx: &mut Transaction<'_, Sqlite>,
     date: &str,
@@ -110,7 +102,6 @@ pub async fn read(
         }
         note_seen(&mut seen, &v.device, &v.stamp);
         saved_at = saved_at.max(Some(v.updated_at));
-        // A text contained in another adds nothing.
         if kept.iter().any(|k| k.text.contains(&plain.text)) {
             continue;
         }
@@ -128,7 +119,6 @@ pub async fn read(
     Ok(Opened { text, saved_at, seen, combined: kept.len() > 1 })
 }
 
-/// Reads a date and, if several devices wrote it, stores the combined page.
 pub async fn read_and_settle(
     tx: &mut Transaction<'_, Sqlite>,
     date: &str,
@@ -144,7 +134,6 @@ pub async fn read_and_settle(
     Ok(page)
 }
 
-/// Writes this device's row and records the new version in `seen`.
 async fn write(
     tx: &mut Transaction<'_, Sqlite>,
     date: &str,
@@ -203,13 +192,12 @@ pub async fn save(
 ) -> AppResult<i64> {
     let current = read(tx, date, &[(key_id, key)]).await?;
     match current.saved_at {
-        None if text.trim().is_empty() => Ok(plat.clock.now_ms()), // empty pages are not stored
+        None if text.trim().is_empty() => Ok(plat.clock.now_ms()),
         Some(at) if text == current.text && !current.combined => Ok(at),
         _ => write(tx, date, key_id, key, text, seen, plat).await,
     }
 }
 
-/// Moves every page readable with `from` under `to`, combining with pages already there.
 pub async fn rekey(
     tx: &mut Transaction<'_, Sqlite>,
     from: (&str, &Key),
@@ -225,7 +213,6 @@ pub async fn rekey(
     Ok(())
 }
 
-/// Dates that still have an uncovered page under this key.
 pub async fn dates_under(tx: &mut Transaction<'_, Sqlite>, key_id: &str) -> AppResult<Vec<String>> {
     let dates: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT date FROM diary_entry
@@ -243,7 +230,6 @@ pub async fn dates_under(tx: &mut Transaction<'_, Sqlite>, key_id: &str) -> AppR
     Ok(out)
 }
 
-/// Written dates before `before` (exclusive), newest first.
 pub async fn dates_before(
     tx: &mut Transaction<'_, Sqlite>,
     key_id: &str,

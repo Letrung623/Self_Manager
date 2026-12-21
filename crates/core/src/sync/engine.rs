@@ -1,5 +1,3 @@
-//! Listens for, dials and serves paired devices on the local network.
-
 use std::collections::{BTreeSet, HashMap};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -31,13 +29,11 @@ const SILENCE_LIMIT: Duration = Duration::from_secs(45);
 const MAX_CLOCK_DIFFERENCE_MS: i64 = 3_600_000;
 const PORT_META: &str = "sync_port";
 
-/// Any transport below the protocol: a TLS stream in practice.
 pub trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
 
 struct Connection {
     id: u64,
-    /// Device id of the side that dialled.
     opener: String,
     close: Arc<Notify>,
     in_sync: bool,
@@ -49,11 +45,9 @@ struct Inner {
     started: bool,
     next_id: u64,
     connections: HashMap<String, Connection>,
-    /// Fingerprint prefix → addresses announced on the network.
     found: HashMap<String, Vec<SocketAddr>>,
     problems: HashMap<String, SyncProblem>,
     last_status: Option<SyncStatus>,
-    /// Pairing token → expiry.
     offers: HashMap<String, i64>,
     pending: HashMap<String, PendingPair>,
 }
@@ -122,7 +116,6 @@ impl SyncEngine {
         self.wake.notify_one();
     }
 
-    /// Binds the port and starts the background work. Later calls change nothing.
     async fn start(self: &Arc<Self>, svc: &CoreService) -> AppResult<()> {
         if self.inner().started {
             return Ok(());
@@ -279,7 +272,6 @@ impl SyncEngine {
         out
     }
 
-    /// Opens a TLS connection to the first address where the expected device answers.
     pub(super) async fn connect(
         &self,
         addresses: &[SocketAddr],
@@ -562,7 +554,6 @@ impl SyncEngine {
         inner.problems.remove(device_id);
     }
 
-    /// Adds what only the engine knows to the stored status.
     fn describe(&self, status: &mut SyncStatus) {
         if status.devices.is_empty() {
             return;
@@ -586,7 +577,6 @@ impl SyncEngine {
             .iter()
             .filter(|d| !d.connected)
             .filter_map(|d| Some((d.id.clone(), inner.problems.get(&d.id)?.clone())))
-            // An unreachable second device is not worth a warning while another one is synced.
             .find(|(_, p)| !any || !matches!(p, SyncProblem::PeerUnreachable | SyncProblem::NoNetwork));
         if let Some((id, problem)) = worst {
             status.problem = problem;
@@ -656,7 +646,6 @@ impl CoreService {
         Ok(engine)
     }
 
-    /// Starts syncing if a device is paired. Called once when the app opens.
     pub async fn sync_start(self: &Arc<Self>) -> AppResult<()> {
         let paired: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM paired_device WHERE revoked_at IS NULL")
@@ -668,7 +657,6 @@ impl CoreService {
         Ok(())
     }
 
-    /// Stops listening and drops every connection.
     pub fn sync_stop(&self) {
         if let Some(e) = self.sync.get() {
             let _ = e.stop.send(true);
@@ -765,7 +753,6 @@ impl CoreService {
         Ok(out)
     }
 
-    /// Keeps a peer's secret only where it fits a key this device cannot open yet.
     async fn sync_take_secrets(&self, theirs: &SecretMap) -> AppResult<()> {
         let mut gained = false;
         let mut gained_ai = false;

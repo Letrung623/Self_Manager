@@ -35,13 +35,11 @@ function Invoke-Native([scriptblock]$cmd) {
 
 switch ($Action) {
   'build' {
-    # Only for this process: nothing is written to the system environment.
     $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
     $env:ANDROID_HOME = $sdk
     $ndk = Get-ChildItem (Join-Path $sdk 'ndk') -Directory | Sort-Object Name | Select-Object -Last 1
     if (-not $ndk) { throw 'No NDK under the Android SDK. Install "NDK (Side by side)".' }
     $env:NDK_HOME = $ndk.FullName
-    # Debug info makes the library ~10x larger; the APK only needs symbols-free code.
     $env:CARGO_PROFILE_DEV_DEBUG = '0'
     $env:CARGO_PROFILE_DEV_STRIP = 'symbols'
     # A library left from the other target would be packed too, and the debug APK is

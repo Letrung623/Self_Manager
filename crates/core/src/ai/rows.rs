@@ -104,7 +104,6 @@ mod tests {
         assert_eq!((first.weekday, first.start_min, first.end_min), (Some(1), Some(780), Some(885)));
         assert!(!first.needs_review);
         assert_eq!(first.room.as_deref(), Some("G3.205"));
-        // Backwards times are dropped, not guessed.
         assert_eq!((p.drafts[1].weekday, p.drafts[1].start_min), (Some(7), None));
         assert!(p.drafts[1].needs_review);
         assert_eq!((p.drafts[2].weekday, p.drafts[2].start_min), (Some(2), None));

@@ -9,7 +9,6 @@ use image::imageops::FilterType;
 use crate::error::{AppError, AppResult};
 
 const MAX_PIXELS: u64 = 60_000_000;
-/// Long enough for small timetable text, short enough to keep the upload light.
 const MAX_SIDE: u32 = 2000;
 const QUALITY: u8 = 85;
 const MAX_JPEG: usize = 4 * 1024 * 1024;
@@ -18,7 +17,6 @@ fn damaged() -> AppError {
     AppError::unsupported("File bị hỏng hoặc không đúng định dạng", "file_damaged").with_field("source")
 }
 
-/// PNG or JPEG in, a plain JPEG of at most `MAX_SIDE` pixels per side out.
 pub fn prepare(bytes: &[u8]) -> AppResult<Vec<u8>> {
     let reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -28,7 +26,6 @@ pub fn prepare(bytes: &[u8]) -> AppResult<Vec<u8>> {
         return Err(AppError::unsupported("Ảnh quá lớn", "image_too_large").with_field("source"));
     }
     let img = image::load_from_memory(bytes).map_err(|_| damaged())?;
-    // Transparent screenshots are read on white.
     let mut rgba = img.to_rgba8();
     for p in rgba.pixels_mut() {
         let a = u32::from(p[3]);

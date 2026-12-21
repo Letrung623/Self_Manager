@@ -1,5 +1,3 @@
-//! Finds the cells of a ruled table in a page image and collects the text of each.
-
 use crate::error::{AppError, AppResult};
 use crate::platform::{GrayImage, PdfPage};
 
@@ -25,14 +23,11 @@ impl Cell {
 
 type Rect = (usize, usize, usize, usize);
 
-/// How much darker than its surroundings a ruling must be.
 const LINE_CONTRAST: i16 = 18;
 
-/// Shortest ruling that can be told from a stroke of a letter.
 const MIN_HORIZONTAL: usize = 30;
 const MIN_VERTICAL: usize = 7;
 
-/// Marks pixels that belong to straight rulings.
 fn find_walls(img: &GrayImage) -> Vec<bool> {
     let (w, h) = (img.width, img.height);
     let at = |x: usize, y: usize| i16::from(img.pixels[y * w + x]);
@@ -53,7 +48,6 @@ fn find_walls(img: &GrayImage) -> Vec<bool> {
                     start.get_or_insert(i);
                     last = i;
                 } else if let Some(s) = start {
-                    // Bridge breaks of up to two pixels.
                     if i >= len || i - last > 2 {
                         if last + 1 - s >= min && accept(&walls, lane, s, last) {
                             found.push((lane, s, last));
@@ -89,7 +83,6 @@ fn find_walls(img: &GrayImage) -> Vec<bool> {
     walls
 }
 
-/// Closed rectangles of a ruled table, in reading order.
 pub fn find_cells(img: &GrayImage) -> Vec<Rect> {
     let (w, h) = (img.width, img.height);
     if w < 50 || h < 50 || img.pixels.len() != w * h {
@@ -152,7 +145,6 @@ fn to_cell(r: Rect, text: String, dy: f32) -> Cell {
     }
 }
 
-/// A page without a text layer is a picture: reading it is the job of AI image import.
 pub fn scanned_pdf() -> AppError {
     AppError::unsupported(
         "File này là ảnh scan, hãy dùng Nhập từ ảnh (AI)",
@@ -161,7 +153,6 @@ pub fn scanned_pdf() -> AppError {
     .with_field("source")
 }
 
-/// Pages are stacked below each other, so a table may continue on the next page.
 pub fn read_pdf(pages: &[PdfPage]) -> AppResult<Vec<Cell>> {
     if pages.iter().all(|p| p.chars.is_empty()) {
         return Err(scanned_pdf());
@@ -211,7 +202,6 @@ mod tests {
     use super::*;
 
     fn sheet(light: u8) -> GrayImage {
-        // 3 columns by 2 rows; the last column is one merged cell.
         let (w, h) = (200usize, 120usize);
         let mut pixels = vec![255u8; w * h];
         for x in 10..=190 {

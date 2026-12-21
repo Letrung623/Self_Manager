@@ -2,7 +2,6 @@ import jsQR from 'jsqr';
 
 const MAX_SIDE = 1600;
 
-/** Text of the QR code in a camera frame or picture, or null when there is none. */
 export function readQr(
   source: CanvasImageSource,
   width: number,

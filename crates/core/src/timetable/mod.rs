@@ -10,14 +10,14 @@ use crate::roadmap::{self, Placement};
 use crate::settings;
 use crate::util::{clean_optional_text, clean_required_text, clock_to_event_min, format_hhmm};
 
-pub const MORNING_START: i64 = 7 * 60; // 420
-pub const MORNING_END: i64 = 11 * 60 + 35; // 695
-pub const AFTERNOON_START: i64 = 13 * 60; // 780
-pub const AFTERNOON_END: i64 = 17 * 60 + 30; // 1050
-pub const EVENING_START: i64 = 18 * 60 + 30; // 1110
-pub const EVENING_END: i64 = 21 * 60; // 1260
-pub const NIGHT_START: i64 = 21 * 60 + 11; // 1271
-pub const NIGHT_END: i64 = 24 * 60 + 6 * 60; // 1800
+pub const MORNING_START: i64 = 7 * 60;
+pub const MORNING_END: i64 = 11 * 60 + 35;
+pub const AFTERNOON_START: i64 = 13 * 60;
+pub const AFTERNOON_END: i64 = 17 * 60 + 30;
+pub const EVENING_START: i64 = 18 * 60 + 30;
+pub const EVENING_END: i64 = 21 * 60;
+pub const NIGHT_START: i64 = 21 * 60 + 11;
+pub const NIGHT_END: i64 = 24 * 60 + 6 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -646,7 +646,6 @@ pub async fn delete_timetable(
     .execute(&mut **tx)
     .await?;
 
-    // Cascade tombstones to events
     let ev_rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT id, versions FROM event WHERE timetable_id = ? AND deleted_at IS NULL",
     )
@@ -707,7 +706,6 @@ pub async fn activate_timetable(
 
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
-    // Clear needs_review
     for r in &raw_events {
         if r.9 != 0 {
             let seq = next_local_seq(tx).await?;
@@ -728,7 +726,6 @@ pub async fn activate_timetable(
 
     settings::set_active_timetable_id(tx, Some(&tid), now_ms).await?;
 
-    // Place missing roadmap sessions into the newly activated timetable (BR-12, AC-35)
     let placements = roadmap::place_all_missing_in_timetable(tx, &tid, plat).await?;
     let tt = build_timetable_dto(tx, &tid, &name, created_at, Some(&tid)).await?;
 
@@ -825,10 +822,9 @@ pub async fn save_event(
         EventSource::Import | EventSource::Manual => EventSource::Manual,
     };
 
-    // Check overlaps on same timetable & weekday
     let same_day_events = fetch_events_for_timetable(tx, &input.timetable_id).await?;
     let mut fixed_conflicts = Vec::new();
-    let mut displaced_roadmap: Vec<(String, String, String)> = Vec::new(); // (ev_id, rm_item_id, versions)
+    let mut displaced_roadmap: Vec<(String, String, String)> = Vec::new();
 
     for ev in &same_day_events {
         if input.id.as_deref() == Some(ev.0.as_str()) {
@@ -872,7 +868,6 @@ pub async fn save_event(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
 
-    // Displace overlapped roadmap events (BR-13)
     let mut affected_rm_items: Vec<String> = Vec::new();
     for (ev_id, rm_id, ev_vers) in displaced_roadmap {
         let seq = next_local_seq(tx).await?;
@@ -971,7 +966,6 @@ pub async fn save_event(
         }
     };
 
-    // Re-place displaced roadmap items in this timetable (BR-13)
     let mut moved = Vec::new();
     for rm_id in affected_rm_items {
         let p = roadmap::place_item_in_timetable(tx, &rm_id, &input.timetable_id, plat).await?;

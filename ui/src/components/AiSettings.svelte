@@ -6,11 +6,9 @@
 
   let status = $state<AiStatus | null>(null);
 
-  // Model and region of the key in use, editable without the PIN.
   let model = $state('');
   let region = $state('');
 
-  // Dialog o-khoa-ai: enter a new key. The key and PINs are cleared as soon as they are sent.
   let keyOpen = $state(false);
   let newProvider = $state<AiProvider>('groq');
   let newRegion = $state('');
@@ -21,7 +19,6 @@
   let keyErr = $state('');
   let saving = $state(false);
 
-  // Dialog o-thu-ai: check the connection.
   let testOpen = $state(false);
   let testPin = $state('');
   let testErr = $state('');

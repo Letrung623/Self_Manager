@@ -1,6 +1,3 @@
-//! AI image reading: the key is sealed, opened only with its PIN, and read pictures land in
-//! step 2 for review like any file import.
-
 use std::sync::Arc;
 
 use self_manager_core::error::ErrorCode;

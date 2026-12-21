@@ -55,7 +55,6 @@
   let displayRemainingMs = $state(10 * 60_000);
   let dragItemId = $state<string | null>(null);
 
-  // Small task options dialog o-viec-nho
   let optOpen = $state(false);
   let optTask = $state<SmallTask | null>(null);
   let optTitle = $state('');
@@ -63,7 +62,7 @@
   let optReward = $state('');
   let optPenalty = $state('');
 
-  const RING_CIRC = 2 * Math.PI * 120; // ~754.0
+  const RING_CIRC = 2 * Math.PI * 120;
 
   export async function reload() {
     try {

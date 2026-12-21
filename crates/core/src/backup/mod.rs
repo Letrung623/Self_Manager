@@ -41,13 +41,9 @@ pub struct BackupSummary {
     pub needs_recovery_code: bool,
 }
 
-/// How the diary in the file relates to the one on this device.
 enum DiaryPlan {
-    /// No other diary is in use here: pages and key merge as they are.
     Merge,
-    /// Another diary is in use here: the file's pages must be moved under it.
     Convert(Box<keys::KeyRow>),
-    /// Another diary is in use here and the file's one has no recovery code.
     Unreadable,
 }
 
@@ -121,7 +117,6 @@ async fn read_file(source: &str, password: &str) -> AppResult<Content> {
     decode(&bytes, password).await
 }
 
-/// The file's diary in use, picked the same way as on a device.
 fn backup_primary(rows: &[TableRow]) -> Option<&TableRow> {
     rows.iter()
         .filter(|r| r.table == "diary_key" && is_live(r) && col(r, "status") == "active")

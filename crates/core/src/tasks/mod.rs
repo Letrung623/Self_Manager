@@ -330,7 +330,6 @@ pub async fn update(
         changed_fields.push("delegate_name");
     }
 
-    // Validate mandatory due for important / minor (AC-11, BR-02)
     if (quadrant == Quadrant::Important || quadrant == Quadrant::Minor) && row.11.is_none() {
         match due_at {
             None => {
@@ -537,7 +536,6 @@ pub async fn restore(
 
     match quadrant_opt {
         None => {
-            // Return to completed_from, accepting past due (AC-14), then evaluate BR-01 & BR-03
             let orig_q = row
                 .12
                 .as_deref()
@@ -614,7 +612,6 @@ pub async fn restore(
                     .with_field("due_at"));
                 }
             }
-            // Clear completed_at first, then delegate to move_task rules
             let seq = next_local_seq(tx).await?;
             let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
             let new_versions = update_stamp_map(&row.15, &["completed_at", "completed_from"], &stamp);
@@ -784,7 +781,6 @@ pub async fn list(
     ))
 }
 
-/// Evaluates BR-01 (72h auto-push) and BR-03/BR-04 (overdue penalties).
 pub async fn evaluate_rules(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
@@ -792,7 +788,6 @@ pub async fn evaluate_rules(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
 
-    // BR-01: important / minor with due_at - now <= 72h move to deadline
     let push_rows: Vec<(String, String, i64, String)> = sqlx::query_as(
         "SELECT id, quadrant, due_at, versions FROM task
          WHERE deleted_at IS NULL AND completed_at IS NULL
@@ -825,7 +820,6 @@ pub async fn evaluate_rules(
         }
     }
 
-    // BR-03 & BR-04: deadline tasks with now_ms > due_at
     let s = settings::load_settings(tx).await?;
     let overdue_rows: Vec<(String, String, i64, Option<String>)> = sqlx::query_as(
         "SELECT id, title, due_at, penalty FROM task

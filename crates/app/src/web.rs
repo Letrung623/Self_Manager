@@ -1,6 +1,3 @@
-//! HTTPS client for AI image reading: only the fixed provider addresses, no redirects, and
-//! nothing about a request is logged.
-
 use std::time::Duration;
 
 use self_manager_core::ai::providers::is_allowed_url;
@@ -16,7 +13,7 @@ pub struct HttpsWeb {
 
 impl HttpsWeb {
     pub fn new() -> Self {
-        // Same reviewed crypto as device sync. Fails harmlessly if already installed.
+        // Fails harmlessly if already installed.
         let _ = rustls::crypto::ring::default_provider().install_default();
         let builder = reqwest::Client::builder();
         // Android has no Java-side verifier wired up, so check certificates against the

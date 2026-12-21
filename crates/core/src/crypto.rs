@@ -1,5 +1,3 @@
-//! Thin helpers over reviewed primitives: Argon2id and XChaCha20-Poly1305.
-
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
@@ -23,7 +21,6 @@ pub struct KdfParams {
 }
 
 impl Default for KdfParams {
-    /// 64 MiB, 3 passes, 1 lane.
     fn default() -> Self {
         Self { m: 64 * 1024, t: 3, p: 1 }
     }
@@ -85,7 +82,6 @@ pub async fn derive_key(
     .map_err(|_| crypto_error())?
 }
 
-/// Returns `(nonce, ciphertext)`.
 pub fn seal(
     key: &Key,
     plaintext: &[u8],
@@ -111,7 +107,6 @@ pub fn seal_with_nonce(
         .map_err(|_| crypto_error())
 }
 
-/// `None` means the key, the associated data or the ciphertext is wrong.
 pub fn open(key: &Key, nonce: &[u8], ciphertext: &[u8], aad: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     let nonce: [u8; NONCE_LEN] = nonce.try_into().ok()?;
     let cipher = XChaCha20Poly1305::new_from_slice(key.as_ref()).ok()?;
@@ -121,7 +116,6 @@ pub fn open(key: &Key, nonce: &[u8], ciphertext: &[u8], aad: &[u8]) -> Option<Ze
         .map(Zeroizing::new)
 }
 
-/// Seals into one blob: nonce followed by ciphertext.
 pub fn seal_blob(
     key: &Key,
     plaintext: &[u8],

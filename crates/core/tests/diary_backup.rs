@@ -79,7 +79,6 @@ async fn ac_43_pin_delay_survives_restart() {
     let err = svc.diary_unlock(PIN).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::RateLimited);
     assert_eq!(err.details.retry_after_s, Some(30));
-    // Turning the clock back does not shorten the wait.
     clock.advance_ms(-3_600_000);
     assert_eq!(svc.diary_unlock(PIN).await.unwrap_err().details.retry_after_s, Some(30));
     clock.advance_ms(3_600_000 + 30_000);
@@ -113,7 +112,6 @@ async fn p_10_diary_future_date_and_paging() {
     e.svc.diary_setup(PIN).await.unwrap();
     let err = e.svc.diary_save("2026-12-17", "x").await.unwrap_err();
     assert_eq!(err.code, ErrorCode::Validation);
-    // Empty pages are not stored; a cleared page leaves the list.
     e.svc.diary_save("2026-12-15", "   ").await.unwrap();
     for i in 0..55 {
         let d = chrono::NaiveDate::from_ymd_opt(2026, 10, 1).unwrap() + chrono::Duration::days(i);
@@ -183,7 +181,6 @@ async fn ac_48_copied_files_stay_locked() {
     e.svc.diary_setup(PIN).await.unwrap();
     e.svc.diary_save("2026-12-16", SECRET_TEXT).await.unwrap();
     e.svc.pool.close().await;
-    // Same database, another machine: its key store lacks the device secret.
     let (other, _s) = open_at(&path, "Laptop").await;
     let st = other.svc.diary_status().await.unwrap();
     assert_eq!(st.state, DiaryState::NeedsRecovery);
@@ -219,7 +216,7 @@ async fn ac_57_restore_on_fresh_install() {
     assert_eq!(b.svc.task_list(None).await.unwrap().inbox.len(), 0);
 
     b.svc.backup_restore(file, "matkhau123", None).await.unwrap();
-    b.svc.backup_restore(file, "matkhau123", None).await.unwrap(); // twice changes nothing
+    b.svc.backup_restore(file, "matkhau123", None).await.unwrap();
     assert_eq!(b.svc.task_list(None).await.unwrap().inbox.len(), 1);
     assert_eq!(b.svc.settings_get().await.unwrap().owner_name.as_deref(), Some("An"));
     assert_eq!(b.svc.diary_status().await.unwrap().state, DiaryState::NeedsRecovery);

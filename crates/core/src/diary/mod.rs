@@ -1,5 +1,3 @@
-//! PIN-locked encrypted diary (UC-14 to UC-16). The diary key is in memory only while unlocked.
-
 pub mod keys;
 pub mod pages;
 
@@ -25,7 +23,6 @@ const MAX_TEXT_CHARS: usize = 200_000;
 pub struct Unlocked {
     pub key_id: String,
     pub key: Key,
-    /// Versions the owner has had on screen, per date.
     read: HashMap<String, Seen>,
 }
 
@@ -36,9 +33,7 @@ pub enum DiaryState {
     None,
     Locked,
     Unlocked,
-    /// The pages came from a backup: only the recovery code opens them.
     NeedsRecovery,
-    /// Some pages are still under another PIN and wait for `diary.unify`.
     NeedsUnify,
 }
 
@@ -72,8 +67,6 @@ pub struct DiaryPage {
     pub saved_at: Option<i64>,
 }
 
-// ---- Attempt delay (BR-18) ----
-
 #[derive(Clone, Copy)]
 pub enum Attempt {
     Pin,
@@ -89,7 +82,6 @@ impl Attempt {
     }
 }
 
-/// Seconds to wait before the next try: 30 s from the fifth failure, doubling up to an hour.
 pub async fn retry_after(
     tx: &mut Transaction<'_, Sqlite>,
     kind: Attempt,
@@ -104,7 +96,6 @@ pub async fn retry_after(
     Ok(wait_secs(failures, last, now_ms))
 }
 
-/// Five free tries, then 30 s doubling up to an hour. Shared by the diary and the AI key PINs.
 pub fn wait_secs(failures: i64, last_failure_at: Option<i64>, now_ms: i64) -> i64 {
     let Some(last) = last_failure_at else { return 0 };
     if failures < 5 {
@@ -151,7 +142,6 @@ fn no_diary() -> AppError {
     AppError::conflict("Nhật ký chưa có mã PIN", "diary_not_set_up")
 }
 
-/// Commands that need the PIN but have no CONFLICT in their contract.
 fn as_auth_error(e: AppError) -> AppError {
     match e.details.reason.as_str() {
         "diary_not_set_up" | "diary_needs_recovery" => {
@@ -168,12 +158,10 @@ fn check_date(date: &str) -> AppResult<()> {
     Err(AppError::validation("Ngày không hợp lệ", "invalid_date").with_field("date"))
 }
 
-/// Holds the key of a restored backup until the next unlock can move its pages over.
 pub fn pending_secret_name(key_id: &str) -> String {
     format!("diary_pending:{key_id}")
 }
 
-/// A key other than the primary whose pages this device could move over, given its PIN.
 async fn stray_key(
     tx: &mut Transaction<'_, Sqlite>,
     primary_id: &str,
@@ -197,7 +185,6 @@ async fn stray_key(
     Ok(None)
 }
 
-/// Moves pages restored from a backup with another key under the key now in use.
 async fn absorb_restored(
     tx: &mut Transaction<'_, Sqlite>,
     key_id: &str,
@@ -298,7 +285,6 @@ impl CoreService {
         Ok(self.plat.clock.today_str())
     }
 
-    /// Forgets the key. `reason` follows the `diary_locked` event of the contract.
     pub async fn diary_lock(&self, reason: &str) {
         if self.diary.lock().await.take().is_some() {
             self.plat.events.emit("diary_locked", json!({ "reason": reason }));
@@ -396,7 +382,6 @@ impl CoreService {
         let mut before = cursor.unwrap_or("9999-12-31").to_string();
         let mut lines = Vec::new();
         let mut tx = self.pool.begin().await?;
-        // One line more than a page tells whether another page exists.
         while lines.len() <= PAGE_SIZE {
             let want = PAGE_SIZE + 1 - lines.len();
             let dates = pages::dates_before(&mut tx, &open.key_id, &before, want as i64).await?;
@@ -458,7 +443,6 @@ impl CoreService {
         Ok(at)
     }
 
-    /// Brings pages written under another PIN into the shared diary.
     pub async fn diary_unify(&self, own_pin: &str, other_pin: &str) -> AppResult<()> {
         let _guard = self.write_lock.lock().await;
         let now = self.plat.clock.now_ms();

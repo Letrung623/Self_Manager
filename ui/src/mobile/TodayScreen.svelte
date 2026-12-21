@@ -41,10 +41,8 @@
   let doneOpen = $state(false);
   let nowMs = $state(Date.now());
   let sheet = $state<Sheet | null>(null);
-  /** -1 or 1: which side the next board slides in from. */
   let slideFrom = $state(0);
 
-  // Swipe the board left/right, and drag a waiting task onto a board.
   let swipeStart: { x: number; y: number } | null = null;
   let drag = $state<{ task: Task; x0: number; y0: number; x: number; y: number; moved: boolean; over: Board | null } | null>(null);
   /** The click that ends a swipe or a drag must not also open a task. A touch that moved may
@@ -53,14 +51,12 @@
   const swallowNextClick = () => (swallowClicksUntil = performance.now() + 400);
   const DRAG_START_PX = 8;
 
-  // Move sheet "Chuyển sang ô nào?"
   let mvTitle = $state('');
   let mvTarget = $state<Board>('deadline');
   let mvDate = $state('');
   let mvTime = $state(DEFAULT_DUE_TIME);
   let mvError = $state('');
 
-  // Detail sheet
   let dtTitle = $state('');
   let dtDate = $state('');
   let dtTime = $state('');
@@ -153,7 +149,6 @@
   function onChipPointerDown(e: PointerEvent, task: Task) {
     if (e.button !== 0) return;
     try {
-      // Keep receiving the moves once the finger leaves the chip.
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
       // The pointer is already gone (released before this ran): nothing to capture.
@@ -179,7 +174,6 @@
     if (target) dropOn(task, target);
   }
 
-  /** Same rule as the desktop: Quan trọng and Không QT ask for a due date first. */
   async function dropOn(task: Task, target: Board) {
     if (needsDue(target)) {
       openMove(task);

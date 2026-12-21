@@ -1,5 +1,3 @@
-//! Diary keys: one random key, wrapped by the PIN (plus a device secret) and by a recovery code.
-
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -52,7 +50,6 @@ pub async fn primary(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Option<KeyRo
     r.map(to_row).transpose()
 }
 
-/// Every key that still opens something.
 pub async fn live_ids(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Vec<String>> {
     Ok(sqlx::query_scalar("SELECT id FROM diary_key WHERE status != 'erased' ORDER BY id")
         .fetch_all(&mut **tx)
@@ -69,7 +66,6 @@ pub async fn get(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<Option
     r.map(to_row).transpose()
 }
 
-/// Reads a key that came from a backup or a peer and is not in the database.
 pub fn from_table_row(r: &TableRow) -> Option<KeyRow> {
     let text = |c: &str| r.row.get(c).and_then(Value::as_str);
     Some(KeyRow {
@@ -88,7 +84,6 @@ pub fn secret_id(secret: &[u8]) -> String {
     crypto::hex(&Sha256::digest(secret)[..8])
 }
 
-/// The device secret for this key, if the stored one is the one its PIN wrap was made with.
 pub fn device_secret(secrets: &dyn Secrets, key: &KeyRow) -> AppResult<Option<Vec<u8>>> {
     Ok(secrets
         .get_secret(&secret_name(&key.id))?
@@ -124,7 +119,6 @@ fn unb64(s: &str) -> AppResult<Vec<u8>> {
         .map_err(|_| AppError::io("Dữ liệu khóa nhật ký bị hỏng", "invalid_diary_kdf"))
 }
 
-/// `None` means a wrong PIN.
 pub async fn unwrap_with_pin(key: &KeyRow, secret: &[u8], pin: &str) -> AppResult<Option<Key>> {
     let Some(wrap) = &key.pin_wrap else { return Ok(None) };
     let salt = unb64(&key.kdf.pin_salt)?;
@@ -132,7 +126,6 @@ pub async fn unwrap_with_pin(key: &KeyRow, secret: &[u8], pin: &str) -> AppResul
     Ok(crypto::open_blob(&kek, wrap, &aad("pin", &key.id)).and_then(|k| crypto::to_key(&k)))
 }
 
-/// `None` means a wrong code.
 pub async fn unwrap_with_code(key: &KeyRow, code: &str) -> AppResult<Option<Key>> {
     let Some(wrap) = &key.recovery_wrap else { return Ok(None) };
     let salt = unb64(&key.kdf.recovery_salt)?;
@@ -172,7 +165,6 @@ fn kdf_json(kdf: &Kdf) -> AppResult<String> {
     serde_json::to_string(kdf).map_err(|_| AppError::io("Không lưu được khóa nhật ký", "kdf_json"))
 }
 
-/// Creates a fresh active key. Returns its id, the key and the recovery code.
 pub async fn create(
     tx: &mut Transaction<'_, Sqlite>,
     pin: &str,
@@ -214,7 +206,6 @@ pub async fn create(
     Ok((id, key, code))
 }
 
-/// Re-wraps the key under a new PIN, creating the device secret if this device has none.
 pub async fn set_pin(
     tx: &mut Transaction<'_, Sqlite>,
     row: &KeyRow,

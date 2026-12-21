@@ -29,13 +29,11 @@ $outDir = Join-Path $root "target\release-android\$Version"
 
 if (-not (Test-Path $Keystore)) { throw "Keystore not found: $Keystore" }
 
-# The app compares versions, so the number in tauri.conf.json is the release number. Commit it.
 $conf = Join-Path $root 'crates\app\tauri.conf.json'
 $text = [IO.File]::ReadAllText($conf)
 $text = [regex]::Replace($text, '"version":\s*"[^"]*"', "`"version`": `"$Version`"", 1)
 [IO.File]::WriteAllText($conf, $text, (New-Object Text.UTF8Encoding $false))
 
-# The build and apksigner both need Android Studio's Java.
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 $env:ANDROID_HOME = $sdk
 
@@ -45,7 +43,6 @@ if ($SkipBuild) {
 $secure = Read-Host -AsSecureString "Keystore password for $Keystore"
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
 try {
-  # Only for this process and the build it starts; nothing is saved.
   $env:SM_KEYSTORE = $Keystore
   $env:SM_KEY_ALIAS = $Alias
   $env:SM_KEYSTORE_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
@@ -69,7 +66,6 @@ try {
 }
 }
 
-# Refuse to publish an APK that is not signed with the release key.
 $apksigner = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory | Sort-Object Name | Select-Object -Last 1 |
   ForEach-Object { Join-Path $_.FullName 'apksigner.bat' }
 # cmd merges apksigner's stderr warnings; in PowerShell 5.1 they would stop the script.

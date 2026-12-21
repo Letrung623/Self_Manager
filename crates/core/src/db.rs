@@ -66,7 +66,6 @@ fn backup_before_migration(db_path: &Path) -> AppResult<()> {
     let file_name = format!("selfmanager.bak-{version}");
     if let Some(parent) = db_path.parent() {
         let bak_path = parent.join(file_name);
-        // Keep the latest backup copy before migration runs
         std::fs::copy(db_path, &bak_path).map_err(|e| {
             crate::error::AppError::io(
                 format!("Không thể sao lưu cơ sở dữ liệu trước khi nâng cấp: {e}"),
@@ -208,7 +207,6 @@ pub fn stamp_wall(stamp: &str) -> Option<i64> {
     wall.parse().ok()
 }
 
-/// Value of this device's change counter at the last local or merged change.
 pub async fn change_counter(tx: &mut Transaction<'_, Sqlite>) -> AppResult<i64> {
     Ok(get_meta(tx, "change_counter")
         .await?

@@ -100,7 +100,6 @@ export function quadrantLabel(q: Quadrant | null): string {
   }
 }
 
-/** "13:20" for today, otherwise "12/12 20:05". */
 export function formatSyncedAt(utcMs: number | null, nowMs: number): string {
   if (utcMs === null) return 'chưa có';
   return toLocalInputDate(utcMs) === toLocalInputDate(nowMs)
@@ -108,7 +107,6 @@ export function formatSyncedAt(utcMs: number | null, nowMs: number): string {
     : formatDueShort(utcMs);
 }
 
-/** Turns anything typed or pasted into the written form XXXX-XXXX-XXXX-XXXX. */
 export function formatRecoveryCode(raw: string): string {
   const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
   return clean.match(/.{1,4}/g)?.join('-') ?? '';

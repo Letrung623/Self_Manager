@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-/// The newest release always carries this file.
 const MANIFEST_URL: &str =
     "https://github.com/Letrung623/Self_Manager/releases/latest/download/android-latest.json";
 const GITHUB_HOSTS: &[&str] =
@@ -16,10 +15,8 @@ const GITHUB_HOSTS: &[&str] =
 pub const CHECK_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
 pub const MAX_APK_BYTES: u64 = 200 * 1024 * 1024;
 
-/// Per-device switch in `app_meta` ("on" / "off"). Missing means the app never asked yet.
 pub const META_ENABLED: &str = "auto_update";
 pub const META_CHECKED_AT: &str = "auto_update_checked_at";
-/// Last outcome, kept for troubleshooting ("installing 1.2.0", "error: …").
 pub const META_LAST: &str = "auto_update_last";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -31,13 +28,11 @@ pub struct Manifest {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct UpdateStatus {
-    /// False on platforms that do not update themselves (Windows).
     pub available: bool,
     pub enabled: bool,
     pub version: String,
 }
 
-/// Debug builds can point at a test server through `SM_UPDATE_MANIFEST_URL` at build time.
 pub fn manifest_url() -> &'static str {
     #[cfg(debug_assertions)]
     if let Some(url) = option_env!("SM_UPDATE_MANIFEST_URL") {
@@ -65,7 +60,6 @@ fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
     parts.next().is_none().then_some(version)
 }
 
-/// True only when `offered` is a strictly higher x.y.z than `current`: never a downgrade.
 pub fn is_newer(current: &str, offered: &str) -> bool {
     matches!((parse_version(current), parse_version(offered)), (Some(c), Some(o)) if o > c)
 }
@@ -88,7 +82,6 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// At most one check a day. A clock set backwards also counts as due.
 pub fn check_due(now_ms: i64, last_ms: Option<i64>) -> bool {
     last_ms.is_none_or(|t| now_ms < t || now_ms - t >= CHECK_EVERY_MS)
 }
@@ -108,7 +101,6 @@ pub mod android {
 
     struct Installer(PluginHandle<Wry>);
 
-    /// The Kotlin side lives in the app's own Android project (SelfUpdatePlugin.kt).
     pub fn init() -> TauriPlugin<Wry> {
         Builder::new("self-update")
             .setup(|app, api| {
@@ -165,15 +157,12 @@ pub mod android {
         }
     }
 
-    /// Turning it on asks Android for "install unknown apps"; a refusal leaves it off.
     pub async fn set_enabled(app: &AppHandle, svc: &CoreService, on: bool) -> UpdateStatus {
         let on = on && (can_install(app).await || request_install(app).await);
         put(svc, META_ENABLED, if on { "on" } else { "off" }).await;
         status(app, svc).await
     }
 
-    /// Runs once per app start. Off until the owner turns it on in Settings, so a fresh install
-    /// asks for nothing; once on, it checks GitHub at most once a day, only on an unmetered network.
     pub async fn on_start(app: AppHandle, svc: Arc<CoreService>) {
         let cache = app.path().app_cache_dir().ok();
         if let Some(dir) = &cache {
@@ -181,7 +170,6 @@ pub mod android {
         }
         let on = match meta(&svc, META_ENABLED).await.as_deref() {
             Some("on") => {
-                // The owner withdrew the permission in Android's settings: switch off.
                 let granted = can_install(&app).await;
                 if !granted {
                     put(&svc, META_ENABLED, "off").await;

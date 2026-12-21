@@ -47,13 +47,8 @@ export const BOARD_IDS: Record<Board, string> = {
   delegated: 'nho'
 };
 
-/** A horizontal swipe this long (px) on the board switches board. */
 export const SWIPE_MIN_PX = 50;
 
-/**
- * The board a swipe lands on: left goes to the next board, right to the previous one.
- * Mostly vertical moves (scrolling) and swipes past either end change nothing.
- */
 export function swipeBoard(current: Board, dx: number, dy: number): Board | null {
   if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 1.5 * Math.abs(dy)) return null;
   const i = BOARDS.findIndex((b) => b.key === current) + (dx < 0 ? 1 : -1);

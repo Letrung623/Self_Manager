@@ -403,7 +403,6 @@ pub async fn update_settings(
             now_ms,
         )
         .await?;
-        // Also update timer_state.mode
         sqlx::query("UPDATE timer_state SET mode = ? WHERE id = 1")
             .bind(mode.as_str())
             .execute(&mut **tx)
@@ -416,7 +415,6 @@ pub async fn update_settings(
         current.first_launch_done = b;
     }
 
-    // Apply duration updates to timer_state if paused at full phase or waiting (UC-06 E3)
     let timer_row: (String, Option<String>, i64, i64) = sqlx::query_as(
         "SELECT status, phase, phase_total_ms, remaining_ms FROM timer_state WHERE id = 1",
     )

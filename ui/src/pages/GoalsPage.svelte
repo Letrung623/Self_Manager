@@ -12,7 +12,6 @@
 
   let goals = $state<Goal[]>([]);
 
-  // Dialog o-them-muc-tieu
   let dialogOpen = $state(false);
   let editId = $state<string | null>(null);
   let fLevel = $state<'year' | 'quarter' | 'week'>('year');

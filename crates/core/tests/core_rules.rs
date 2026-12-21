@@ -199,7 +199,6 @@ async fn ac_08_penalty_fires_once_per_task() {
     svc.run_scheduler().await.unwrap();
     assert_eq!(svc.task_list(None).await.unwrap().pending_penalties.len(), 2);
 
-    // Move due to future and miss again -> still 2
     let due2 = local_ms(2026, 12, 16, 18, 0, 0);
     svc.task_update(
         &t.id,
@@ -214,7 +213,6 @@ async fn ac_08_penalty_fires_once_per_task() {
     svc.run_scheduler().await.unwrap();
     assert_eq!(svc.task_list(None).await.unwrap().pending_penalties.len(), 2);
 
-    // Complete and restore -> still 2
     svc.task_complete(&t.id).await.unwrap();
     svc.task_restore(&t.id, None, None).await.unwrap();
     assert_eq!(svc.task_list(None).await.unwrap().pending_penalties.len(), 2);
@@ -368,12 +366,10 @@ async fn ac_16_daily_penalty_only_if_open() {
     .await
     .unwrap();
 
-    // Empty list -> no penalty at midnight
     clock.set_local(2026, 12, 17, 0, 0, 1);
     let created_empty = svc.run_scheduler().await.unwrap();
     assert!(created_empty.is_empty());
 
-    // 6 tasks, 5 ticked -> 1 default penalty
     for i in 0..6 {
         let res = svc.small_task_create(&format!("ST {i}")).await.unwrap();
         if i < 5 {
@@ -385,7 +381,6 @@ async fn ac_16_daily_penalty_only_if_open() {
     assert_eq!(created_one.len(), 1);
     assert_eq!(created_one[0].for_date.as_deref(), Some("2026-12-17"));
 
-    // Tick the last one -> next midnight creates none
     let list = svc.small_task_list().await.unwrap();
     assert_eq!(list.items.len(), 1);
     svc.small_task_set_done(&list.items[0].id, true).await.unwrap();
@@ -416,10 +411,8 @@ async fn ac_17_missed_midnights_each_closed_once() {
     .await
     .unwrap();
 
-    // Closed over 3 midnights (16, 17, 18 -> now 19)
     clock.set_local(2026, 12, 19, 8, 0, 0);
     let created = svc.run_scheduler().await.unwrap();
-    // 3 default penalties (16, 17, 18) + 1 own penalty = 4
     let defaults: Vec<_> = created
         .iter()
         .filter(|p| p.for_date.is_some() && p.id.starts_with("pomodoro_default:"))
@@ -431,7 +424,6 @@ async fn ac_17_missed_midnights_each_closed_once() {
     assert_eq!(defaults.len(), 3);
     assert_eq!(owns.len(), 1);
 
-    // Running scheduler again produces 0 new penalties (P-05)
     let created2 = svc.run_scheduler().await.unwrap();
     assert!(created2.is_empty());
 }
@@ -442,7 +434,6 @@ async fn ac_19_continuous_run_130_minutes() {
     svc.small_task_create("Do not tick me").await.unwrap();
     svc.timer_start().await.unwrap();
 
-    // 10 + 4 * (25 + 5) = 130 minutes
     clock.advance_ms(130 * 60_000);
     let timer = svc.timer_get().await.unwrap();
     assert_eq!(timer.status, TimerStatus::Idle);
@@ -510,7 +501,6 @@ async fn ac_23_and_ac_24_current_task_and_5_of_4() {
     .await
     .unwrap();
 
-    // Run 1 full 4-cycle run + 1 more work session = 5 sessions
     svc.timer_start().await.unwrap();
     clock.advance_ms(120 * 60_000);
     svc.timer_get().await.unwrap();
@@ -519,7 +509,6 @@ async fn ac_23_and_ac_24_current_task_and_5_of_4() {
     let timer = svc.timer_get().await.unwrap();
     assert_eq!(timer.sessions_today, 5);
 
-    // Current is still A until ticked
     let list_before = svc.small_task_list().await.unwrap();
     assert_eq!(list_before.current_id.as_deref(), Some(id_a.as_str()));
 
@@ -537,7 +526,6 @@ async fn ac_26_and_ac_59_night_events() {
     let tt = svc.timetable_create(Some("Main")).await.unwrap();
     let cat = svc.category_save(None, "Code", 1).await.unwrap();
 
-    // Night disabled -> refused
     let err = svc
         .event_save(EventSaveInput {
             id: None,
@@ -552,7 +540,6 @@ async fn ac_26_and_ac_59_night_events() {
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::Validation);
 
-    // Enable night -> accepted
     svc.settings_update(SettingsPatch {
         night_enabled: Some(true),
         ..Default::default()
@@ -572,7 +559,6 @@ async fn ac_26_and_ac_59_night_events() {
     .unwrap();
     svc.timetable_activate(&tt.id).await.unwrap();
 
-    // Turn night off -> event and Khuya row stay (AC-59)
     svc.settings_update(SettingsPatch {
         night_enabled: Some(false),
         ..Default::default()
@@ -593,11 +579,9 @@ async fn ac_31_timetables_kept_and_reopened() {
     let b = svc.timetable_create(Some("B")).await.unwrap();
     svc.timetable_activate(&b.id).await.unwrap();
 
-    // Delete active B refused
     let err = svc.timetable_delete(&b.id).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::Conflict);
 
-    // Reopen A
     svc.timetable_activate(&a.id).await.unwrap();
     let list = svc.timetable_list().await.unwrap();
     assert_eq!(list.len(), 2);
@@ -610,7 +594,6 @@ async fn ac_32_33_34_36_38_roadmap_and_figures() {
     let tt = svc.timetable_create(Some("TKB")).await.unwrap();
     svc.timetable_activate(&tt.id).await.unwrap();
 
-    // AC-32: 3 sessions on 3 distinct days
     let r = svc.roadmap_save(None, "Học Rust", 3, 120).await.unwrap();
     assert_eq!(r.placement.placed.len(), 3);
     assert_eq!(r.placement.missing, 0);
@@ -618,10 +601,8 @@ async fn ac_32_33_34_36_38_roadmap_and_figures() {
         r.placement.placed.iter().map(|s| s.weekday).collect();
     assert_eq!(days.len(), 3);
 
-    // Clean up and test AC-38: 19h50 (1190m) fixed + 12h (720m) roadmap => 49h15 (2955m) free
     svc.roadmap_delete(&r.item.id).await.unwrap();
     let cat = svc.category_save(None, "Fixed", 2).await.unwrap();
-    // Add 1190 minutes of fixed events: e.g. 4 x 260m + 1 x 150m = 1040 + 150 = 1190m
     for wd in 1..=4 {
         svc.event_save(EventSaveInput {
             id: None,
@@ -629,7 +610,7 @@ async fn ac_32_33_34_36_38_roadmap_and_figures() {
             category_id: cat.id.clone(),
             weekday: wd,
             start: "07:00".into(),
-            end: "11:20".into(), // 260 min
+            end: "11:20".into(),
             note: None,
         })
         .await
@@ -641,12 +622,11 @@ async fn ac_32_33_34_36_38_roadmap_and_figures() {
         category_id: cat.id.clone(),
         weekday: 5,
         start: "18:30".into(),
-        end: "21:00".into(), // 150 min
+        end: "21:00".into(),
         note: None,
     })
     .await
     .unwrap();
-    // 12h roadmap = 3 items x 2 sessions x 120 min = 720 min
     svc.roadmap_save(None, "R1", 2, 120).await.unwrap();
     svc.roadmap_save(None, "R2", 2, 120).await.unwrap();
     svc.roadmap_save(None, "R3", 2, 120).await.unwrap();
@@ -655,7 +635,6 @@ async fn ac_32_33_34_36_38_roadmap_and_figures() {
     assert_eq!(rm_list.figures.roadmap_min, 720);
     assert_eq!(rm_list.figures.free_min, 2955);
 
-    // AC-36: fixed event displaces roadmap event
     let target_slot = rm_list.items[0].slots[0].clone();
     let save_res = svc
         .event_save(EventSaveInput {
@@ -679,7 +658,6 @@ async fn ac_33_and_34_partial_and_full() {
     let tt = svc.timetable_create(Some("Full")).await.unwrap();
     let cat = svc.category_save(None, "Busy", 3).await.unwrap();
 
-    // Fill every day part on days 1..=7 except Mon morning (275m) and Tue afternoon (270m) -> only 2 gaps of 120m
     for wd in 1..=7 {
         if wd != 1 {
             svc.event_save(EventSaveInput {
@@ -719,7 +697,6 @@ async fn ac_33_and_34_partial_and_full() {
         .await
         .unwrap();
     }
-    // Also reduce Mon morning to 120m free (09:00..11:35 occupied) and Tue afternoon to 120m free (15:00..17:30 occupied)
     svc.event_save(EventSaveInput {
         id: None,
         timetable_id: tt.id.clone(),
@@ -749,7 +726,6 @@ async fn ac_33_and_34_partial_and_full() {
     assert_eq!(res.placement.placed.len(), 2);
     assert_eq!(res.placement.missing, 1);
 
-    // Now timetable is full -> next item places 0 and is kept (AC-34)
     let res2 = svc.roadmap_save(None, "FullItem", 2, 120).await.unwrap();
     assert_eq!(res2.placement.placed.len(), 0);
     assert_eq!(res2.placement.missing, 2);
@@ -766,7 +742,6 @@ async fn ac_39_40_41_goals_and_p08() {
         .unwrap();
     assert_eq!(q.progress_percent, None);
 
-    // P-08: week under year -> VALIDATION
     let err = svc
         .goal_save(None, GoalLevel::Week, Some(&y.id), "Bad parent")
         .await
@@ -798,7 +773,6 @@ async fn ac_39_40_41_goals_and_p08() {
     assert_eq!(q_now2.progress_percent, Some(100));
     assert!(!q_now2.achieved);
 
-    // AC-40: goal_to_task once
     let w4 = svc
         .goal_save(None, GoalLevel::Week, Some(&q.id), "Week 4")
         .await
@@ -811,12 +785,10 @@ async fn ac_39_40_41_goals_and_p08() {
         .unwrap();
     svc.task_complete(&t.id).await.unwrap();
     let tree3 = svc.goal_tree().await.unwrap();
-    // Completing task doesn't auto-tick goal
     let w4_after = tree3.iter().find(|g| g.id == w4.id).unwrap();
     assert!(!w4_after.achieved);
     assert_eq!(tree3.len(), 6);
 
-    // AC-41: delete year cascades 1 + 1 + 4 = 6 goals
     let wrong_cnt = svc.goal_delete(&y.id, 1).await.unwrap_err();
     assert_eq!(wrong_cnt.code, ErrorCode::Conflict);
     assert_eq!(wrong_cnt.details.count, Some(6));
@@ -830,7 +802,6 @@ async fn ac_39_40_41_goals_and_p08() {
 async fn p_01_p_02_p_03() {
     let (svc, clock, _alarm, files) = setup().await;
 
-    // P-01
     let t = svc.task_create("No due").await.unwrap();
     let err = svc
         .task_move(&t.id, Quadrant::Important, None, None)
@@ -838,7 +809,6 @@ async fn p_01_p_02_p_03() {
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::Validation);
 
-    // P-02
     svc.task_update(
         &t.id,
         TaskPatch {
@@ -864,7 +834,6 @@ async fn p_01_p_02_p_03() {
     svc.task_open_link(&t.id).await.unwrap();
     assert_eq!(files.opened_urls.lock().unwrap().len(), 1);
 
-    // P-03
     svc.settings_update(SettingsPatch {
         default_penalty_overdue: Some(Some("Phạt".into())),
         ..Default::default()
@@ -891,7 +860,7 @@ proptest! {
     fn p_07_placement_invariants(
         seed in 1u64..1000,
         priority in 1i64..=3,
-        session_slots in 2i64..=8, // 30..=120 min in 15m steps
+        session_slots in 2i64..=8,
         night in any::<bool>(),
     ) {
         let rt = tokio::runtime::Runtime::new().unwrap();
@@ -917,9 +886,7 @@ proptest! {
             let _res = svc.roadmap_save(None, "PropItem", priority, mins).await.unwrap();
             let week = svc.timetable_week().await.unwrap();
 
-            // Fixed event untouched
             prop_assert!(week.events.iter().any(|e| e.id == fixed.event.id && e.start.as_deref() == Some("07:00")));
-            // No event has any issues (no overlap, no outside day part)
             for ev in &week.events {
                 prop_assert!(ev.issues.is_empty(), "event has issues: {:?}", ev.issues);
             }

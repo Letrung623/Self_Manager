@@ -94,7 +94,6 @@ switch ($Action) {
     $build = Invoke-Native { cargo build -q -p self_manager_app --manifest-path (Join-Path $root 'Cargo.toml') }
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed:`n$($build -join "`n")" }
 
-    # A new empty data folder per run, so every start is a first run.
     $dataDir = Join-Path $dir ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
     if (-not (Test-Url 'http://localhost:1420')) {
@@ -189,7 +188,8 @@ switch ($Action) {
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 '@
-    [Verify.Win]::ShowWindow($hwnd, 9) | Out-Null   # SW_RESTORE
+    $SW_RESTORE = 9
+    [Verify.Win]::ShowWindow($hwnd, $SW_RESTORE) | Out-Null
     # Windows only lets the process that last had input change the foreground;
     # a synthetic Alt tap counts as input.
     [Verify.Win]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)

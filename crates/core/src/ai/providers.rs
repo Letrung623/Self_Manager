@@ -61,7 +61,6 @@ impl AiProvider {
         }
     }
 
-    /// A starting point only: the owner can type any model name of the provider.
     pub fn default_model(self) -> &'static str {
         match self {
             Self::Claude => "claude-opus-5-5",
@@ -74,7 +73,6 @@ impl AiProvider {
         }
     }
 
-    /// `(id, label, base URL)`; the first one is the default.
     fn regions(self) -> &'static [(&'static str, &'static str, &'static str)] {
         match self {
             Self::Claude => &[("", "", "https://api.anthropic.com/v1/messages")],
@@ -110,7 +108,6 @@ impl AiProvider {
         }
     }
 
-    /// The region to store: `None` for providers with one address.
     pub fn check_region(self, region: Option<&str>) -> AppResult<Option<String>> {
         let regions = self.regions();
         if regions.len() == 1 {
@@ -179,7 +176,6 @@ pub struct Request {
     pub body: Vec<u8>,
 }
 
-/// A request with an instruction and, optionally, one JPEG picture.
 pub fn build(
     provider: AiProvider,
     region: Option<&str>,
@@ -251,7 +247,6 @@ fn provider_said(body: &[u8], api_key: &str) -> String {
     msg.chars().filter(|c| !c.is_control()).take(160).collect()
 }
 
-/// The text of a successful answer, or an error that never contains the key.
 pub fn read_answer(provider: AiProvider, status: u16, body: &[u8], api_key: &str) -> AppResult<String> {
     if !(200..300).contains(&status) {
         let said = provider_said(body, api_key);

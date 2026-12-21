@@ -77,7 +77,6 @@ pub async fn find_or_create_category_for_item(
         return Ok(c.id.clone());
     }
 
-    // Pick least-used color among 1..=9 (BR-12)
     let mut counts = [0usize; 10];
     for c in &cats {
         if (1..=9).contains(&c.color) {
@@ -93,7 +92,6 @@ pub async fn find_or_create_category_for_item(
         }
     }
 
-    // Category name is max 100 chars; truncate cleanly on char boundary if item title > 100
     let cat_name: String = title.chars().take(100).collect();
     let created = timetable::save_category(tx, None, &cat_name, best_color, plat).await?;
     Ok(created.id)
@@ -316,7 +314,6 @@ pub async fn place_all_missing_in_timetable(
     timetable_id: &str,
     plat: &Platform,
 ) -> AppResult<Vec<Placement>> {
-    // Higher priority first, then older created_at first (BR-12)
     let items: Vec<(String,)> = sqlx::query_as(
         "SELECT id FROM roadmap_item WHERE deleted_at IS NULL ORDER BY priority DESC, created_at ASC, id ASC",
     )
@@ -390,7 +387,6 @@ pub async fn save_roadmap(
     }
 
     let now_ms = plat.clock.now_ms();
-    // Ensure active timetable exists (UC-12 E3)
     let active_id = match settings::get_active_timetable_id(tx).await? {
         Some(tid) => {
             let exists: Option<(String,)> = sqlx::query_as(
@@ -600,7 +596,6 @@ pub async fn delete_roadmap(
     .execute(&mut **tx)
     .await?;
 
-    // Cascade delete to all events of this roadmap item across all timetables
     let evs: Vec<(String, String)> = sqlx::query_as(
         "SELECT id, versions FROM event WHERE roadmap_item_id = ? AND deleted_at IS NULL",
     )

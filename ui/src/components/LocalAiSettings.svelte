@@ -4,7 +4,6 @@
   import { showToast } from '../lib/uiState.svelte';
   import type { AiAgents, AiStatus } from '../lib/types';
 
-  // Laptop only: AI programs the owner already installed (Claude Code, Gemini CLI, ...).
   let status = $state<AiStatus | null>(null);
   let scan = $state<AiAgents | null>(null);
   let scanning = $state(false);

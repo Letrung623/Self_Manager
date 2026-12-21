@@ -1,6 +1,3 @@
-//! Runs AI programs the owner already installed (Claude Code, Gemini CLI, ...).
-//! Nothing here downloads or installs a program: it only looks for one on this computer.
-
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -10,7 +7,6 @@ use self_manager_core::platform::{AgentPipe, Agents, PipeFuture};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
-/// Longest line read from a program, so a runaway program cannot fill memory.
 const MAX_LINE: usize = 8 * 1024 * 1024;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -18,7 +14,6 @@ const FOLDER_PREFIX: &str = "self-manager-ai-";
 
 pub struct LocalAgents;
 
-/// Removes empty folders left by earlier runs (for example when the app was closed mid-read).
 /// `remove_dir` refuses a folder that holds anything, so nothing else can be deleted.
 fn clear_old_folders(temp: &Path) {
     let Ok(entries) = std::fs::read_dir(temp) else { return };
@@ -141,7 +136,6 @@ impl AgentPipe for LocalPipe {
     }
 }
 
-/// One line without its end, or None at the end of output. Stops at MAX_LINE.
 async fn read_line(reader: &mut BufReader<ChildStdout>) -> Result<Option<String>, AppError> {
     let mut line = Vec::new();
     loop {

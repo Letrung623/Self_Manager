@@ -1,5 +1,3 @@
-//! Turns table cells into weekly events. Knows the two school layouts and a plain list (BR-14).
-
 use std::collections::BTreeMap;
 
 use unicode_normalization::UnicodeNormalization;
@@ -8,7 +6,6 @@ use super::cells::Cell;
 use super::{Draft, Parsed, SkipReason, SkippedRow};
 use crate::util::clock_to_event_min;
 
-/// Estimated start and end of school periods 1 to 10, in minutes.
 const PERIODS: [(i64, i64); 10] = [
     (420, 470),
     (475, 525),
@@ -22,7 +19,6 @@ const PERIODS: [(i64, i64); 10] = [
     (1000, 1050),
 ];
 
-/// Lower case, no diacritics, single spaces, no punctuation around words.
 pub(super) fn plain(s: &str) -> String {
     let stripped: String = s
         .to_lowercase()
@@ -38,7 +34,6 @@ pub(super) fn plain(s: &str) -> String {
         .join(" ")
 }
 
-/// "Thứ 2", "T2", "2", "Thứ Hai", "CN", "Chủ nhật" → 1..=7.
 pub fn parse_weekday(s: &str) -> Option<i64> {
     let p = plain(s);
     if matches!(p.as_str(), "cn" | "chu nhat" | "c nhat" | "8" | "t8") {
@@ -56,7 +51,6 @@ pub fn parse_weekday(s: &str) -> Option<i64> {
     }
 }
 
-/// "7:00", "07:00", "7h30", "7 giờ", "07:00:00" → "07:00".
 pub fn parse_clock(s: &str) -> Option<String> {
     let p = s.trim().to_lowercase().replace("giờ", ":").replace(['h', 'g'], ":").replace(' ', "");
     let mut parts = p.split(':');
@@ -84,7 +78,6 @@ fn split_joined(digits: &str) -> Option<Vec<i64>> {
     Some(out)
 }
 
-/// "3;4;5;" → [3, 4, 5]. `None` when the text holds something else.
 fn parse_periods(s: &str) -> Option<Vec<i64>> {
     if s.chars().any(char::is_alphabetic) {
         return None;
@@ -101,7 +94,6 @@ fn parse_periods(s: &str) -> Option<Vec<i64>> {
     (!out.is_empty()).then_some(out)
 }
 
-/// Consecutive periods become one event each.
 fn period_runs(periods: &[i64]) -> Vec<(i64, i64)> {
     let mut runs: Vec<(i64, i64)> = Vec::new();
     for &p in periods {
@@ -131,12 +123,10 @@ fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// "NEC329 - 2 / Mạng máy tính / Phòng: G8.104" → subject and room.
 fn parse_class_cell(text: &str) -> (String, String) {
     let words: Vec<&str> = text.split_whitespace().collect();
     let room_at = words.iter().position(|w| plain(w).starts_with("phong")).unwrap_or(words.len());
     let mut subject = &words[..room_at];
-    // "NEC329", also glued to its group: "NEC329-2".
     let is_code = |w: &str| {
         let head = w.split(['-', '–', '—', '.']).next().unwrap_or("");
         head.len() >= 4
@@ -146,7 +136,6 @@ fn parse_class_cell(text: &str) -> (String, String) {
     };
     if subject.first().is_some_and(|w| is_code(w)) {
         subject = &subject[1..];
-        // The group: "- 2", "-2" or "– 2".
         while subject.first().is_some_and(|w| {
             w.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | '–' | '—' | '~' | '.'))
         }) {
@@ -164,7 +153,6 @@ fn parse_class_cell(text: &str) -> (String, String) {
     (subject.join(" "), room)
 }
 
-/// Cells whose middle lies in the row of `c`.
 fn row_of<'a>(cells: &'a [Cell], c: &Cell) -> Vec<&'a Cell> {
     let mut row: Vec<&Cell> =
         cells.iter().filter(|o| o.cy() > c.y0 && o.cy() < c.y1 && o.y1 - o.y0 < (c.y1 - c.y0) * 1.5).collect();
@@ -173,25 +161,21 @@ fn row_of<'a>(cells: &'a [Cell], c: &Cell) -> Vec<&'a Cell> {
 }
 
 struct DayHeader<'a> {
-    /// Column of weekday 1..=7.
     days: BTreeMap<i64, &'a Cell>,
     row: Vec<&'a Cell>,
 }
 
-/// Finds rows that name at least four weekdays in order. A misread name is filled in by place.
 fn day_headers(cells: &[Cell]) -> Vec<DayHeader<'_>> {
     let mut out: Vec<DayHeader> = Vec::new();
     for c in cells {
         let named = |c: &Cell| {
             let p = plain(&c.text);
-            // A bare number is a cell value, not a name.
             (!p.chars().all(|c| c.is_ascii_digit())).then(|| parse_weekday(&c.text)).flatten()
         };
         if named(c).is_none() || out.iter().any(|h| h.row.contains(&c)) {
             continue;
         }
         let row = row_of(cells, c);
-        // Offset between position and weekday shared by most cells.
         let mut votes: BTreeMap<i64, usize> = BTreeMap::new();
         for (i, r) in row.iter().enumerate() {
             if let Some(d) = named(r) {
@@ -220,7 +204,6 @@ fn same_column(a: &Cell, header: &Cell) -> bool {
     (a.x0 - header.x0).abs() <= tolerance && (a.x1 - header.x1).abs() <= tolerance
 }
 
-/// Period numbers on the left, weekdays on top.
 fn parse_grid(cells: &[Cell], h: &DayHeader, period_col: &Cell) -> Parsed {
     let mut labels: Vec<(&Cell, Option<i64>)> = Vec::new();
     let mut below: Vec<&Cell> =
@@ -228,15 +211,14 @@ fn parse_grid(cells: &[Cell], h: &DayHeader, period_col: &Cell) -> Parsed {
     below.sort_by(|a, b| a.y0.total_cmp(&b.y0));
     for c in below {
         if c.text.is_empty() {
-            continue; // the separator between morning and afternoon
+            continue;
         }
         let n = plain(&c.text).parse::<i64>().ok().filter(|n| (1..=10).contains(n));
         if n.is_none() && c.text.chars().count() > 3 {
-            break; // another table
+            break;
         }
         labels.push((c, n));
     }
-    // Numbers lost by OCR follow from their place.
     let mut votes: BTreeMap<i64, usize> = BTreeMap::new();
     for (i, (_, n)) in labels.iter().enumerate() {
         if let Some(n) = n {
@@ -245,7 +227,7 @@ fn parse_grid(cells: &[Cell], h: &DayHeader, period_col: &Cell) -> Parsed {
     }
     let first = votes.into_iter().max_by_key(|v| v.1).map_or(1, |v| v.0);
 
-    let mut blocks: Vec<(i64, i64, String, String)> = Vec::new(); // weekday, period, subject, room
+    let mut blocks: Vec<(i64, i64, String, String)> = Vec::new();
     for (&day, col) in &h.days {
         for c in cells.iter().filter(|c| c.cx() > col.x0 && c.cx() < col.x1 && !c.text.is_empty()) {
             let (subject, room) = parse_class_cell(&c.text);
@@ -271,7 +253,6 @@ fn parse_grid(cells: &[Cell], h: &DayHeader, period_col: &Cell) -> Parsed {
     out
 }
 
-/// One or two rows per class, with the periods written under each weekday.
 fn parse_list(cells: &[Cell], h: &DayHeader, name_col: &Cell, room_col: Option<&Cell>) -> Parsed {
     let mut out = Parsed::default();
     let bottom = h.row.iter().map(|c| c.y1).fold(0.0, f32::max);
@@ -296,7 +277,6 @@ fn parse_list(cells: &[Cell], h: &DayHeader, name_col: &Cell, room_col: Option<&
                     continue;
                 }
                 let Some(periods) = parse_periods(&c.text) else {
-                    // Teacher, credits: cells of the first row that cross this column.
                     if c.cy() > name.y1 {
                         found = true;
                         out.skipped.push(skip(i + 1, &format!("{subject}: {}", c.text), SkipReason::Unreadable));
@@ -329,7 +309,6 @@ fn skip(row: usize, text: &str, reason: SkipReason) -> SkippedRow {
     SkippedRow { row: row as i64, text: one_line(text).chars().take(300).collect(), reason }
 }
 
-/// Plain list with the headers Thứ, Bắt đầu, Kết thúc, Đầu việc, Ghi chú.
 fn parse_plain_list(cells: &[Cell]) -> Option<Parsed> {
     let is = |c: &Cell, names: &[&str]| names.contains(&plain(&c.text).as_str());
     let day = cells.iter().find(|c| is(c, &["thu", "ngay", "thu trong tuan"]))?;

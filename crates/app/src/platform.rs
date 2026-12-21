@@ -1,5 +1,3 @@
-//! The operating-system side of the core's platform traits, for Windows and Android.
-
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Mutex;
 
@@ -32,7 +30,6 @@ pub fn init_secret_store() -> Result<(), String> {
     Ok(())
 }
 
-/// A debug build on a throwaway data folder keeps its secrets apart as well.
 fn keyring_service() -> String {
     match std::env::var("SELF_MANAGER_TEST_DIR") {
         Ok(dir) if cfg!(debug_assertions) => format!("{KEYRING_SERVICE}.test.{dir}"),
@@ -196,7 +193,6 @@ impl Alarm for NotifyAlarm {
     }
 }
 
-/// A two-note bell, computed once. Nothing is read from disk, so it cannot go missing.
 #[cfg(windows)]
 fn bell_wav() -> Vec<u8> {
     const RATE: u32 = 44_100;
@@ -334,7 +330,6 @@ impl Files for OsFiles {
 
 const SERVICE_TYPE: &str = "_selfmanager._tcp.local.";
 
-/// Announces and finds devices over mDNS. The announcement holds an id and a port, never a name.
 #[derive(Default)]
 pub struct MdnsDiscovery {
     daemon: Mutex<Option<ServiceDaemon>>,
@@ -355,7 +350,6 @@ impl Discovery for MdnsDiscovery {
         daemon.register(info).map_err(mdns_error)?;
         let own = id.to_string();
         std::thread::spawn(move || {
-            // Ends when the daemon shuts down.
             while let Ok(event) = events.recv() {
                 let ServiceEvent::ServiceResolved(peer) = event else { continue };
                 let Some(peer_id) = peer.get_property_val_str("id") else { continue };

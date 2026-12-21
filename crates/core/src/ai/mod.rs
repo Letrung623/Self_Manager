@@ -29,7 +29,6 @@ use crate::service::CoreService;
 use crate::sync::merge::{stamp_update, AI_UNIT};
 pub use providers::{AiProvider, AiProviderInfo, AiRegion};
 
-/// Wrong PINs, on any one device, after which the key is deleted on every device.
 const WIPE_AFTER: i64 = 10;
 /// Prefix of the AI entries in the device-secret exchange; older peers skip unknown ids.
 pub const SECRET_PREFIX: &str = "ai:";
@@ -45,14 +44,11 @@ pub struct AiStatus {
     pub model: Option<String>,
     /// The last four characters of the key, never more.
     pub key_hint: Option<String>,
-    /// False when the key came from a paired device whose secret has not arrived yet.
     pub usable_here: bool,
     pub retry_after_s: i64,
     pub tries_left: i64,
     pub providers: Vec<AiProviderInfo>,
-    /// Whether this device can use AI programs installed on it (laptop only).
     pub agents_here: bool,
-    /// The installed AI program chosen for reading pictures, if any.
     pub agent: Option<String>,
     pub agent_name: Option<String>,
 }
@@ -131,7 +127,6 @@ async fn set_attempts(tx: &mut Transaction<'_, Sqlite>, failures: i64, at: Optio
     Ok(())
 }
 
-/// Tombstones every live key. The tombstone syncs, so the key is gone on every device.
 async fn delete_all(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<()> {
     let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM ai_key WHERE deleted_at IS NULL")
         .fetch_all(&mut **tx)
@@ -173,7 +168,6 @@ fn not_set_up() -> AppError {
     AppError::conflict("Chưa có khóa API cho AI. Hãy nhập trong Cài đặt → Đọc ảnh bằng AI.", "ai_not_set_up")
 }
 
-/// Device secrets of live AI keys, to send to paired devices.
 pub(crate) async fn secrets_for_sync(
     tx: &mut Transaction<'_, Sqlite>,
     secrets: &dyn Secrets,
@@ -187,7 +181,6 @@ pub(crate) async fn secrets_for_sync(
     Ok(out)
 }
 
-/// Keeps a peer's secret only where it fits the key in use and this device lacks it.
 pub(crate) async fn take_secret(
     tx: &mut Transaction<'_, Sqlite>,
     secrets: &dyn Secrets,
@@ -229,7 +222,6 @@ impl CoreService {
         })
     }
 
-    /// Replaces any key with a new one, sealed under `pin`.
     pub async fn ai_save(
         &self,
         provider: &str,
@@ -308,7 +300,6 @@ impl CoreService {
         self.ai_status().await
     }
 
-    /// Deletes the key on every device: for a forgotten PIN or a key the owner no longer wants.
     pub async fn ai_forget(&self) -> AppResult<AiStatus> {
         {
             let _guard = self.write_lock.lock().await;
@@ -320,7 +311,6 @@ impl CoreService {
         self.ai_status().await
     }
 
-    /// Opens the key with the PIN. Ten wrong PINs delete it everywhere.
     async fn ai_open(&self, pin: &str) -> AppResult<(AiProvider, Option<String>, String, Zeroizing<String>)> {
         check_pin(pin, "pin")?;
         let plat = &self.plat;
@@ -380,12 +370,10 @@ impl CoreService {
         // `api_key` and the headers holding it are wiped here.
     }
 
-    /// Checks the PIN, the key and the model with a tiny text-only request.
     pub async fn ai_test(&self, pin: &str) -> AppResult<()> {
         self.ai_call(pin, "Reply with the single word OK.", "OK?", None).await.map(|_| ())
     }
 
-    /// Reads a timetable picture with the AI, then saves it like a file import, for review.
     pub async fn timetable_import_ai(&self, source: &str, pin: &str) -> AppResult<TimetableImportResponse> {
         let (bytes, kind) = import::read_source(source).await?;
         if kind != Kind::Image {
@@ -405,7 +393,6 @@ async fn chosen_agent(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Option<&'st
 }
 
 impl CoreService {
-    /// Looks for every known AI program on this computer and asks each whether it reads pictures.
     pub async fn ai_agents(&self) -> AppResult<agents::AiAgents> {
         let chosen = {
             let mut tx = self.pool.begin().await?;
@@ -443,7 +430,6 @@ impl CoreService {
         agents::Acp::new(pipe.as_mut()).reads_images().await
     }
 
-    /// Chooses the installed AI program that reads pictures; None goes back to the API key.
     pub async fn ai_choose_agent(&self, id: Option<&str>) -> AppResult<AiStatus> {
         if let Some(id) = id {
             let k = agents::known(id)

@@ -18,7 +18,6 @@ use crate::platform::Secrets;
 
 const SECRET_NAME: &str = "tls_key";
 
-/// This device's certificate and private key, created once and kept in the OS key store.
 pub struct Identity {
     cert: CertificateDer<'static>,
     key: Vec<u8>,
@@ -87,7 +86,6 @@ impl Identity {
         Ok(Arc::new(config))
     }
 
-    /// Connects only to the device with this fingerprint.
     pub fn client_config(&self, expected: &str) -> AppResult<Arc<ClientConfig>> {
         let provider = provider();
         let verifier = Pinned { provider: provider.clone(), expected: expected.to_string() };

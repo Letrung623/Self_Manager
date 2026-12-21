@@ -28,13 +28,11 @@ pub struct CoreService {
     pub(crate) write_lock: Mutex<()>,
     /// Taken after `write_lock` when both are needed.
     pub(crate) diary: Mutex<Option<Unlocked>>,
-    /// Bumped after every local or merged change, so that the sync engine can push it.
     pub(crate) changes: watch::Sender<u64>,
     pub(crate) sync: OnceLock<Arc<SyncEngine>>,
 }
 
 impl CoreService {
-    /// A core over an already migrated database.
     pub fn from_pool(pool: SqlitePool, plat: Arc<Platform>) -> Self {
         Self {
             pool,
@@ -104,7 +102,6 @@ impl CoreService {
         }
     }
 
-    /// Scheduler: (2) reconcile timer, (3) BR-01, (4) BR-03/BR-04, (5) close missed days.
     pub async fn run_scheduler(&self) -> AppResult<Vec<Penalty>> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
@@ -135,8 +132,6 @@ impl CoreService {
         self.emit_penalties(&all_new);
         Ok(all_new)
     }
-
-    // ---- Tasks & Penalties (C-00..C-07, C-53) ----
 
     pub async fn task_list(&self, done_cursor: Option<&str>) -> AppResult<TaskListResponse> {
         let _guard = self.write_lock.lock().await;
@@ -233,8 +228,6 @@ impl CoreService {
         self.emit_data_changed(&["tasks", "penalties"]);
         Ok(res)
     }
-
-    // ---- Small tasks & Pomodoro (C-08..C-13, C-47) ----
 
     pub async fn small_task_list(&self) -> AppResult<SmallTaskList> {
         let _guard = self.write_lock.lock().await;
@@ -347,8 +340,6 @@ impl CoreService {
         Ok(res)
     }
 
-    // ---- Timetables & Categories (C-15..C-21, C-48) ----
-
     pub async fn timetable_create(&self, name: Option<&str>) -> AppResult<Timetable> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
@@ -458,8 +449,6 @@ impl CoreService {
         Ok(())
     }
 
-    // ---- Roadmap (C-22..C-24) ----
-
     pub async fn roadmap_list(&self) -> AppResult<RoadmapListResponse> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
@@ -501,8 +490,6 @@ impl CoreService {
         self.emit_data_changed(&["roadmap", "timetable"]);
         Ok(res)
     }
-
-    // ---- Goals (C-25..C-29) ----
 
     pub async fn goal_tree(&self) -> AppResult<Vec<Goal>> {
         let _guard = self.write_lock.lock().await;
@@ -553,8 +540,6 @@ impl CoreService {
         self.emit_data_changed(&["tasks", "goals"]);
         Ok(res)
     }
-
-    // ---- Settings & App (C-40, C-44, C-49, C-51, C-52) ----
 
     pub async fn settings_get(&self) -> AppResult<Settings> {
         let _guard = self.write_lock.lock().await;

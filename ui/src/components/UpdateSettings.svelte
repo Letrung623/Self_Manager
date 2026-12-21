@@ -3,7 +3,6 @@
   import { api, errorMessage, type UpdateStatus } from '../lib/api';
   import { showToast } from '../lib/uiState.svelte';
 
-  /** Only the phone app updates itself; elsewhere this section stays hidden. */
   let status = $state<UpdateStatus | null>(null);
   let busy = $state(false);
   let refused = $state(false);

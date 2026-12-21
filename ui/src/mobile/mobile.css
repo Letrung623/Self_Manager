@@ -31,7 +31,6 @@
 .dt-app .the-dt { background: var(--mat); border: 1.5px solid var(--vien); border-radius: 16px; padding: 14px; }
 .dt-app .the-dt h3 { font-size: 15px; font-weight: 700; }
 
-/* Touch targets: at least 44px for every button, also inside the reused pages. */
 .dt-app .nut,
 .dt-app .nut-phu { min-height: 44px; border-radius: 12px; }
 .dt-app .nut-nho { min-height: 36px; }
@@ -122,7 +121,6 @@
 .dt-app .dai-ngay button.chon { background: var(--chu); border-color: var(--chu); color: var(--nen); }
 .dt-app .dai-ngay button.chon b { color: var(--nen); }
 
-/* Reused desktop pages: drop their outer padding, the scroll area already has it. */
 .dt-app .nhung .trang { padding: 0 0 8px; }
 .dt-app .nhung h1 { font-size: 24px; }
 
@@ -130,5 +128,4 @@
   .dt-app *, .dt-app *::before, .dt-app *::after { animation: none !important; transition: none !important; }
 }
 
-/* Dialogs from the reused pages and the confirm box sit above bottom sheets. */
 .dt-app .o-bat-len { z-index: 60; }

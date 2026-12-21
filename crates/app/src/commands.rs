@@ -599,8 +599,6 @@ pub async fn system_openSettings(
     Ok(json!({}))
 }
 
-// ---- Commands that go straight through the JSON dispatcher ----
-
 macro_rules! dispatched {
     ($($fn_name:ident => $wire:literal,)*) => {$(
         #[tauri::command]
@@ -615,8 +613,7 @@ macro_rules! dispatched {
 
 const MAX_DROPPED_FILE: usize = 20 * 1024 * 1024;
 
-/// A file dropped on the window reaches the page as bytes without a path. Keeps it in the cache
-/// folder, replacing the previous one, so that `timetable.import` can read it.
+/// A file dropped on the window reaches the page as bytes without a path.
 #[tauri::command]
 pub async fn stash_dropped_file(
     app: tauri::AppHandle,
@@ -644,7 +641,6 @@ pub async fn stash_dropped_file(
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Self-update of the phone app: whether it exists here, the switch, and the running version.
 #[tauri::command]
 pub async fn update_status(
     app: tauri::AppHandle,
@@ -668,7 +664,6 @@ pub struct UpdateSetInput {
     pub enabled: bool,
 }
 
-/// Turning it on asks Android for the "install unknown apps" permission first.
 #[tauri::command]
 pub async fn update_set(
     app: tauri::AppHandle,
@@ -729,8 +724,6 @@ struct PinInput {
 struct ImportInput {
     source: String,
 }
-
-// ---- AI image reading: not in commands.json (owner request, see BUILD_REPORT) ----
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -843,7 +836,6 @@ fn parse_input<T: for<'de> Deserialize<'de>>(val: Value, default_field: &str) ->
     })
 }
 
-/// Pure JSON dispatcher used by contract tests against WebNOcode_DesignSystem.commands.json.
 pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> AppResult<Value> {
     let to_val = |r: serde_json::Result<Value>| {
         r.map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))

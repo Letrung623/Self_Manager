@@ -10,7 +10,6 @@
   let { onNavigateSettings }: { onNavigateSettings: () => void } = $props();
 
   type Week = Awaited<ReturnType<typeof api.timetableWeek>>;
-  /** 'quan-ly' shows the full timetable page: import from a file or a photo, saved timetables. */
   type Mode = 'xem' | 'sua' | 'quan-ly';
   type Sheet = { kind: 'event'; event: TimetableEvent | null };
 

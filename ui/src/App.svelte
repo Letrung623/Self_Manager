@@ -53,7 +53,6 @@
   });
   let sessionsToday = $state(0);
 
-  // First launch dialog S-16
   let welcomeOpen = $state(false);
   let welcomeName = $state('');
 
@@ -99,7 +98,6 @@
       .onEvent('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status))
       .then((u) => (unlistenSync = u));
 
-    // UC-14 / AC-42
     const onBlur = () => {
       clearTimeout(bgTimer);
       bgTimer = setTimeout(() => diaryRef?.flushAndLock(), DIARY_FLUSH_AFTER_MS);
@@ -219,7 +217,6 @@
       onclick={() => navigateTo('nhat-ky')}
     ><span class="bieu-tuong">✎</span>Nhật ký</button>
 
-    <!-- Settings is not a work page: it sits at the bottom of the sidebar. -->
     <button
       class="muc-menu muc-menu-day"
       class:dang-chon={currentPage === 'cai-dat'}

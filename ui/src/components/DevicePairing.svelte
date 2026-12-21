@@ -18,7 +18,6 @@
     }
   });
 
-  // Showing the code of this device
   const RENEW_BEFORE_MS = 10_000;
   let offerSvg = $state('');
   let offerError = $state('');
@@ -53,7 +52,6 @@
     api.pairStopOffer().catch(() => {});
   }
 
-  // The other device scanned the code: it appears in the list.
   let knownIds = new Set(untrack(() => sync.devices.map((d) => d.id)));
   $effect(() => {
     const added = sync.devices.filter((d) => !knownIds.has(d.id));
@@ -64,10 +62,8 @@
     }
   });
 
-  // Scanning the code of the other device
   let scanOpen = $state(false);
   let scanMessage = $state('');
-  /** On Android the system scanner reads the code; the picture fallback stays. */
   let nativeScan = $state(false);
   let connecting = $state(false);
   let video = $state<HTMLVideoElement>();
@@ -150,7 +146,6 @@
     }
   }
 
-  // Both devices already have a diary (BR-19)
   let pending = $state<PairResult | null>(null);
   let ownPin = $state('');
   let otherPin = $state('');

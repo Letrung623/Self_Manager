@@ -30,18 +30,15 @@
   let categories = $state<Category[]>([]);
   let timetables = $state<Timetable[]>([]);
 
-  // Week view state (S-05)
   let weekStart = $state('');
   let todayStr = $state('');
   let weekDayParts = $state<DayPart[]>([]);
   let weekEvents = $state<TimetableEvent[]>([]);
   let weekCategories = $state<Category[]>([]);
 
-  // Category creation on S-04
   let newCatName = $state('');
   let newCatColor = $state(4);
 
-  // Dialog o-su-kien
   let evDialogOpen = $state(false);
   let evEditId = $state<string | null>(null);
   let evCatId = $state('');
@@ -51,14 +48,12 @@
   let evNote = $state('');
   let evError = $state('');
 
-  // Dialog o-danh-muc
   let catDialogOpen = $state(false);
   let catEdit = $state<Category | null>(null);
   let catEditName = $state('');
   let catEditColor = $state(1);
   let catError = $state('');
 
-  // Dialog S-13: Các lịch đã tạo
   let listModalOpen = $state(false);
   let renameTargetId = $state<string | null>(null);
   let renameText = $state('');
@@ -66,15 +61,12 @@
   let importing = $state(false);
   let firstLoad = true;
 
-  // File import is desktop only; on a phone the AI reads pictures instead.
   let onPhone = $state(false);
   let ai = $state<AiStatus | null>(null);
   let keyReady = $derived(!!ai?.configured && !!ai?.usable_here);
-  // An AI program installed on this laptop, chosen in Settings, needs no PIN and wins over the key.
   let agentReady = $derived(!!ai?.agents_here && !!ai?.agent);
   let aiReady = $derived(keyReady || agentReady);
 
-  // Dialog o-pin-ai: the AI PIN is asked at every picture import.
   let aiPinOpen = $state(false);
   let aiPin = $state('');
   let aiPinErr = $state('');
@@ -241,7 +233,6 @@
     if (!ok) loadAiState();
   }
 
-  /** A file is read on this device; a picture by the chosen installed AI, or with the key and its PIN. */
   async function runImport(path: string, aiPinValue?: string, useAgent = false): Promise<boolean> {
     importing = true;
     try {
@@ -442,7 +433,6 @@
       await loadEditTimetable(tt.id);
       screen = 'edit';
     } catch {
-      // Even if it has issues, open in S-04 for editing
       listModalOpen = false;
       await loadEditTimetable(tt.id);
       screen = 'edit';

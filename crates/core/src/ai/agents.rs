@@ -15,11 +15,8 @@ use ts_rs::TS;
 use crate::error::{AppError, AppResult};
 use crate::platform::AgentPipe;
 
-/// Time for a program to start and answer its handshake.
 const START_MS: u64 = 30_000;
-/// Time for a program to read one picture.
 const READ_MS: u64 = 240_000;
-/// Longest answer kept from a program.
 const MAX_ANSWER: usize = 200_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -54,23 +51,19 @@ pub(crate) fn known(id: &str) -> Option<&'static Known> {
     KNOWN.iter().find(|k| k.id == id)
 }
 
-/// One AI program this app knows how to use.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct AiAgent {
     pub id: String,
     pub name: String,
     pub installed: bool,
-    /// Installed and able to read pictures.
     pub usable: bool,
-    /// Why an installed program cannot be used, in plain words.
     pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct AiAgents {
-    /// False on a phone.
     pub supported_here: bool,
     pub agents: Vec<AiAgent>,
     pub chosen: Option<String>,
@@ -114,7 +107,6 @@ fn closed() -> AppError {
     AppError::network("AI trên máy đã tắt giữa chừng", "agent_closed")
 }
 
-/// What a program said, cut to a short line that is safe to show.
 fn short(text: &str) -> String {
     let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     one.chars().take(160).collect()
@@ -134,7 +126,6 @@ async fn next_json(pipe: &mut dyn AgentPipe, wait_ms: u64) -> AppResult<Value> {
     }
 }
 
-/// Claude Code headless: one user message with the picture, one result back.
 pub(crate) async fn claude_read(pipe: &mut dyn AgentPipe, text: &str, jpeg: &[u8]) -> AppResult<String> {
     let message = json!({
         "type": "user",
@@ -189,7 +180,6 @@ pub(crate) async fn claude_read(pipe: &mut dyn AgentPipe, text: &str, jpeg: &[u8
     }
 }
 
-/// A minimal ACP client: no file system, no terminal, every permission refused.
 pub(crate) struct Acp<'p> {
     pipe: &'p mut dyn AgentPipe,
     next_id: i64,
@@ -246,7 +236,6 @@ impl<'p> Acp<'p> {
         }
     }
 
-    /// Handshake; true when the program says it can read pictures.
     pub async fn reads_images(&mut self) -> AppResult<bool> {
         let init = self
             .request(
@@ -290,7 +279,6 @@ impl<'p> Acp<'p> {
     }
 }
 
-/// The answer to a request from the program. Permission is always refused.
 fn refuse(method: &str, params: Option<&Value>) -> Value {
     if method != "session/request_permission" {
         return json!({"error": {"code": -32601, "message": "not supported"}});

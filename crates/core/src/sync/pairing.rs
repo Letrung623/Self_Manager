@@ -19,7 +19,6 @@ use crate::settings::{Device, DeviceType};
 
 const QR_VERSION: i64 = 1;
 const TOKEN_LIFE_MS: i64 = 5 * 60 * 1000;
-/// How long the showing device waits while the owner types both PINs.
 const DECISION_LIMIT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 /// What the QR code holds. Short names keep it small enough for a laptop webcam.
@@ -60,7 +59,6 @@ pub struct PairResult {
     pub device: Device,
 }
 
-/// A pairing that waits for both PINs. Dropping it closes the connection.
 pub struct PendingPair {
     stream: Box<dyn Stream>,
     who: Who,
@@ -113,7 +111,6 @@ impl SyncEngine {
         })
     }
 
-    /// The side that shows the QR code.
     pub(super) async fn answer_pairing<S: Stream>(
         &self,
         mut stream: S,
@@ -188,7 +185,6 @@ async fn store_pair(
 }
 
 impl CoreService {
-    /// The diary in use with everything needed to check its PIN on the other device.
     async fn diary_offer(&self) -> AppResult<Option<DiaryOffer>> {
         let mut tx = self.pool.begin().await?;
         let Some(key) = keys::primary(&mut tx).await? else { return Ok(None) };
@@ -315,7 +311,6 @@ impl CoreService {
         Ok(PairResult { pairing_id, state: PairState::Paired, device })
     }
 
-    /// BR-19: this device's pages move under the diary of the device that showed the QR code.
     pub async fn pair_resolve_diary(
         self: &Arc<Self>,
         pairing_id: &str,
@@ -405,7 +400,6 @@ impl CoreService {
     }
 }
 
-/// The last two messages: after them both sides keep the pairing.
 async fn finish<S: Stream + ?Sized>(mut stream: &mut S) -> AppResult<()> {
     wire::send(&mut stream, &Message::PairCommit).await?;
     match timeout(REPLY_LIMIT, wire::receive(&mut stream)).await {

@@ -1,6 +1,3 @@
-//! Timetable import (UC-08, BR-14). Files are read on this device; images go to the AI the
-//! owner chose (`crate::ai`).
-
 mod cells;
 pub(crate) mod layout;
 pub(crate) mod sources;
@@ -44,7 +41,6 @@ pub struct TimetableImportResponse {
     pub skipped: Vec<SkippedRow>,
 }
 
-/// One weekly event as read from the file.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Draft {
     pub subject: String,
@@ -62,7 +58,6 @@ pub struct Parsed {
 }
 
 impl Parsed {
-    /// Drops repeated rows and puts the rest in weekly order.
     fn tidy(mut self) -> Self {
         let mut seen = HashSet::new();
         let mut kept = Vec::new();
@@ -136,7 +131,6 @@ async fn insert_event(
     Ok(())
 }
 
-/// Reads a chosen file, refusing large ones and ones whose content does not match the name.
 pub(crate) async fn read_source(source: &str) -> AppResult<(Vec<u8>, sources::Kind)> {
     let cannot_read = || AppError::io("Không đọc được file này", "import_read_failed");
     let meta = tokio::fs::metadata(source).await.map_err(|_| cannot_read())?;
@@ -164,7 +158,6 @@ impl CoreService {
         self.save_import(parsed).await
     }
 
-    /// Creates an inactive timetable from what was read, for the owner to review (step 2).
     pub(crate) async fn save_import(&self, parsed: Parsed) -> AppResult<TimetableImportResponse> {
         let parsed = parsed.tidy();
         if parsed.drafts.is_empty() {
