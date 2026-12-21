@@ -4,7 +4,10 @@
   Run it yourself: it asks for the keystore password, which never leaves this process.
 
 .EXAMPLE
-  ./scripts/release-android.ps1 -Version 0.2.0
+  powershell -ExecutionPolicy Bypass -File .\scripts\release-android.ps1 -Version 0.2.0
+
+  -SkipBuild reuses the APK from the last build (no password asked) and only checks, copies
+  and writes the manifest.
 
   Then on GitHub: Releases > Draft a new release > tag v0.2.0, attach both files printed at the
   end, publish it and keep "Set as the latest release" ticked. Phones with self-update on pick
@@ -13,7 +16,8 @@
 param(
   [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
   [string]$Keystore = 'D:\Self_Manager\Keys\selfmanager-release.jks',
-  [string]$Alias = 'selfmanager'
+  [string]$Alias = 'selfmanager',
+  [switch]$SkipBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +35,9 @@ $text = [IO.File]::ReadAllText($conf)
 $text = [regex]::Replace($text, '"version":\s*"[^"]*"', "`"version`": `"$Version`"", 1)
 [IO.File]::WriteAllText($conf, $text, (New-Object Text.UTF8Encoding $false))
 
+if ($SkipBuild) {
+  if (-not (Test-Path $apkOut)) { throw "No APK from an earlier build: $apkOut" }
+} else {
 $secure = Read-Host -AsSecureString "Keystore password for $Keystore"
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
 try {
@@ -58,11 +65,13 @@ try {
   [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
   Remove-Item Env:SM_KEYSTORE_PASSWORD, Env:SM_KEYSTORE, Env:SM_KEY_ALIAS -ErrorAction SilentlyContinue
 }
+}
 
 # Refuse to publish an APK that is not signed with the release key.
 $apksigner = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory | Sort-Object Name | Select-Object -Last 1 |
   ForEach-Object { Join-Path $_.FullName 'apksigner.bat' }
-$certs = & $apksigner verify --print-certs $apkOut 2>&1 | Out-String
+# cmd merges apksigner's stderr warnings; in PowerShell 5.1 they would stop the script.
+$certs = cmd /c "`"$apksigner`" verify --print-certs `"$apkOut`" 2>&1" | Out-String
 if ($LASTEXITCODE -ne 0) { throw "APK signature check failed:`n$certs" }
 if ($certs -match 'Android Debug') { throw 'The APK is signed with the debug key, not the release key.' }
 
