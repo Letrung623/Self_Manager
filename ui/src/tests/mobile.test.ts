@@ -117,6 +117,20 @@ describe('Shell selection', () => {
     expect(byId('thanh-ben')).toBeNull();
   });
 
+  it('still shows the phone layout when the core is not ready on the first call', async () => {
+    let calls = 0;
+    shellCore('android', {
+      'app.state': () => {
+        calls += 1;
+        if (calls === 1) throw appError('INTERNAL', 'state not managed');
+        return { today: '2026-12-16', weekday: 3, iso_week: 51, platform: 'android' };
+      }
+    });
+    render(Root, { isDev: false });
+    await waitFor(() => expect(byId('thanh-tab')).toBeTruthy(), { timeout: 3000 });
+    expect(byId('thanh-ben')).toBeNull();
+  });
+
   it('keeps the desktop layout on Windows, even with the override in a release build', async () => {
     shellCore('windows');
     localStorage.setItem('sm-mobile', '1');
