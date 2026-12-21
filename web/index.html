@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FFFBF2">
+  <title>Self Manager — Tải ứng dụng</title>
+  <meta name="description" content="Tải Self Manager cho Windows và Android. Quản lý công việc, thời gian và mục tiêu trên thiết bị của bạn.">
+  <link rel="icon" href="logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* =========================================================================
+       BẢNG MÀU & DESIGN TOKENS (GIỮ NGUYÊN TỪ index_2.html)
+       ========================================================================= */
+    :root {
+      color-scheme: light;
+      --bg: #FFFBF2;
+      --surface: #FFFFFF;
+      --surface-2: #FBF6EA;
+      --text: #1C2B2D;
+      --muted: #66716F;
+      --line: #D9CFBA;
+      --line-soft: #ECE4D2;
+      --teal: #0EA593;
+      --teal-dark: #0A7F72;
+      --teal-soft: #D7F5EF;
+      --lime: #DDF24A;
+      --lime-soft: #F5FBC9;
+      --red: #EF4638;
+      --blue: #3D7FF2;
+      --orange: #F59A0B;
+      --gray: #8C949B;
+      --font: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #141B1C;
+      --surface: #1E2829;
+      --surface-2: #253031;
+      --text: #EEF2EF;
+      --muted: #A9B3AF;
+      --line: #3C4A4B;
+      --line-soft: #2F3B3C;
+      --teal-soft: #163E39;
+      --lime-soft: #33391A;
+    }
+
+    * { box-sizing: border-box; }
+    html { min-width: 320px; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.55 var(--font);
+      -webkit-font-smoothing: antialiased;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    a, button { font: inherit; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+
+    .wrap {
+      width: min(100% - 36px, 820px);
+      margin-inline: auto;
+    }
+
+    /* =========================================================================
+       HEADER
+       ========================================================================= */
+    .header {
+      height: 74px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .logo-badge {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      flex: none;
+      border-radius: 12px;
+      background: #FFFFFF;
+      border: 1.5px solid var(--line);
+      box-shadow: 2px 2px 0 var(--teal-dark);
+      overflow: hidden;
+      padding: 2px;
+    }
+
+    :root[data-theme="dark"] .logo-badge {
+      border-color: var(--teal);
+      box-shadow: 2px 2px 0 var(--teal);
+    }
+
+    .logo-badge svg,
+    .logo-badge img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+    }
+
+    .brand-name {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+
+    .version {
+      margin-left: 2px;
+      padding: 3px 9px;
+      border: 1.5px solid var(--lime);
+      border-radius: 99px;
+      background: var(--lime-soft);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .theme-btn {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      border: 1.5px solid var(--line);
+      border-radius: 11px;
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 2px 2px 0 var(--line);
+      transition: transform 0.1s, box-shadow 0.1s;
+    }
+
+    .theme-btn svg[hidden] { display: none; }
+
+    .theme-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: none;
+    }
+
+    .theme-btn svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* =========================================================================
+       MAIN & HERO
+       ========================================================================= */
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 24px;
+      padding: 20px 0 34px;
+    }
+
+    .hero {
+      text-align: center;
+      max-width: 590px;
+      margin: 0 auto;
+    }
+
+    .hero-emblem {
+      width: 78px;
+      height: 78px;
+      margin: 0 auto 14px;
+      display: grid;
+      place-items: center;
+      border-radius: 22px;
+      background: #FFFFFF;
+      border: 2px solid var(--line);
+      box-shadow: 4px 4px 0 var(--teal-dark);
+      padding: 6px;
+    }
+
+    :root[data-theme="dark"] .hero-emblem {
+      border-color: var(--teal);
+      box-shadow: 4px 4px 0 var(--teal);
+    }
+
+    .hero-emblem svg,
+    .hero-emblem img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 8px;
+      color: var(--teal-dark);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    :root[data-theme="dark"] .eyebrow { color: #6EE7D8; }
+
+    .eyebrow::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      background: var(--lime);
+      border: 1px solid var(--text);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(34px, 7vw, 48px);
+      line-height: 1.12;
+      letter-spacing: -0.055em;
+      font-weight: 800;
+    }
+
+    .hero p {
+      max-width: 490px;
+      margin: 10px auto 14px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .pill {
+      padding: 4px 10px;
+      border: 1.5px solid var(--line);
+      border-radius: 99px;
+      background: var(--surface);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    /* =========================================================================
+       2 THẺ TẢI CHÍNH (KHÔNG CÓ SHA-256)
+       ========================================================================= */
+    .downloads {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .download-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      border: 2px solid var(--line);
+      border-radius: 19px;
+      background: var(--surface);
+      box-shadow: 4px 4px 0 var(--text);
+    }
+
+    .download-card.windows {
+      border-color: var(--teal-dark);
+      box-shadow: 4px 4px 0 var(--teal-dark);
+    }
+
+    .download-card.android {
+      border-color: var(--text);
+      box-shadow: 4px 4px 0 var(--lime);
+    }
+
+    :root[data-theme="dark"] .download-card.android {
+      border-color: var(--lime);
+      box-shadow: 4px 4px 0 var(--text);
+    }
+
+    .platform {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+
+    .platform-icon {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      flex: none;
+      border-radius: 14px;
+    }
+
+    .windows .platform-icon {
+      background: var(--teal-soft);
+      border: 1.5px solid var(--teal);
+      color: var(--teal-dark);
+    }
+
+    .android .platform-icon {
+      background: var(--lime);
+      border: 1.5px solid var(--text);
+      color: #1C2B2D;
+    }
+
+    .platform-icon svg {
+      width: 25px;
+      height: 25px;
+      fill: currentColor;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+
+    .platform p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .meta {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .download-btn {
+      min-height: 46px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 10px 14px;
+      border-radius: 13px;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 800;
+      transition: transform 0.1s, box-shadow 0.1s, filter 0.1s;
+    }
+
+    .download-btn:hover { filter: brightness(1.04); }
+    .download-btn:active { transform: translateY(2px); box-shadow: 0 1px 0; }
+
+    .download-btn svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .windows .download-btn {
+      background: var(--teal);
+      color: #fff;
+      border: 1.5px solid var(--teal-dark);
+      box-shadow: 0 3px 0 var(--teal-dark);
+    }
+
+    .android .download-btn {
+      background: var(--lime);
+      color: #1C2B2D;
+      border: 1.5px solid #1C2B2D;
+      box-shadow: 0 3px 0 #1C2B2D;
+    }
+
+    /* =========================================================================
+       DẢI TÍNH NĂNG CHẠY NGANG NỐI ĐUÔI NHAU (TRUE INFINITE MARQUEE)
+       ========================================================================= */
+    .marquee-wrap {
+      position: relative;
+      width: 100%;
+      overflow: hidden;
+      padding: 6px 0 10px;
+      -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+      mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+    }
+
+    .marquee-track {
+      display: flex;
+      width: max-content;
+      gap: 14px;
+      animation: sm-marquee 38s linear infinite;
+      will-change: transform;
+    }
+
+    .marquee-wrap:hover .marquee-track {
+      animation-play-state: paused;
+    }
+
+    @keyframes sm-marquee {
+      from { transform: translateX(0); }
+      to { transform: translateX(-50%); }
+    }
+
+    .marquee-group {
+      display: flex;
+      flex-shrink: 0;
+      gap: 14px;
+      padding-right: 14px;
+    }
+
+    .marquee-item {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 16px;
+      border: 1.5px solid var(--line-soft);
+      border-left: 4px solid var(--accent);
+      border-radius: 13px;
+      background: var(--surface);
+      box-shadow: 2px 2px 0 var(--line-soft);
+      white-space: nowrap;
+    }
+
+    .marquee-icon {
+      flex: none;
+      font-size: 17px;
+      line-height: 1;
+    }
+
+    .marquee-item h3 {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.2;
+      font-weight: 800;
+    }
+
+    .marquee-item p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.2;
+      font-weight: 500;
+    }
+
+    /* =========================================================================
+       LƯU Ý CÀI ĐẶT & FOOTER
+       ========================================================================= */
+    .install-note {
+      display: grid;
+      gap: 4px;
+      padding: 11px 14px;
+      border: 1.5px solid var(--line-soft);
+      border-radius: 13px;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 11.5px;
+    }
+
+    .install-note strong { color: var(--text); }
+
+    footer {
+      padding: 15px 0 19px;
+      border-top: 1.5px solid var(--line-soft);
+      color: var(--muted);
+      text-align: center;
+      font-size: 11.5px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      z-index: 5;
+      max-width: calc(100% - 32px);
+      transform: translateX(-50%);
+      padding: 10px 15px;
+      border: 1.5px solid var(--lime);
+      border-radius: 11px;
+      background: #1C2B2D;
+      color: #fff;
+      box-shadow: 3px 3px 0 var(--teal);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .toast[hidden] { display: none; }
+
+    /* =========================================================================
+       RESPONSIVE & REDUCED MOTION
+       ========================================================================= */
+    @media (max-width: 650px) {
+      .wrap { width: min(100% - 28px, 500px); }
+      main { gap: 19px; padding-top: 16px; }
+      .hero-emblem { width: 68px; height: 68px; border-radius: 18px; }
+      .downloads { grid-template-columns: 1fr; gap: 13px; }
+      .download-card { padding: 17px; }
+    }
+
+    @media (max-width: 370px) {
+      .version { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <div class="wrap">
+    <header class="header">
+      <a class="brand" href="#" aria-label="Self Manager">
+        <span class="logo-badge" aria-hidden="true"><img src="logo.png" alt=""></span>
+        <span class="brand-name">Self Manager</span>
+        <span class="version" id="header-version" hidden></span>
+      </a>
+
+      <button class="theme-btn" id="theme-toggle" type="button" aria-label="Chuyển chế độ sáng tối" title="Sáng / Tối">
+        <svg id="moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"/>
+        </svg>
+        <svg id="sun" viewBox="0 0 24 24" aria-hidden="true" hidden>
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+        </svg>
+      </button>
+    </header>
+  </div>
+
+  <!-- MAIN -->
+  <main class="wrap">
+
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-emblem" aria-hidden="true"><img src="logo.png" alt=""></div>
+
+      <div class="eyebrow">Your personal workspace</div>
+      <h1>Self Manager</h1>
+      <p>Quản lý công việc, thời gian và mục tiêu — tập trung vào điều quan trọng.</p>
+      <div class="pills">
+        <span class="pill">Local-first</span>
+        <span class="pill">Không tài khoản</span>
+        <span class="pill">Dữ liệu trên thiết bị</span>
+      </div>
+    </section>
+
+    <!-- 2 THẺ TẢI CHÍNH -->
+    <section class="downloads" aria-label="Tải ứng dụng">
+      <article class="download-card windows">
+        <div>
+          <div class="platform">
+            <div class="platform-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M2 5.1 10.4 4v7.4H2V5.1Zm9.5-1.3L22 2.2v9.2H11.5V3.8ZM2 12.6h8.4V20L2 18.8v-6.2Zm9.5 0H22v9.2l-10.5-1.5v-7.7Z"/></svg>
+            </div>
+            <div>
+              <h2>Windows</h2>
+              <p>Windows 10/11 · 64-bit</p>
+            </div>
+          </div>
+          <p class="meta" id="win-meta">Đang lấy bản mới nhất…</p>
+        </div>
+        <a class="download-btn" id="win-download" href="https://github.com/Letrung623/Self_Manager/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          <span id="win-label">Tải bản Windows (.exe)</span>
+        </a>
+      </article>
+
+      <article class="download-card android">
+        <div>
+          <div class="platform">
+            <div class="platform-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M6.5 9.2 4.8 6.3m12.7 2.9 1.7-2.9M4 10.2h16v8.1a1.7 1.7 0 0 1-1.7 1.7h-1.1v-3.1h-1.8V20h-4.8v-3.1H8.8V20H7.7A3.7 3.7 0 0 1 4 16.3v-6.1Zm4.2-1.1a4 4 0 0 1 7.6 0H8.2Z"/></svg>
+            </div>
+            <div>
+              <h2>Android</h2>
+              <p>Android 7.0 trở lên</p>
+            </div>
+          </div>
+          <p class="meta" id="apk-meta">Đang lấy bản mới nhất…</p>
+        </div>
+        <a class="download-btn" id="apk-download" href="https://github.com/Letrung623/Self_Manager/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          <span id="apk-label">Tải bản Android (.apk)</span>
+        </a>
+      </article>
+    </section>
+
+    <!-- DẢI TÍNH NĂNG CHẠY NGANG NỐI ĐUÔI NHAU -->
+    <section class="marquee-wrap" aria-label="Tính năng chính">
+      <div class="marquee-track">
+        <!-- Nhóm 1 -->
+        <div class="marquee-group">
+          <article class="marquee-item" style="--accent: var(--red);">
+            <span class="marquee-icon" aria-hidden="true">◩</span>
+            <div><h3>Actually Output</h3><p>Ma trận ưu tiên 4 ô</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--teal);">
+            <span class="marquee-icon" aria-hidden="true">⏱</span>
+            <div><h3>Pomodoro</h3><p>Tập trung theo phiên</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--blue);">
+            <span class="marquee-icon" aria-hidden="true">▦</span>
+            <div><h3>Thời khóa biểu</h3><p>Lịch lặp lại mỗi tuần</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--orange);">
+            <span class="marquee-icon" aria-hidden="true">⌁</span>
+            <div><h3>Lộ trình dài hạn</h3><p>Sắp xếp thời gian trống</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--lime);">
+            <span class="marquee-icon" aria-hidden="true">◎</span>
+            <div><h3>Mục tiêu</h3><p>Năm → 3 tháng → Tuần</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--gray);">
+            <span class="marquee-icon" aria-hidden="true">✎</span>
+            <div><h3>Nhật ký</h3><p>Ghi lại và nhìn lại</p></div>
+          </article>
+        </div>
+
+        <!-- Nhóm 2 (nhân đôi để nối đuôi mượt vô tận) -->
+        <div class="marquee-group" aria-hidden="true">
+          <article class="marquee-item" style="--accent: var(--red);">
+            <span class="marquee-icon">◩</span>
+            <div><h3>Actually Output</h3><p>Ma trận ưu tiên 4 ô</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--teal);">
+            <span class="marquee-icon">⏱</span>
+            <div><h3>Pomodoro</h3><p>Tập trung theo phiên</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--blue);">
+            <span class="marquee-icon">▦</span>
+            <div><h3>Thời khóa biểu</h3><p>Lịch lặp lại mỗi tuần</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--orange);">
+            <span class="marquee-icon">⌁</span>
+            <div><h3>Lộ trình dài hạn</h3><p>Sắp xếp thời gian trống</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--lime);">
+            <span class="marquee-icon">◎</span>
+            <div><h3>Mục tiêu</h3><p>Năm → 3 tháng → Tuần</p></div>
+          </article>
+          <article class="marquee-item" style="--accent: var(--gray);">
+            <span class="marquee-icon">✎</span>
+            <div><h3>Nhật ký</h3><p>Ghi lại và nhìn lại</p></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- LƯU Ý CÀI ĐẶT -->
+    <aside class="install-note" aria-label="Lưu ý cài đặt">
+      <div><strong>Windows:</strong> Nếu SmartScreen xuất hiện, chọn More info → Run anyway.</div>
+      <div><strong>Android:</strong> Cho phép cài ứng dụng từ nguồn bạn tải tệp về.</div>
+    </aside>
+  </main>
+
+  <footer>
+    <div class="wrap">Self Manager · Dữ liệu của bạn, trên thiết bị của bạn.</div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js" defer></script>
+</body>
+</html>
