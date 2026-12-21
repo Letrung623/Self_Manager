@@ -172,15 +172,14 @@ pub mod android {
         status(app, svc).await
     }
 
-    /// Runs once per app start: first start asks for the permission (on by default), later
-    /// starts check GitHub at most once a day, and only on Wi-Fi or another unmetered network.
+    /// Runs once per app start. Off until the owner turns it on in Settings, so a fresh install
+    /// asks for nothing; once on, it checks GitHub at most once a day, only on an unmetered network.
     pub async fn on_start(app: AppHandle, svc: Arc<CoreService>) {
         let cache = app.path().app_cache_dir().ok();
         if let Some(dir) = &cache {
             remove_old_apks(dir);
         }
         let on = match meta(&svc, META_ENABLED).await.as_deref() {
-            None => set_enabled(&app, &svc, true).await.enabled,
             Some("on") => {
                 // The owner withdrew the permission in Android's settings: switch off.
                 let granted = can_install(&app).await;
