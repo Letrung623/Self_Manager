@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod errors;
+pub mod phone;
 pub mod platform;
 pub mod reading;
 pub mod update;
@@ -58,7 +59,8 @@ pub fn run() {
             .plugin(tauri_plugin_barcode_scanner::init())
             .plugin(tauri_plugin_opener::init())
             .plugin(tauri_plugin_fs::init())
-            .plugin(crate::update::android::init());
+            .plugin(crate::update::android::init())
+            .plugin(crate::phone::android::init());
     }
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -129,10 +131,15 @@ pub fn run() {
                         }
                     })
                     .await;
+                    // After the notification prompt, so the sync notification can show.
+                    crate::phone::android::on_start(&h, &svc_update).await;
                     // After the notification prompt, so the two questions do not overlap.
                     crate::update::android::on_start(h, svc_update).await;
                 });
             }
+
+            #[cfg(target_os = "android")]
+            crate::phone::android::watch_widget(handle.clone(), svc.clone());
 
             let svc_sync = svc.clone();
             tauri::async_runtime::spawn(async move {
@@ -244,6 +251,8 @@ pub fn run() {
             commands::stash_dropped_file,
             commands::update_status,
             commands::update_set,
+            commands::backgroundSync_status,
+            commands::backgroundSync_set,
             commands::timetable_import,
             commands::timetable_importAi,
             commands::ai_status,

@@ -1,5 +1,6 @@
-# Tauri loads the self-update plugin by class name and calls its @Command methods by name.
+# Tauri loads these plugins by class name and calls their @Command methods by name.
 -keep class app.selfmanager.android.SelfUpdatePlugin { *; }
+-keep class app.selfmanager.android.PhonePlugin { *; }
 -keep class app.selfmanager.android.InstallArgs { *; }
 
 # This build does not include proguard-android-optimize.txt, so R8 drops the

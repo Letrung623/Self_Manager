@@ -727,7 +727,7 @@ pub async fn update_status(
 }
 
 #[derive(serde::Deserialize)]
-pub struct UpdateSetInput {
+pub struct SwitchInput {
     pub enabled: bool,
 }
 
@@ -735,7 +735,7 @@ pub struct UpdateSetInput {
 pub async fn update_set(
     app: tauri::AppHandle,
     state: State<'_, AppCoreState>,
-    input: UpdateSetInput,
+    input: SwitchInput,
 ) -> Result<crate::update::UpdateStatus, AppError> {
     #[cfg(target_os = "android")]
     return Ok(crate::update::android::set_enabled(&app, &state.svc, input.enabled).await);
@@ -743,6 +743,34 @@ pub async fn update_set(
     {
         let _ = input.enabled;
         update_status(app, state).await
+    }
+}
+
+#[tauri::command]
+pub async fn backgroundSync_status(
+    state: State<'_, AppCoreState>,
+) -> Result<crate::phone::BackgroundSyncStatus, AppError> {
+    #[cfg(target_os = "android")]
+    return Ok(crate::phone::android::status(&state.svc).await);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = &state;
+        Ok(crate::phone::BackgroundSyncStatus { available: false, enabled: false })
+    }
+}
+
+#[tauri::command]
+pub async fn backgroundSync_set(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: SwitchInput,
+) -> Result<crate::phone::BackgroundSyncStatus, AppError> {
+    #[cfg(target_os = "android")]
+    return Ok(crate::phone::android::set_background_sync(&app, &state.svc, input.enabled).await);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, input.enabled);
+        backgroundSync_status(state).await
     }
 }
 

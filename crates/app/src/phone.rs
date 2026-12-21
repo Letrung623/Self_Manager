@@ -1,0 +1,203 @@
+//! Android home-screen widgets and the switch that keeps sync running with the screen off.
+//! The snapshot is built here; Kotlin (`PhonePlugin.kt`) stores it and redraws the widgets.
+
+use self_manager_core::settings::SyncStatus;
+use self_manager_core::tasks::{Task, TaskListResponse};
+use serde::Serialize;
+
+pub const META_BACKGROUND_SYNC: &str = "background_sync";
+const TITLES_SHOWN: usize = 3;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WidgetSnapshot {
+    pub date: String,
+    pub sessions_today: i64,
+    pub sync_at_ms: Option<i64>,
+    pub boards: [Board; 4],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Board {
+    pub key: &'static str,
+    pub count: i64,
+    pub titles: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BackgroundSyncStatus {
+    pub available: bool,
+    pub enabled: bool,
+}
+
+fn board(key: &'static str, tasks: &[Task]) -> Board {
+    let open: Vec<&Task> = tasks.iter().filter(|t| t.completed_at.is_none()).collect();
+    Board {
+        key,
+        count: open.len() as i64,
+        titles: open.iter().take(TITLES_SHOWN).map(|t| t.title.clone()).collect(),
+    }
+}
+
+pub fn snapshot(today: String, tasks: &TaskListResponse, sessions_today: i64, sync: &SyncStatus) -> WidgetSnapshot {
+    WidgetSnapshot {
+        date: today,
+        sessions_today,
+        sync_at_ms: sync.devices.iter().filter_map(|d| d.last_synced_at).max(),
+        boards: [
+            board("deadline", &tasks.deadline),
+            board("important", &tasks.important),
+            board("minor", &tasks.minor),
+            board("delegated", &tasks.delegated),
+        ],
+    }
+}
+
+#[cfg(target_os = "android")]
+pub mod android {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use self_manager_core::service::CoreService;
+    use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
+    use tauri::{AppHandle, Listener, Manager, Wry};
+    use tokio::sync::Notify;
+
+    use super::*;
+    use crate::update::android::{meta, put};
+
+    struct Phone(PluginHandle<Wry>);
+
+    pub fn init() -> TauriPlugin<Wry> {
+        Builder::new("phone")
+            .setup(|app, api| {
+                let handle = api.register_android_plugin("app.selfmanager.android", "PhonePlugin")?;
+                app.manage(Phone(handle));
+                Ok(())
+            })
+            .build()
+    }
+
+    async fn ask(app: &AppHandle, cmd: &str, payload: impl Serialize) -> Result<(), String> {
+        app.state::<Phone>()
+            .0
+            .run_mobile_plugin_async::<serde_json::Value>(cmd, payload)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    async fn push_widget(app: &AppHandle, svc: &CoreService) -> Result<(), String> {
+        let tasks = svc.task_list(None).await.map_err(|e| e.message)?;
+        let timer = svc.timer_get().await.map_err(|e| e.message)?;
+        let sync = svc.sync_status().await.map_err(|e| e.message)?;
+        let snap = snapshot(svc.plat.clock.today_str(), &tasks, timer.sessions_today, &sync);
+        ask(app, "showWidget", snap).await
+    }
+
+    /// Redraws the widgets at start and, debounced, after every change the app announces.
+    pub fn watch_widget(app: AppHandle, svc: Arc<CoreService>) {
+        let changed = Arc::new(Notify::new());
+        for event in ["data_changed", "day_changed", "timer_phase_ended"] {
+            let changed = changed.clone();
+            app.listen_any(event, move |_| changed.notify_one());
+        }
+        changed.notify_one();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                changed.notified().await;
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                let _ = push_widget(&app, &svc).await;
+            }
+        });
+    }
+
+    async fn enabled(svc: &CoreService) -> bool {
+        meta(svc, META_BACKGROUND_SYNC).await.as_deref() == Some("on")
+    }
+
+    pub async fn status(svc: &CoreService) -> BackgroundSyncStatus {
+        BackgroundSyncStatus { available: true, enabled: enabled(svc).await }
+    }
+
+    pub async fn set_background_sync(app: &AppHandle, svc: &CoreService, on: bool) -> BackgroundSyncStatus {
+        put(svc, META_BACKGROUND_SYNC, if on { "on" } else { "off" }).await;
+        let _ = ask(app, "backgroundSync", serde_json::json!({ "on": on })).await;
+        status(svc).await
+    }
+
+    pub async fn on_start(app: &AppHandle, svc: &CoreService) {
+        if enabled(svc).await {
+            let _ = ask(app, "backgroundSync", serde_json::json!({ "on": true })).await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use self_manager_core::settings::{Device, DeviceType, SyncProblem, SyncState};
+    use self_manager_core::tasks::Quadrant;
+
+    fn task(title: &str, quadrant: Quadrant, done: bool) -> Task {
+        Task {
+            id: title.into(),
+            title: title.into(),
+            quadrant,
+            due_at: None,
+            link: None,
+            note: None,
+            reward: None,
+            penalty: None,
+            delegate_name: None,
+            auto_pushed_from: None,
+            overdue: false,
+            completed_at: done.then_some(1),
+            completed_from: None,
+            source_goal_id: None,
+            created_at: 0,
+        }
+    }
+
+    fn device(last_synced_at: Option<i64>) -> Device {
+        Device {
+            id: "d".into(),
+            name: "Laptop".into(),
+            device_type: DeviceType::Computer,
+            connected: false,
+            last_synced_at,
+        }
+    }
+
+    #[test]
+    fn shows_open_tasks_of_each_board_with_the_latest_sync() {
+        let deadline: Vec<Task> =
+            ["A", "B", "C", "D", "E"].iter().map(|t| task(t, Quadrant::Deadline, false)).collect();
+        let tasks = TaskListResponse {
+            inbox: vec![task("waiting", Quadrant::Inbox, false)],
+            deadline,
+            important: vec![task("done", Quadrant::Important, true), task("open", Quadrant::Important, false)],
+            minor: vec![],
+            delegated: vec![task("Lan", Quadrant::Delegated, false)],
+            done: vec![],
+            done_count: 0,
+            done_next: None,
+            pending_penalties: vec![],
+        };
+        let sync = SyncStatus {
+            state: SyncState::Synced,
+            this_device_name: "Phone".into(),
+            devices: vec![device(Some(5)), device(None), device(Some(9))],
+            problem: SyncProblem::None,
+            problem_device_id: None,
+        };
+        let s = snapshot("2026-12-21".into(), &tasks, 2, &sync);
+        assert_eq!(s.sync_at_ms, Some(9));
+        assert_eq!(s.sessions_today, 2);
+        let keys: Vec<_> = s.boards.iter().map(|b| b.key).collect();
+        assert_eq!(keys, ["deadline", "important", "minor", "delegated"]);
+        assert_eq!((s.boards[0].count, s.boards[0].titles.clone()), (5, vec!["A".into(), "B".into(), "C".into()]));
+        assert_eq!((s.boards[1].count, s.boards[1].titles.clone()), (1, vec!["open".into()]));
+        assert_eq!(s.boards[2].count, 0);
+        assert_eq!(s.boards[3].titles, ["Lan"]);
+    }
+}

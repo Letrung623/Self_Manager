@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">"Self Manager"</string>
     <string name="main_activity_title">"Self Manager"</string>
+    <string name="widget_large_name">"Actually Output · 4 ô"</string>
+    <string name="widget_large_description">"Việc hôm nay ở cả bốn ô"</string>
+    <string name="widget_small_name">"Actually Output · từng ô"</string>
+    <string name="widget_small_description">"Một ô mỗi lần, bấm ‹ › để đổi ô"</string>
 </resources>

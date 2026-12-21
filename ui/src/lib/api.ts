@@ -39,6 +39,7 @@ export type TransportFn = <T>(cmd: string, args?: Record<string, unknown>) => Pr
 let customTransport: TransportFn | null = null;
 
 export type UpdateStatus = { available: boolean; enabled: boolean; version: string };
+export type BackgroundSyncStatus = { available: boolean; enabled: boolean };
 
 export function setApiTransport(fn: TransportFn | null) {
   customTransport = fn;
@@ -264,6 +265,8 @@ export const api = {
 
   updateStatus: () => call<UpdateStatus>('update.status'),
   updateSet: (enabled: boolean) => call<UpdateStatus>('update.set', { enabled }),
+  backgroundSyncStatus: () => call<BackgroundSyncStatus>('backgroundSync.status'),
+  backgroundSyncSet: (enabled: boolean) => call<BackgroundSyncStatus>('backgroundSync.set', { enabled }),
 
   aiStatus: () => call<AiStatus>('ai.status'),
   aiAgents: () => call<AiAgents>('ai.agents'),

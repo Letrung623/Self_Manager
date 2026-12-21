@@ -132,12 +132,12 @@ pub mod android {
         ask::<Granted>(app, "requestInstallPermission", serde_json::json!({})).await.is_ok_and(|g| g.granted)
     }
 
-    async fn meta(svc: &CoreService, key: &str) -> Option<String> {
+    pub(crate) async fn meta(svc: &CoreService, key: &str) -> Option<String> {
         let mut tx = svc.pool.begin().await.ok()?;
         get_meta(&mut tx, key).await.ok().flatten()
     }
 
-    async fn put(svc: &CoreService, key: &str, value: &str) {
+    pub(crate) async fn put(svc: &CoreService, key: &str, value: &str) {
         if let Ok(mut tx) = svc.pool.begin().await {
             if set_meta(&mut tx, key, value).await.is_ok() {
                 let _ = tx.commit().await;

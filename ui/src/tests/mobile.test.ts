@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Root from '../Root.svelte';
+import BackgroundSyncSettings from '../components/BackgroundSyncSettings.svelte';
 import DevicePairing from '../components/DevicePairing.svelte';
 import UpdateSettings from '../components/UpdateSettings.svelte';
 import MobileApp from '../mobile/MobileApp.svelte';
@@ -351,6 +352,51 @@ describe('Self-update switch', () => {
     await fireEvent.click(byId('cd-cong-tac-cap-nhat')!);
     await waitFor(() => expect(byId('cd-cap-nhat-loi')).toBeTruthy());
     expect((byId('cd-cong-tac-cap-nhat') as HTMLInputElement).checked).toBe(false);
+  });
+});
+
+describe('Background sync switch', () => {
+  it('stays hidden off Android', async () => {
+    const core = fakeCore({ 'backgroundSync.status': () => ({ available: false, enabled: false }) });
+    render(BackgroundSyncSettings);
+    await waitFor(() => expect(core.calls).toHaveLength(1));
+    expect(byId('cd-dong-bo-nen')).toBeNull();
+  });
+
+  it('starts off and turns on, then off again', async () => {
+    const core = fakeCore({
+      'backgroundSync.status': () => ({ available: true, enabled: false }),
+      'backgroundSync.set': ({ enabled }) => ({ available: true, enabled })
+    });
+    render(BackgroundSyncSettings);
+    await waitFor(() => expect(byId('cd-cong-tac-dong-bo-nen')).toBeTruthy());
+    const box = byId('cd-cong-tac-dong-bo-nen') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(byId('cd-dong-bo-nen')!.textContent).toContain('Đồng bộ cả khi tắt màn hình');
+
+    await fireEvent.click(box);
+    await waitFor(() => expect(core.inputsOf('backgroundSync.set')).toEqual([{ enabled: true }]));
+    await waitFor(() => expect(box.disabled).toBe(false));
+    expect(box.checked).toBe(true);
+
+    await fireEvent.click(box);
+    await waitFor(() => expect(core.inputsOf('backgroundSync.set')).toEqual([{ enabled: true }, { enabled: false }]));
+    await waitFor(() => expect(box.disabled).toBe(false));
+    expect(box.checked).toBe(false);
+  });
+
+  it('shows the error and keeps the old state when the switch fails', async () => {
+    fakeCore({
+      'backgroundSync.status': () => ({ available: true, enabled: false }),
+      'backgroundSync.set': () => {
+        throw appError('NETWORK', 'Không bật được đồng bộ nền');
+      }
+    });
+    render(BackgroundSyncSettings);
+    await waitFor(() => expect(byId('cd-cong-tac-dong-bo-nen')).toBeTruthy());
+    await fireEvent.click(byId('cd-cong-tac-dong-bo-nen')!);
+    await waitFor(() => expect(toastState.message).toBe('Không bật được đồng bộ nền'));
+    expect((byId('cd-cong-tac-dong-bo-nen') as HTMLInputElement).checked).toBe(false);
   });
 });
 
