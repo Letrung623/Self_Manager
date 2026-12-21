@@ -646,12 +646,14 @@ impl CoreService {
         Ok(engine)
     }
 
+    pub async fn paired_count(&self) -> AppResult<i64> {
+        Ok(sqlx::query_scalar("SELECT COUNT(*) FROM paired_device WHERE revoked_at IS NULL")
+            .fetch_one(&self.pool)
+            .await?)
+    }
+
     pub async fn sync_start(self: &Arc<Self>) -> AppResult<()> {
-        let paired: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM paired_device WHERE revoked_at IS NULL")
-                .fetch_one(&self.pool)
-                .await?;
-        if paired > 0 {
+        if self.paired_count().await? > 0 {
             self.engine().await?;
         }
         Ok(())

@@ -122,7 +122,30 @@ pub mod android {
     pub async fn set_background_sync(app: &AppHandle, svc: &CoreService, on: bool) -> BackgroundSyncStatus {
         put(svc, META_BACKGROUND_SYNC, if on { "on" } else { "off" }).await;
         let _ = ask(app, "backgroundSync", serde_json::json!({ "on": on })).await;
+        if on && svc.paired_count().await.unwrap_or(0) > 0 {
+            let _ = ask(app, "requestBatteryExemption", serde_json::json!({})).await;
+        }
         status(svc).await
+    }
+
+    /// Asks for the battery exemption when a device is newly paired while the switch is on.
+    pub fn watch_pairing(app: AppHandle, svc: Arc<CoreService>) {
+        let changed = Arc::new(Notify::new());
+        {
+            let changed = changed.clone();
+            app.listen_any("sync_status_changed", move |_| changed.notify_one());
+        }
+        tauri::async_runtime::spawn(async move {
+            let mut known = svc.paired_count().await.unwrap_or(0);
+            loop {
+                changed.notified().await;
+                let Ok(now) = svc.paired_count().await else { continue };
+                if now > known && enabled(&svc).await {
+                    let _ = ask(&app, "requestBatteryExemption", serde_json::json!({})).await;
+                }
+                known = now;
+            }
+        });
     }
 
     pub async fn on_start(app: &AppHandle, svc: &CoreService) {

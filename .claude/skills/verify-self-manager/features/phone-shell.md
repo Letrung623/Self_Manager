@@ -79,6 +79,7 @@ Native screens: read them with `adb exec-out uiautomator dump /dev/tty` and tap 
 - **Tap.** The task area opens `MainActivity` (`dumpsys activity activities | grep topResumed`).
 - **Background sync switch.** Turn `cd-cong-tac-dong-bo-nen` on.
   Result: `app_meta.background_sync = on`; `dumpsys activity services app.selfmanager.android` lists `.SyncService` with `isForeground=true … types=0x40000000` (specialUse); `dumpsys power` holds `PARTIAL_WAKE_LOCK 'SelfManager:sync'`; `dumpsys wifi` lists `WifiLock{SelfManager:sync`; the notification `Self Manager đang đồng bộ` is posted. Off: the service and both locks are gone, `background_sync = off`. With it on, the service also starts at each app launch.
+- **Battery exemption.** With the switch on and no paired device, nothing more shows. Turning the switch on while paired, or pairing while it is on, opens Android's `RequestIgnoreBatteryOptimizations` dialog (`dumpsys window | grep mCurrentFocus`). After Allow, `dumpsys deviceidle whitelist` lists `app.selfmanager.android`.
 - **Sync with the screen off.** Needs a paired desktop instance (below). `adb shell dumpsys battery unplug`, `adb shell input keyevent POWER`, `adb shell dumpsys deviceidle force-idle`, then add a task on the desktop.
   Result with the switch on: the phone database has the task within about 5 s (`mScreenOn=false mState=IDLE`). With it off it does not arrive until the screen is back on. Afterwards: `dumpsys deviceidle unforce`, `dumpsys battery reset`, `input keyevent WAKEUP`.
 
