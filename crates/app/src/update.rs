@@ -88,6 +88,7 @@ pub fn check_due(now_ms: i64, last_ms: Option<i64>) -> bool {
 
 #[cfg(target_os = "android")]
 pub mod android {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -157,22 +158,39 @@ pub mod android {
         }
     }
 
-    pub async fn set_enabled(app: &AppHandle, svc: &CoreService, on: bool) -> UpdateStatus {
+    pub async fn set_enabled(app: &AppHandle, svc: &Arc<CoreService>, on: bool) -> UpdateStatus {
         let on = on && (can_install(app).await || request_install(app).await);
         put(svc, META_ENABLED, if on { "on" } else { "off" }).await;
+        if on {
+            tauri::async_runtime::spawn(check(app.clone(), svc.clone(), true));
+        }
         status(app, svc).await
     }
 
     pub async fn on_start(app: AppHandle, svc: Arc<CoreService>) {
-        let cache = app.path().app_cache_dir().ok();
-        if let Some(dir) = &cache {
-            remove_old_apks(dir);
+        if let Ok(dir) = app.path().app_cache_dir() {
+            remove_old_apks(&dir);
         }
-        let on = match meta(&svc, META_ENABLED).await.as_deref() {
+        check(app, svc, false).await;
+    }
+
+    /// Runs on start, on return to the foreground and when the switch is turned on;
+    /// `now` skips the once-a-day limit.
+    pub async fn check(app: AppHandle, svc: Arc<CoreService>, now: bool) {
+        static RUNNING: AtomicBool = AtomicBool::new(false);
+        if RUNNING.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        run_check(&app, &svc, now).await;
+        RUNNING.store(false, Ordering::Release);
+    }
+
+    async fn run_check(app: &AppHandle, svc: &CoreService, force: bool) {
+        let on = match meta(svc, META_ENABLED).await.as_deref() {
             Some("on") => {
-                let granted = can_install(&app).await;
+                let granted = can_install(app).await;
                 if !granted {
-                    put(&svc, META_ENABLED, "off").await;
+                    put(svc, META_ENABLED, "off").await;
                 }
                 granted
             }
@@ -182,21 +200,21 @@ pub mod android {
             return;
         }
         let now = chrono::Utc::now().timestamp_millis();
-        let last = meta(&svc, META_CHECKED_AT).await.and_then(|v| v.parse().ok());
-        if !check_due(now, last) {
+        let last = meta(svc, META_CHECKED_AT).await.and_then(|v| v.parse().ok());
+        if !force && !check_due(now, last) {
             return;
         }
-        let unmetered = ask::<serde_json::Value>(&app, "unmetered", serde_json::json!({}))
+        let unmetered = ask::<serde_json::Value>(app, "unmetered", serde_json::json!({}))
             .await
             .is_ok_and(|v| v["unmetered"] == true);
         if !unmetered {
             return;
         }
-        let outcome = match cache {
-            Some(dir) => check_and_install(&app, &svc, &dir, now).await,
-            None => Err("no cache folder".into()),
+        let outcome = match app.path().app_cache_dir() {
+            Ok(dir) => check_and_install(app, svc, &dir, now).await,
+            Err(_) => Err("no cache folder".into()),
         };
-        put(&svc, META_LAST, &outcome.unwrap_or_else(|e| format!("error: {e}"))).await;
+        put(svc, META_LAST, &outcome.unwrap_or_else(|e| format!("error: {e}"))).await;
     }
 
     async fn check_and_install(app: &AppHandle, svc: &CoreService, dir: &std::path::Path, now: i64) -> Result<String, String> {

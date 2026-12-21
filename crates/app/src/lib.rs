@@ -140,6 +140,8 @@ pub fn run() {
 
             #[cfg(target_os = "android")]
             crate::phone::android::watch_widget(handle.clone(), svc.clone());
+            #[cfg(target_os = "android")]
+            crate::phone::android::watch_pairing(handle.clone(), svc.clone());
 
             let svc_sync = svc.clone();
             tauri::async_runtime::spawn(async move {
@@ -208,7 +210,11 @@ pub fn run() {
             #[cfg(target_os = "android")]
             match event {
                 WindowEvent::Suspended => IN_FRONT.store(false, Ordering::Relaxed),
-                WindowEvent::Resumed => IN_FRONT.store(true, Ordering::Relaxed),
+                WindowEvent::Resumed => {
+                    IN_FRONT.store(true, Ordering::Relaxed);
+                    let svc = window.state::<AppCoreState>().svc.clone();
+                    tauri::async_runtime::spawn(crate::update::android::check(window.app_handle().clone(), svc, false));
+                }
                 _ => {}
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
