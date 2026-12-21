@@ -1,1 +1,1 @@
-{ "default": "app-icon.png", "bg_color": "#ffffff", "android_fg_scale": 80 }
+{ "default": "app-icon.png", "bg_color": "#ffffff", "android_fg": "app-icon-fg.png", "android_fg_scale": 100 }
