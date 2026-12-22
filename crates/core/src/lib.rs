@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod ai_undo;
 pub mod backup;
 pub mod crypto;
 pub mod db;

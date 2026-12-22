@@ -73,6 +73,10 @@ Mỗi buổi một hàng (`buoi-morning` …); buổi trống thu gọn thành m
 - "📥 Nhập lịch mới / các lịch đã tạo" (`nut-quan-ly-tkb`) nhúng nguyên trang desktop (`trang-lich-quan-ly`, nút "← Lịch");
   thẻ "Tải file lịch" bị ẩn nên điện thoại chỉ nhập bằng ảnh hoặc tay.
 
+**Thay đổi do app AI (MCP, chỉ Windows).** App AI sửa TKB được (tạo/đổi tên/kích hoạt/xoá lịch, lưu/xoá sự kiện và đầu việc).
+Mỗi thay đổi hiện một dải 🤖 trên đầu cả 3 màn (`khu-hoan-lai-ai`, `dai-ai-<id>`) với nút "↩ Hoàn lại" (`nut-hoan-lai-<id>`),
+giữ 5 ngày. App AI cũng có thể nhờ mở "Nhập từ file": trang hỏi trước rồi mới mở hộp chọn file. Xem [mcp.md](mcp.md) BR-MCP-06, BR-MCP-07.
+
 ## Quy tắc
 
 - **BR-TKB-01 (gốc BR-10) Bốn buổi.** Sáng 07:00–11:35, Chiều 13:00–17:30, Tối 18:30–21:00,
@@ -152,6 +156,7 @@ Lỗi command (`code` / `reason` / thông điệp):
 `timetable.rename {id, name}`, `timetable.delete {id}`, `timetable.activate {id}` (kèm `placements`),
 `timetable.week`, `event.save {id?, timetable_id, category_id, weekday, start, end, note?}` (kèm `moved`),
 `event.delete {id}`, `category.list`, `category.save {id?, name, color}`, `category.delete {id}`.
+Hoàn lại thay đổi của app AI: `aiUndo.list`, `aiUndo.restore {id}` — xem [mcp.md](mcp.md).
 Nhập: `timetable.import`, `timetable.importAi`, `timetable.importAgent` — xem [timetable-import.md](timetable-import.md),
 [ai-reading.md](ai-reading.md). Định nghĩa: [`commands.rs`](../../../crates/app/src/commands.rs), tra cứu ở [../commands.md](../commands.md).
 Mọi lệnh ghi phát `data_changed` (`timetable`; thêm `roadmap` với activate/event.save/event.delete).
@@ -161,6 +166,7 @@ Mọi lệnh ghi phát `data_changed` (`timetable`; thêm `roadmap` với activa
 | Màn | data-id chính |
 |---|---|
 | Menu | `menu-thoi-khoa-bieu` |
+| Dải AI (cả 3 màn) | `khu-hoan-lai-ai`, `dai-ai-<id>`, `nut-hoan-lai-<id>` ([`AiUndoBar.svelte`](../../../ui/src/components/AiUndoBar.svelte)) |
 | Bước 1 | `trang-tkb-nhap`, `buoc-tkb-1`, `lua-chon-nhap`, `nhap-file`, `nut-chon-file`, `nhap-anh`, `nut-chon-anh`, `nhap-anh-ly-do`, `nhap-anh-ai-may`, `nut-cai-dat-ai`, `nhap-tay`, `nut-tu-nhap-tay` |
 | Bước 2 | `trang-tkb-sua`, `buoc-tkb-2`, `bang-su-kien`, `nut-them-su-kien`, `nut-xong-xem-lich`, `nut-nhap-lai-lich`, `danh-muc-dau-viec`, `o-ten-dau-viec`, `dv-moi-mau`, `nut-them-dau-viec` |
 | Hộp | `o-su-kien` (`sk-o-dau-viec`, `sk-o-thu`, `sk-o-bat-dau`, `sk-o-ket-thuc`, `sk-o-ghi-chu`, `sk-o-luu`, `sk-o-huy`), `o-danh-muc` (`dm-o-ten`, `dm-o-mau`, `dm-o-luu`, `dm-o-xoa`), `o-cac-lich-da-tao`, `o-pin-ai` |

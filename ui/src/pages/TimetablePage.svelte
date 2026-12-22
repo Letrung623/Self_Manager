@@ -3,6 +3,8 @@
   import { api, errorMessage } from '../lib/api';
   import { formatDdMmYyyy, weekdayLabel, WEEKDAY_NAMES } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
+  import AiUndoBar from '../components/AiUndoBar.svelte';
+  import { confirmAiDialog, takeAiDialog } from '../lib/aiDialog.svelte';
   import type {
     AiStatus,
     Category,
@@ -147,6 +149,16 @@
       unlistenDay?.();
       window.removeEventListener('keydown', onKey);
     };
+  });
+
+  // An outside AI asked for a timetable file: the user confirms, then picks it as usual.
+  $effect(() => {
+    const req = takeAiDialog(['timetable_import']);
+    if (!req) return;
+    confirmAiDialog(req, () => {
+      screen = 'import';
+      void pickAndImport();
+    });
   });
 
   async function pickAndImport() {
@@ -588,6 +600,7 @@
 {#if screen === 'import'}
   <section data-page data-id="trang-tkb-nhap" data-menu="trang-tkb-xem" data-feature="thoi-khoa-bieu">
     <div class="trang">
+      <AiUndoBar />
       <div class="buoc" data-id="buoc-tkb-1" data-feature="thoi-khoa-bieu">
         <span class="dang"><b>1</b>Nhập dữ liệu</span><i></i>
         <span><b>2</b>Rà soát & chỉnh sửa</span><i></i>
@@ -672,6 +685,7 @@
 {:else if screen === 'edit'}
   <section data-page data-id="trang-tkb-sua" data-menu="trang-tkb-xem" data-feature="thoi-khoa-bieu">
     <div class="trang">
+      <AiUndoBar />
       <div class="buoc" data-id="buoc-tkb-2" data-feature="thoi-khoa-bieu">
         <span class="xong"><b>✓</b>Nhập dữ liệu</span><i></i>
         <span class="dang"><b>2</b>Rà soát & chỉnh sửa</span><i></i>
@@ -790,6 +804,7 @@
 {:else}
   <section data-page data-id="trang-tkb-xem" data-feature="thoi-khoa-bieu">
     <div class="trang">
+      <AiUndoBar />
       <div class="tieu-de-trang">
         <div>
           <h1>Thời khóa biểu tuần</h1>

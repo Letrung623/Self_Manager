@@ -1,0 +1,32 @@
+[package]
+name = "self_manager_mcp"
+version.workspace = true
+edition.workspace = true
+
+# The bridge an AI app runs over stdio, and what the app and the bridge share:
+# the endpoint file, the hello line and the Windows security helpers.
+[lib]
+name = "self_manager_mcp"
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.54.2", features = ["io-util", "io-std", "net", "rt", "macros", "time", "sync"] }
+getrandom = "0.3.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.54.2", features = ["full"] }
+
+[[bin]]
+name = "self-manager-mcp"
+path = "src/main.rs"

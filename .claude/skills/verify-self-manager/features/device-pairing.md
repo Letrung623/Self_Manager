@@ -16,7 +16,7 @@ are running.
 
 - Choose `Cài đặt` (`[data-id=menu-cai-dat]`), then the `Đồng bộ thiết bị` section (`[data-id=cd-dong-bo]`).
 - Choose `Hiện mã QR` (`[data-id=cd-hien-qr]`) on one device, and `📷 Quét mã QR` (`[data-id=cd-quet-qr]`) on the other.
-- The header chip `[data-id=trang-thai-dong-bo]` shows the sync state (`Chưa ghép máy`, `Đã đồng bộ`, …).
+- The header chip `[data-id=trang-thai-dong-bo]` shows the sync state (`Chưa ghép máy`, `Đang đồng bộ`, `Đã đồng bộ`, `Mất kết nối`).
 
 ## Driving it with playwright-cli
 

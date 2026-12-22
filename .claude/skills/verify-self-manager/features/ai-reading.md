@@ -37,8 +37,8 @@ Preconditions:
   Result: on this laptop, `[data-id=cd-ai-claude]` reads `Tìm thấy: Claude Code`, followed by `Cũng hỗ trợ (chưa cài trên máy): Gemini CLI, …`.
 - **Choose.** Click `[data-id=cd-ai-chon-claude]`.
   Result: `Đang dùng: Claude Code`, and `verify.ps1 db "select value from app_meta where key='ai_agent'"` returns `claude`.
-  On the Timetable page, `[data-id=nhap-anh-ai-may]` reads `Đọc bằng Claude Code trên máy này`.
-- **Stop using.** Back in Settings, click `[data-id=cd-ai-bo-chon]`. The same query returns an empty string and `Chưa chọn AI trên máy` shows.
+  On the Timetable import screen (route in [timetable-import.md](./timetable-import.md)), `[data-id=nhap-anh-ai-may]` reads `Đọc bằng Claude Code trên máy này`.
+- **Stop using.** Back in Settings, click `[data-id=cd-ai-bo-chon]`. The same query returns an empty string and `Chưa chọn AI trên máy` shows. The `cd-ai-chon-*` buttons are gone until the next `Quét AI trên máy`.
 - **Proof.** Snapshot both sections into `target/verify-evidence/ai-reading/` and save the `ai_key`, `ai_attempt` and `app_meta` rows.
 
 ## Gotchas

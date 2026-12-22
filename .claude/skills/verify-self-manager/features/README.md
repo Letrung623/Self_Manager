@@ -8,7 +8,7 @@ this index, then use the matching feature file as the recipe.
 - Start a fresh instance with `./scripts/verify.ps1 start`. It always gets a new empty data folder.
 - `./scripts/verify.ps1 doctor` prints only `ok` lines.
 - Close the welcome dialog: `playwright-cli -s=a click 'role=button[name="Bỏ qua"]'`.
-- Before driving the diary, run `./scripts/verify.ps1 focus`. The app locks the diary when its window has been out of focus for a minute. See the Diary gotchas for the intermittent relock bug.
+- Drive the diary (and the phone shell's diary step) on a fresh instance within 60 seconds of `start`. `focus` does not keep it open; see the Diary gotchas.
 - Never drive an instance that `verify.ps1` did not start. The user's installed app may be open.
 
 ## Driving conventions
@@ -37,11 +37,12 @@ Keep implementation details out. Name only user paths, handles, state, commands 
 | --- | --- | --- |
 | [Actually Output](./actually-output.md) | quick add, drag to a quadrant with due date, cancel, detail, note on hover, done, restore | 2026-12-22 (all sub-features) |
 | [Pomodoro](./pomodoro.md) | small tasks, run, pause and resume, back to phase start, durations, tick and undo, mode | 2026-12-22 (all sub-features; `waiting` and `focus_session` need a real phase end, not driven) |
-| [Diary](./diary.md) | PIN setup, write today's page, lock, wrong PIN, unlock, lock on leaving the page, recovery code, encrypted at rest | 2026-12-22 (all sub-features, with `focus`) |
+| [Diary](./diary.md) | PIN setup, write today's page, lock, wrong PIN, unlock, lock on leaving the page, recovery code, encrypted at rest | 2026-12-22 (all sub-features; one pass with `focus`, one inside the first 60 seconds after `start`, see the Diary gotchas) |
 | [Device pairing](./device-pairing.md) | rename, QR pairing between two instances, live sync, one-sided revoke | 2026-12-22 (all sub-features) |
 | [AI picture reading setup](./ai-reading.md) | API key save, wrong PIN, delete; scan and choose installed AI | 2026-12-22 (offline paths; real AI reads not driven) |
 | [Timetable import](./timetable-import.md) | drop a file, review, activate the week, route back to import | 2026-12-22 (`tkb-drop-file`, `tkb-review`, `tkb-activate`; `tkb-manual` not driven) |
 | [Phone shell](./phone-shell.md) | phone layout, quick add, move sheet, swipe boards, drag to a board, tabs, diary on the sixth digit; Android widgets, background sync, self-update | 2026-12-22 (desktop override: layout, quick add, move sheet, tabs); 2026-12-21 (swipe, drag, sixth digit, Android-only parts on the emulator) |
+| [AI apps (MCP)](./ai-apps.md) | tools through the real bridge, refusals, timetable undo, dialog requests | 2026-12-22 (all sub-features; native pickers after a dialog request not driven) |
 
 Not mapped yet: Roadmap (Lộ trình dài hạn, `menu-lo-trinh`), Goals (Mục tiêu,
 `menu-muc-tieu`), and the other Settings sections (Thưởng – Phạt, Thời gian làm

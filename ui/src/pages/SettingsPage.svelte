@@ -6,8 +6,10 @@
   import DevicePairing from '../components/DevicePairing.svelte';
   import BackgroundSyncSettings from '../components/BackgroundSyncSettings.svelte';
   import UpdateSettings from '../components/UpdateSettings.svelte';
+  import McpSettings from '../components/McpSettings.svelte';
   import { formatRecoveryCode, toLocalInputDate } from '../lib/format';
   import { showToast } from '../lib/uiState.svelte';
+  import { confirmAiDialog, takeAiDialog } from '../lib/aiDialog.svelte';
   import type { BackupSummary, DiaryStatus, Settings, SyncStatus } from '../lib/types';
 
   let {
@@ -175,6 +177,24 @@
       recPromptErr = errorMessage(e);
     }
   }
+
+  function openExportBackup() {
+    exportPass1 = '';
+    exportPass2 = '';
+    exportErr = '';
+    exportOpen = true;
+  }
+
+  // Requests from an outside AI: the user confirms, then goes through the usual dialog.
+  $effect(() => {
+    const req = takeAiDialog(['backup_export', 'backup_restore', 'error_report']);
+    if (!req) return;
+    confirmAiDialog(req, () => {
+      if (req.dialog === 'backup_export') openExportBackup();
+      else if (req.dialog === 'backup_restore') void pickRestoreFile();
+      else void exportErrorReport();
+    });
+  });
 
   async function startExportBackup() {
     exportErr = '';
@@ -358,6 +378,8 @@
 
       <UpdateSettings />
 
+      <McpSettings />
+
       <section class="the" data-id="cd-bao-mat" data-feature="cai-dat nhat-ky">
         <div class="the-tieu-de"><h2>Bảo mật Nhật ký</h2></div>
         <div class="dong-cai-dat">
@@ -402,12 +424,7 @@
           <button
             class="nut"
             data-id="cd-xuat-sao-luu"
-            onclick={() => {
-              exportPass1 = '';
-              exportPass2 = '';
-              exportErr = '';
-              exportOpen = true;
-            }}
+            onclick={openExportBackup}
           >Lưu bản dự phòng ra file</button>
           <button class="nut-phu" data-id="cd-khoi-phuc-sao-luu" onclick={pickRestoreFile}>Khôi phục từ file</button>
         </div>

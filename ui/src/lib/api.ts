@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import type {
+  AiUndo,
+  AiUndoResult,
   AiAgents,
   AiStatus,
   AppError,
@@ -116,6 +118,37 @@ export function errorMessage(err: unknown): string {
   return 'Đã xảy ra lỗi không xác định';
 }
 
+export type AiAppId = 'claude_desktop' | 'claude_code' | 'cursor';
+
+export interface McpAppLink {
+  app: AiAppId;
+  label: string;
+  installed: boolean;
+  connected: boolean;
+  config_file: string;
+}
+
+export interface McpActivity {
+  at: number;
+  client: string;
+  tool: string;
+  ok: boolean;
+}
+
+export interface McpStatus {
+  available: boolean;
+  enabled?: boolean;
+  running?: boolean;
+  apps?: McpAppLink[];
+  activity?: McpActivity[];
+}
+
+export interface McpChanged {
+  app: AiAppId;
+  backup: string | null;
+  restart: boolean;
+}
+
 export const api = {
   appState: () => call<AppStateInfo>('app.state'),
   settingsGet: () => call<Settings>('settings.get'),
@@ -201,6 +234,8 @@ export const api = {
   eventDelete: (id: string) => call<Record<string, never>>('event.delete', { id }),
 
   categoryList: () => call<{ categories: Category[] }>('category.list'),
+  aiUndoList: () => call<{ undos: AiUndo[] }>('aiUndo.list'),
+  aiUndoRestore: (id: string) => call<AiUndoResult>('aiUndo.restore', { id }),
   categorySave: (cat: { id?: string; name: string; color: number }) =>
     call<Category>('category.save', cat),
   categoryDelete: (id: string) => call<Record<string, never>>('category.delete', { id }),
@@ -265,6 +300,12 @@ export const api = {
 
   updateStatus: () => call<UpdateStatus>('update.status'),
   updateSet: (enabled: boolean) => call<UpdateStatus>('update.set', { enabled }),
+  mcpStatus: () => call<McpStatus>('mcp.status'),
+  mcpSetEnabled: (enabled: boolean) => call<McpStatus>('mcp.setEnabled', { enabled }),
+  mcpNewKey: () => call<McpStatus>('mcp.newKey'),
+  mcpConnect: (app: AiAppId, connect: boolean) =>
+    call<{ changed: McpChanged; status: McpStatus }>('mcp.connect', { app, connect }),
+
   backgroundSyncStatus: () => call<BackgroundSyncStatus>('backgroundSync.status'),
   backgroundSyncSet: (enabled: boolean) => call<BackgroundSyncStatus>('backgroundSync.set', { enabled }),
 

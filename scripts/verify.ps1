@@ -9,11 +9,13 @@
   ./scripts/verify.ps1 doctor
   ./scripts/verify.ps1 db "select title, quadrant from task"
   ./scripts/verify.ps1 focus                    # bring this instance's window to the front
+  ./scripts/verify.ps1 mcp calls.jsonl          # act as an AI app through the real MCP bridge
   ./scripts/verify.ps1 stop                     # or: stop -Name b, stop -All
 #>
 param(
-  [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'doctor', 'db', 'focus', 'stop')][string]$Action,
+  [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'doctor', 'db', 'focus', 'mcp', 'stop')][string]$Action,
   [Parameter(Position = 1)][string]$Sql,
+  [string]$Client = 'Claude Desktop',
   [string]$Name = 'a',
   [int]$Port = 9222,
   [switch]$All
@@ -147,7 +149,10 @@ switch ($Action) {
 
     Report (Test-OurApp $s) "app pid $($s.appPid) is this repo's debug build"
 
+    # Test-only files (tests.rs modules, tests/ folders) are not part of the app build,
+    # so cargo leaves the binary alone when only they change.
     $newest = Get-ChildItem -Recurse -File (Join-Path $root 'crates') -Include *.rs, *.sql, *.toml |
+      Where-Object { $_.Name -ne 'tests.rs' -and $_.FullName -notmatch '\\tests\\' } |
       Sort-Object LastWriteTime -Descending | Select-Object -First 1
     $built = (Get-Item $exe).LastWriteTime
     Report ($built -ge $newest.LastWriteTime) "binary built after newest Rust source ($($newest.Name))"
@@ -175,6 +180,57 @@ switch ($Action) {
     Invoke-Db $s.dataDir $Sql
   }
 
+  'mcp' {
+    # $Sql names a file with one call per line: {"tool": "...", "arguments": {...}}.
+    # A file, because PowerShell 5.1 mangles quotes in arguments to native programs.
+    if (-not $Sql -or -not (Test-Path $Sql)) { throw 'Give a file of calls, one JSON object per line.' }
+    $s = Get-Content (Get-StateFile $Name) -Raw | ConvertFrom-Json
+    if (-not (Test-OurApp $s)) { throw "instance '$Name' is not running this repo's debug app" }
+    $out = Invoke-Native { cargo build -q -p self_manager_mcp }
+    if ($LASTEXITCODE -ne 0) { throw "cargo build -p self_manager_mcp failed: $out" }
+    $bridge = Join-Path $root 'target\debug\self-manager-mcp.exe'
+    $py = @'
+import json, subprocess, sys
+sys.stdout.reconfigure(encoding='utf-8')
+bridge, data_dir, calls, client = sys.argv[1:5]
+p = subprocess.Popen([bridge, '--data-dir', data_dir], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8')
+n = 0
+def req(method, params):
+    global n
+    n += 1
+    p.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': n, 'method': method, 'params': params}, ensure_ascii=False) + '\n')
+    p.stdin.flush()
+    while True:
+        line = p.stdout.readline()
+        if not line:
+            sys.exit('bridge closed')
+        msg = json.loads(line)
+        if msg.get('id') == n:
+            return msg
+init = req('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': client, 'version': '1'}})
+print(json.dumps({'app': init['result']['serverInfo'].get('version'), 'instructions': init['result'].get('instructions', '')[:60]}, ensure_ascii=False))
+tools = req('tools/list', {})['result']['tools']
+print(json.dumps({'tools': len(tools)}))
+for raw in open(calls, encoding='utf-8-sig'):
+    if not raw.strip():
+        continue
+    c = json.loads(raw)
+    r = req('tools/call', {'name': c['tool'], 'arguments': c.get('arguments', {})})
+    if 'error' in r:
+        out = {'tool': c['tool'], 'ok': False, 'error': r['error']['message']}
+    elif r['result']['isError']:
+        out = {'tool': c['tool'], 'ok': False, 'error': r['result']['content'][0]['text']}
+    else:
+        out = {'tool': c['tool'], 'ok': True, 'result': r['result']['structuredContent']}
+    print(json.dumps(out, ensure_ascii=False))
+p.stdin.close()
+p.wait()
+'@
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    Invoke-Native { python -I -c $py $bridge $s.dataDir (Resolve-Path $Sql).Path $Client }
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+  }
+
   'focus' {
     # The app locks the diary after 60 s without OS focus, and a window driven
     # over CDP never gets focus by itself. Bring only our own window forward.
@@ -191,9 +247,10 @@ switch ($Action) {
     $SW_RESTORE = 9
     [Verify.Win]::ShowWindow($hwnd, $SW_RESTORE) | Out-Null
     # Windows only lets the process that last had input change the foreground;
-    # a synthetic Alt tap counts as input.
-    [Verify.Win]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-    [Verify.Win]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    # a synthetic key tap counts as input. Shift, not Alt: an Alt tap on a window
+    # that is already in front puts it in menu mode, and CDP input then hangs.
+    [Verify.Win]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero)
+    [Verify.Win]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero)
     [Verify.Win]::SetForegroundWindow($hwnd) | Out-Null
     if ([Verify.Win]::GetForegroundWindow() -ne $hwnd) { throw "could not bring instance '$Name' to the front" }
     Write-Host "focused instance '$Name' (pid $($s.appPid))"

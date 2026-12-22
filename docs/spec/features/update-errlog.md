@@ -93,6 +93,11 @@ Sự kiện xếp cũ trước, mới sau; giờ theo múi giờ máy lúc xuấ
 "Hệ điều hành": `Windows <major>.<minor>.<build>` (từ `RtlGetVersion`) hoặc `Android <release> (API
 <sdk>)`.
 
+### App AI nhờ xuất (MCP, chỉ Windows)
+
+Tool `ask_user_to_save_error_report` mở Cài đặt, hỏi "🤖 <app AI> nhờ bạn …", đồng ý thì chạy "Xuất báo cáo lỗi" như trên.
+App AI không nhận nội dung hay đường dẫn file. Xem [mcp.md](mcp.md) BR-MCP-06.
+
 ## Quy tắc
 
 - **BR-UPD-01** Chỉ tải từ `https://` không cổng lạ, host thuộc `github.com`,

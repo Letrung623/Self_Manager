@@ -7,6 +7,8 @@ pub mod update;
 pub mod web;
 #[cfg(windows)]
 pub mod agents;
+#[cfg(windows)]
+pub mod mcp;
 
 use std::sync::Arc;
 #[cfg(target_os = "android")]
@@ -32,7 +34,7 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 const DIARY_BACKGROUND_LIMIT: Duration = Duration::from_secs(60);
 
-fn test_data_dir() -> Option<std::path::PathBuf> {
+pub(crate) fn test_data_dir() -> Option<std::path::PathBuf> {
     cfg!(debug_assertions).then(|| std::env::var_os("SELF_MANAGER_TEST_DIR"))?.map(Into::into)
 }
 
@@ -114,6 +116,25 @@ pub fn run() {
             let svc = Arc::new(svc);
 
             app.manage(AppCoreState { svc: svc.clone(), errors });
+
+            // Outside AI apps reach the data through a pipe only this Windows user may open.
+            #[cfg(windows)]
+            {
+                let ui = Arc::new(crate::mcp::window::WindowUi::new(handle.clone()));
+                app.manage(ui.clone());
+                let host = Arc::new(crate::mcp::host::McpHost::new(
+                    &data_dir,
+                    svc.clone(),
+                    ui,
+                    &app.package_info().version.to_string(),
+                ));
+                app.manage(host.clone());
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = host.start_if_enabled().await {
+                        eprintln!("MCP: {}", e.message);
+                    }
+                });
+            }
 
             // Android 13+ blocks notifications until the owner allows them; the Pomodoro bell
             // is one, so ask once at start. Later starts see the saved answer and skip this.
@@ -278,6 +299,12 @@ pub fn run() {
             commands::timetable_week,
             commands::event_save,
             commands::event_delete,
+            commands::mcp_status,
+            commands::mcp_setEnabled,
+            commands::mcp_newKey,
+            commands::mcp_connect,
+            commands::aiUndo_list,
+            commands::aiUndo_restore,
             commands::category_list,
             commands::category_save,
             commands::category_delete,
@@ -325,6 +352,10 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<AppCoreState>().svc.sync_stop();
+                #[cfg(windows)]
+                if let Some(host) = app.try_state::<Arc<crate::mcp::host::McpHost>>() {
+                    host.remove_endpoint_now();
+                }
             }
         });
 }
