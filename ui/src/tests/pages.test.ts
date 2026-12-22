@@ -9,6 +9,7 @@ import DiaryPage from '../pages/DiaryPage.svelte';
 import PomodoroPage from '../pages/PomodoroPage.svelte';
 import TimetablePage from '../pages/TimetablePage.svelte';
 import { setApiTransport } from '../lib/api';
+import { confirmState } from '../lib/uiState.svelte';
 import type { AiStatus, SmallTask, SyncStatus, Task } from '../lib/types';
 import { appError, fakeCore } from './fakeCore';
 
@@ -104,6 +105,53 @@ describe('Actually Output', () => {
     expect(note.textContent).toBe('Gửi cô Lan trước 9h');
     expect(byId('Viết báo cáo').getAttribute('aria-describedby')).toBe(note.id);
     expect(byId('Đọc sách').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('deletes a task straight from its tile, the inbox and the done list', async () => {
+    const task = (id: string, quadrant: Task['quadrant'], done = false): Task => ({
+      id,
+      title: id,
+      quadrant,
+      due_at: null,
+      link: null,
+      note: null,
+      reward: null,
+      penalty: null,
+      delegate_name: null,
+      auto_pushed_from: null,
+      overdue: false,
+      completed_at: done ? 1 : null,
+      completed_from: done ? 'deadline' : null,
+      source_goal_id: null,
+      created_at: 1
+    } as Task);
+    let tasks = [task('Nhầm', 'deadline'), task('Chờ', 'inbox'), task('Cũ', 'deadline', true)];
+    const deleted: string[] = [];
+    fakeCore({
+      'task.list': () => ({
+        ...empty,
+        inbox: tasks.filter((t) => t.quadrant === 'inbox'),
+        deadline: tasks.filter((t) => t.quadrant === 'deadline' && !t.completed_at),
+        done: tasks.filter((t) => t.completed_at),
+        done_count: tasks.filter((t) => t.completed_at).length
+      }),
+      'task.delete': ({ id }) => {
+        deleted.push(id as string);
+        tasks = tasks.filter((t) => t.id !== id);
+        return {};
+      }
+    });
+    render(ActuallyOutputPage);
+    await fireEvent.click(byId('nut-mo-da-xong'));
+    for (const id of ['Nhầm', 'Chờ', 'Cũ']) {
+      await waitFor(() => expect(byId(`nut-xoa-${id}`)).toBeTruthy());
+      await fireEvent.click(byId(`nut-xoa-${id}`));
+      expect(confirmState.open).toBe(true);
+      expect(confirmState.body).toContain(`“${id}”`);
+      await confirmState.onConfirm!();
+      await waitFor(() => expect(byId(`nut-xoa-${id}`)).toBeNull());
+    }
+    expect(deleted).toEqual(['Nhầm', 'Chờ', 'Cũ']);
   });
 });
 

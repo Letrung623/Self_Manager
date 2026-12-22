@@ -57,6 +57,10 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
 - "Xóa" `[data-id=ct-xoa]` → hộp xác nhận "Xóa việc": "Bạn chắc chắn muốn xóa “<tên>”? Các hình phạt
   đã kích hoạt vẫn giữ nguyên." → `task_delete`, toast "Đã xóa việc".
 
+**Xoá nhanh (desktop).** Mỗi thẻ ở 4 ô, mỗi mảnh ở cột nhập nhanh và mỗi dòng đã xong có nút 🗑
+`[data-id=nut-xoa-<id>]` (title "Xóa việc", mờ cho tới khi hover/focus). Bấm → cùng hộp xác nhận
+"Xóa việc" như trên → `task_delete`, toast "Đã xóa việc".
+
 **Điện thoại** ([TodayScreen.svelte](../../../ui/src/mobile/TodayScreen.svelte), tab "Actually Output"):
 - Mỗi lúc chỉ hiện **một ô**; thanh tab `[data-id=chuyen-o]` (`tab-o-deadline`, `tab-o-quan-trong`,
   `tab-o-khong-qt`, `tab-o-nho`, nhãn ngắn "Không QT", "Nhờ người"). Vuốt ngang ≥ 50 px (và |dx| ≥ 1,5·|dy|)
@@ -167,7 +171,7 @@ Event phát ra: `data_changed { areas: ["tasks"] }`, `penalty_created { penaltie
   `p_01_p_02_p_03` (link `javascript:` bị chặn). Sync: `ac_50_field_level_merge` trong
   [sync.rs](../../../crates/core/tests/sync.rs).
 - UI: [mobile.test.ts](../../../ui/src/tests/mobile.test.ts) — "Move sheet", "Swipe and drag on Actually
-  Output"; [pages.test.ts](../../../ui/src/tests/pages.test.ts) — "Actually Output".
+  Output"; [pages.test.ts](../../../ui/src/tests/pages.test.ts) — "Actually Output" (gồm xoá nhanh `nut-xoa-<id>`).
 - App thật: [verify feature actually-output](../../../.claude/skills/verify-self-manager/features/actually-output.md)
   và [phone-shell](../../../.claude/skills/verify-self-manager/features/phone-shell.md).
 
@@ -177,7 +181,7 @@ Event phát ra: `data_changed { areas: ["tasks"] }`, `penalty_created { penaltie
 - Desktop và điện thoại lệch nhau khi lưu chi tiết với giờ trống: desktop 23:59, điện thoại 21:00.
 - Sheet điện thoại gửi cả ngày khi chuyển sang Deadline/Nhờ người khác; core không kiểm hạn quá khứ ở
   hai ô này nên việc có thể vào Deadline và quá hạn ngay.
-- Thẻ trong ô thường chỉ xoá được qua dialog chi tiết; danh sách đã xong không có nút xoá.
+- Điện thoại chỉ xoá được qua sheet chi tiết; danh sách đã xong trên điện thoại không có nút xoá.
 
 **Lệch spec gốc** (`WebNOcode_ideas.md`):
 - Gốc (UC-04) muốn popup mở cho mỗi việc mới bị phạt, liệt kê mọi câu phạt; code mở popup một hình

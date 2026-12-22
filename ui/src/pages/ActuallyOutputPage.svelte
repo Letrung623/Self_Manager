@@ -218,19 +218,21 @@
     }
   }
 
-  function confirmDeleteDetail() {
-    if (!detailTask) return;
-    const target = detailTask;
+  function confirmDelete(target: Task) {
     askConfirm({
       title: 'Xóa việc',
       body: `Bạn chắc chắn muốn xóa “${target.title}”? Các hình phạt đã kích hoạt vẫn giữ nguyên.`,
       onConfirm: async () => {
         await api.taskDelete(target.id);
-        detailOpen = false;
+        if (detailTask?.id === target.id) detailOpen = false;
         showToast('Đã xóa việc');
         await reload();
       }
     });
+  }
+
+  function confirmDeleteDetail() {
+    if (detailTask) confirmDelete(detailTask);
   }
 
   async function completeTask(task: Task) {
@@ -430,6 +432,13 @@
                     <button class="nen-nho" title="Chuyển sang Nhờ người khác" onclick={() => moveTaskTo(task, 'delegated')}></button>
                   </div>
                 </div>
+<button
+                  class="nut-xoa"
+                  data-id="nut-xoa-{task.id}"
+                  title="Xóa việc"
+                  aria-label="Xóa “{task.title}”"
+                  onclick={() => confirmDelete(task)}
+                >🗑</button>
                 {#if task.note}
                   <div class="ghi-chu-noi" role="tooltip" id={`ghi-chu-${task.id}`}>{task.note}</div>
                 {/if}
@@ -481,6 +490,13 @@
                     <button class="nen-nho" title="Chuyển sang Nhờ người khác" onclick={() => moveTaskTo(item, 'delegated')}></button>
                   </div>
                 </div>
+                <button
+                  class="nut-xoa"
+                  data-id="nut-xoa-{item.id}"
+                  title="Xóa việc"
+                  aria-label="Xóa “{item.title}”"
+                  onclick={() => confirmDelete(item)}
+                >🗑</button>
               </div>
             {/each}
           </div>
@@ -520,6 +536,13 @@
                 <span class="chip an-dt">từ {quadrantLabel(task.completed_from)}</span>
               {/if}
               <button class="nut-nho" onclick={() => restoreTask(task)}>↩ Hoàn lại</button>
+              <button
+                class="nut-xoa"
+                data-id="nut-xoa-{task.id}"
+                title="Xóa việc"
+                aria-label="Xóa “{task.title}”"
+                onclick={() => confirmDelete(task)}
+              >🗑</button>
             </div>
           {/each}
           {#if data.done_next}
@@ -675,6 +698,25 @@
 {/if}
 
 <style>
+  .nut-xoa {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1.5px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.45;
+  }
+  .nut-xoa:hover,
+  .nut-xoa:focus-visible {
+    opacity: 1;
+    background: var(--be-mat-2);
+    border-color: var(--o-deadline-nhat);
+  }
   .the-viec:focus-within .chuyen-o,
   .manh-nhap:focus-within .chuyen-o {
     display: flex;
