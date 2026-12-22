@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import { api, errorMessage } from './lib/api';
   import { formatHeaderDate } from './lib/format';
-  import { askConfirm, toastState, showToast } from './lib/uiState.svelte';
+  import { askConfirm, confirmState, toastState, showToast } from './lib/uiState.svelte';
+  import { aiDialogState, parseAiDialogRequest } from './lib/aiDialog.svelte';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
 
   import ConfirmDialog from './components/ConfirmDialog.svelte';
@@ -90,9 +91,21 @@
     let unlistenDay: (() => void) | null = null;
     let unlistenPhase: (() => void) | null = null;
     let unlistenSync: (() => void) | null = null;
+    let unlistenAiDialog: (() => void) | null = null;
     api.onEvent('data_changed', () => refreshShell()).then((u) => (unlistenData = u));
     api.onEvent('day_changed', () => refreshShell()).then((u) => (unlistenDay = u));
     api.onEvent('timer_phase_ended', () => refreshShell()).then((u) => (unlistenPhase = u));
+
+    // An AI asked over MCP for a backup, the error report or a timetable file. The page that
+    // owns the dialog asks the user first; nothing opens while another question is up.
+    api
+      .onEvent('ai_dialog_request', (p) => {
+        const req = parseAiDialogRequest(p);
+        if (!req || confirmState.open || welcomeOpen) return;
+        aiDialogState.pending = req;
+        navigateTo(req.dialog === 'timetable_import' ? 'thoi-khoa-bieu' : 'cai-dat');
+      })
+      .then((u) => (unlistenAiDialog = u));
 
     api
       .onEvent('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status))
@@ -110,6 +123,7 @@
       unlistenDay?.();
       unlistenPhase?.();
       unlistenSync?.();
+      unlistenAiDialog?.();
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
       clearTimeout(bgTimer);

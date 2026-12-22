@@ -1,14 +1,18 @@
 //! The fixed list of tools an outside AI may call over MCP.
 //!
 //! Every tool calls one `CoreService` method, so the app's own rules apply exactly as in the
-//! UI. There is no generic path: the diary, AI keys and agents, pairing and sync, backups,
-//! the MCP switch and opening links have no tool here, and a name not in [`TOOLS`] is refused.
+//! UI. There is no generic path: the diary, AI keys and agents, pairing and sync, the MCP
+//! switch and opening links have no tool here, and a name not in [`TOOLS`] is refused.
+//! Backups, the error report and importing a timetable file have only a tool that opens the
+//! app's own dialog ([`Effect::Dialog`]): it takes no arguments and returns no outcome.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use self_manager_core::ai_undo::UndoTarget;
+
+use super::Dialog;
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::goals::GoalLevel;
 use self_manager_core::pomodoro::SmallTaskPatch;
@@ -22,6 +26,8 @@ pub enum Effect {
     Read,
     Write,
     Delete,
+    /// Opens a dialog for the user to finish; the tool itself reads and changes nothing.
+    Dialog(Dialog),
 }
 
 pub struct Tool {
@@ -530,6 +536,41 @@ another, 'stepwise' waits for the user between phases.",
             )
         },
     },
+    // --- Dialogs the user finishes in the app ---
+    Tool {
+        name: "ask_user_to_save_backup",
+        title: "Ask the user to save a backup",
+        description: "Open Self Manager's 'save a backup' window on the user's screen. The user sets the \
+backup password and picks where to save; you get no file, password or result. Use it when the user asks \
+for a backup.",
+        effect: Effect::Dialog(Dialog::BackupExport),
+        schema: no_args,
+    },
+    Tool {
+        name: "ask_user_to_restore_backup",
+        title: "Ask the user to restore a backup",
+        description: "Open Self Manager's 'restore from a backup' window. The user picks the backup file, \
+types its password and confirms; the backup is merged into the current data. You get no result.",
+        effect: Effect::Dialog(Dialog::BackupRestore),
+        schema: no_args,
+    },
+    Tool {
+        name: "ask_user_to_save_error_report",
+        title: "Ask the user to save the error report",
+        description: "Open Self Manager's window to save its error report (error codes only, no user data) \
+to a file the user picks, for sending to the developer. You do not get the report.",
+        effect: Effect::Dialog(Dialog::ErrorReport),
+        schema: no_args,
+    },
+    Tool {
+        name: "ask_user_to_import_timetable_file",
+        title: "Ask the user to import a timetable file",
+        description: "Open Self Manager's timetable import and let the user pick a schedule file (.xlsx, .csv, \
+.ics or .pdf). The app reads it into a new timetable for the user to review; call list_timetables \
+later to see it.",
+        effect: Effect::Dialog(Dialog::TimetableImport),
+        schema: no_args,
+    },
 ];
 
 // ---------- arguments ----------
@@ -734,6 +775,12 @@ fn undo_target(name: &str, input: &Value) -> Option<UndoTarget> {
         "save_category" | "delete_category" => Some(UndoTarget::Categories),
         _ => None,
     }
+}
+
+/// Checks that a tool that takes nothing was given nothing.
+pub fn no_arguments(input: Value) -> AppResult<()> {
+    let _: NoArgs = args(input)?;
+    Ok(())
 }
 
 /// Runs a tool from [`TOOLS`] for the AI app named `client`. `name` must come from [`find`].

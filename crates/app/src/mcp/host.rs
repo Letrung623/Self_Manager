@@ -21,7 +21,7 @@ use self_manager_mcp::endpoint::{self, Endpoint};
 use self_manager_mcp::security::{self, OwnerOnly};
 use self_manager_mcp::wire::{self, Hello, HelloReply, WIRE_VERSION};
 
-use super::{Observer, Server, Session};
+use super::{Ui, Server, Session};
 
 /// `app_meta` key; missing means on.
 const ENABLED_META: &str = "mcp_enabled";
@@ -59,10 +59,10 @@ fn create_pipe(pipe: &str, owner: &OwnerOnly, first: bool) -> std::io::Result<Na
 }
 
 impl McpHost {
-    pub fn new(data_dir: &Path, svc: Arc<CoreService>, observer: Arc<dyn Observer>, version: &str) -> Self {
+    pub fn new(data_dir: &Path, svc: Arc<CoreService>, ui: Arc<dyn Ui>, version: &str) -> Self {
         Self {
             data_dir: data_dir.to_path_buf(),
-            server: Arc::new(Server::new(svc.clone(), observer, version)),
+            server: Arc::new(Server::new(svc.clone(), ui, version)),
             svc,
             running: tokio::sync::Mutex::new(None),
             written: Mutex::new(None),

@@ -123,7 +123,7 @@ pub fn run() {
                 let host = Arc::new(crate::mcp::host::McpHost::new(
                     &data_dir,
                     svc.clone(),
-                    Arc::new(crate::mcp::NoObserver),
+                    Arc::new(crate::mcp::window::WindowUi::new(handle.clone())),
                     &app.package_info().version.to_string(),
                 ));
                 app.manage(host.clone());

@@ -4,6 +4,7 @@
   import { formatDdMmYyyy, weekdayLabel, WEEKDAY_NAMES } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import AiUndoBar from '../components/AiUndoBar.svelte';
+  import { confirmAiDialog, takeAiDialog } from '../lib/aiDialog.svelte';
   import type {
     AiStatus,
     Category,
@@ -148,6 +149,16 @@
       unlistenDay?.();
       window.removeEventListener('keydown', onKey);
     };
+  });
+
+  // An outside AI asked for a timetable file: the user confirms, then picks it as usual.
+  $effect(() => {
+    const req = takeAiDialog(['timetable_import']);
+    if (!req) return;
+    confirmAiDialog(req, () => {
+      screen = 'import';
+      void pickAndImport();
+    });
   });
 
   async function pickAndImport() {

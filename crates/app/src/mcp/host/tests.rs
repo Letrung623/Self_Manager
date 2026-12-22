@@ -14,13 +14,13 @@ use self_manager_mcp::security;
 use self_manager_mcp::wire;
 
 use super::{create_pipe, McpHost, MAX_CONNECTIONS};
-use crate::mcp::NoObserver;
+use crate::mcp::NoUi;
 
 async fn host() -> (McpHost, tempfile::TempDir) {
     let (plat, ..) = Platform::fake_windows();
     let svc = Arc::new(CoreService::open_in_memory("Laptop", Arc::new(plat)).await.unwrap());
     let dir = tempfile::tempdir().unwrap();
-    (McpHost::new(dir.path(), svc, Arc::new(NoObserver), "9.9.9"), dir)
+    (McpHost::new(dir.path(), svc, Arc::new(NoUi), "9.9.9"), dir)
 }
 
 async fn ask(conn: &mut Connection, msg: Value) -> Option<Value> {

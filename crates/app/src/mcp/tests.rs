@@ -6,14 +6,21 @@ use self_manager_core::platform::Platform;
 use self_manager_core::service::CoreService;
 
 use super::tools::{Effect, Tool, TOOLS};
-use super::{Observer, Server, Session, PROTOCOL_VERSIONS};
+use self_manager_core::error::AppResult;
+
+use super::{Dialog, Server, Session, Ui, PROTOCOL_VERSIONS};
 
 #[derive(Default)]
-struct Calls(Mutex<Vec<(String, &'static str, bool)>>);
+struct Calls(Mutex<Vec<(String, &'static str, bool)>>, Mutex<Vec<(String, Dialog)>>);
 
-impl Observer for Calls {
+impl Ui for Calls {
     fn tool_called(&self, client: &str, tool: &'static Tool, ok: bool) {
         self.0.lock().unwrap().push((client.to_string(), tool.name, ok));
+    }
+
+    fn open_dialog(&self, client: &str, dialog: Dialog) -> AppResult<()> {
+        self.1.lock().unwrap().push((client.to_string(), dialog));
+        Ok(())
     }
 }
 
@@ -71,6 +78,8 @@ fn the_tool_list_is_exactly_the_approved_one() {
             "list_roadmap", "save_roadmap_item", "place_roadmap_item", "delete_roadmap_item",
             "list_goals", "save_goal", "set_goal_achieved", "goal_to_task", "delete_goal",
             "get_settings", "update_settings",
+            "ask_user_to_save_backup", "ask_user_to_restore_backup", "ask_user_to_save_error_report",
+            "ask_user_to_import_timetable_file",
         ]
     );
 }
@@ -78,10 +87,19 @@ fn the_tool_list_is_exactly_the_approved_one() {
 #[test]
 fn no_tool_reaches_a_forbidden_area() {
     for tool in TOOLS {
-        for word in ["diary", "pin", "ai_", "agent", "pair", "sync", "device", "backup", "mcp", "link", "import", "error"] {
+        for word in ["diary", "pin", "ai_", "agent", "pair", "sync", "device", "mcp", "link"] {
             assert!(!tool.name.contains(word), "{} mentions {word}", tool.name);
         }
         let schema = tool.input_schema();
+        if let Effect::Dialog(_) = tool.effect {
+            // Backups, the error report and file import only open the app's dialog, with nothing to pass.
+            assert!(tool.name.starts_with("ask_user_to_"), "{}", tool.name);
+            assert_eq!(schema["properties"], json!({}), "{} takes arguments", tool.name);
+            continue;
+        }
+        for word in ["backup", "import", "error", "export"] {
+            assert!(!tool.name.contains(word), "{} mentions {word}", tool.name);
+        }
         for key in schema["properties"].as_object().unwrap().keys() {
             for word in ["pin", "password", "recovery", "key", "path", "source", "destination", "first_launch"] {
                 assert!(!key.contains(word), "{} takes {key}", tool.name);
@@ -288,10 +306,41 @@ async fn settings_can_change_but_not_the_first_launch_flag() {
 }
 
 #[tokio::test]
+async fn dialog_tools_only_open_the_app_dialog() {
+    let (server, svc, calls) = server().await;
+    let answer = call(&server, "ask_user_to_save_backup", json!({})).await;
+    let result = ok(&answer);
+    assert_eq!(result["opened"], true);
+    // Nothing but the fixed note comes back: no file, password or outcome.
+    assert_eq!(result.as_object().unwrap().keys().collect::<Vec<_>>(), ["note", "opened"]);
+    assert_eq!(*calls.1.lock().unwrap(), [("Claude".to_string(), Dialog::BackupExport)]);
+
+    // A second dialog right away would cover the first one.
+    assert_eq!(failed_reason(&call(&server, "ask_user_to_restore_backup", json!({})).await), "dialog_busy");
+    assert_eq!(calls.1.lock().unwrap().len(), 1);
+
+    // Arguments such as a path are refused and open nothing.
+    let (server, _, calls) = self::server().await;
+    let answer = call(&server, "ask_user_to_import_timetable_file", json!({ "file": "C:/x.csv" })).await;
+    assert_eq!(failed_reason(&answer), "invalid_arguments");
+    assert!(calls.1.lock().unwrap().is_empty());
+    ok(&call(&server, "ask_user_to_import_timetable_file", json!({})).await);
+    assert_eq!(calls.1.lock().unwrap()[0].1, Dialog::TimetableImport);
+    let (server, _, calls) = self::server().await;
+    ok(&call(&server, "ask_user_to_save_error_report", json!({})).await);
+    assert_eq!(calls.1.lock().unwrap()[0].1, Dialog::ErrorReport);
+
+    // Without a window there is nothing to open, and the next try is not held back.
+    let server = Server::new(svc, Arc::new(super::NoUi), "9.9.9");
+    assert_eq!(failed_reason(&call(&server, "ask_user_to_restore_backup", json!({})).await), "no_window");
+    assert_eq!(failed_reason(&call(&server, "ask_user_to_restore_backup", json!({})).await), "no_window");
+}
+
+#[tokio::test]
 async fn writes_reach_the_ui_through_data_changed() {
     let (plat, _clock, _alarm, _secrets, _files, events) = Platform::fake_windows();
     let svc = Arc::new(CoreService::open_in_memory("Laptop", Arc::new(plat)).await.unwrap());
-    let server = Server::new(svc, Arc::new(super::NoObserver), "9.9.9");
+    let server = Server::new(svc, Arc::new(super::NoUi), "9.9.9");
     ok(&call(&server, "add_task", json!({ "title": "Mua sữa" })).await);
     let names: Vec<String> = events.events.lock().unwrap().iter().map(|(n, _)| n.clone()).collect();
     assert!(names.iter().any(|n| n == "data_changed"), "{names:?}");
