@@ -6,6 +6,7 @@
   import DevicePairing from '../components/DevicePairing.svelte';
   import BackgroundSyncSettings from '../components/BackgroundSyncSettings.svelte';
   import UpdateSettings from '../components/UpdateSettings.svelte';
+  import McpSettings from '../components/McpSettings.svelte';
   import { formatRecoveryCode, toLocalInputDate } from '../lib/format';
   import { showToast } from '../lib/uiState.svelte';
   import { confirmAiDialog, takeAiDialog } from '../lib/aiDialog.svelte';
@@ -376,6 +377,8 @@
       <BackgroundSyncSettings />
 
       <UpdateSettings />
+
+      <McpSettings />
 
       <section class="the" data-id="cd-bao-mat" data-feature="cai-dat nhat-ky">
         <div class="the-tieu-de"><h2>Bảo mật Nhật ký</h2></div>

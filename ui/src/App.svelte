@@ -4,6 +4,8 @@
   import { formatHeaderDate } from './lib/format';
   import { askConfirm, confirmState, toastState, showToast } from './lib/uiState.svelte';
   import { aiDialogState, parseAiDialogRequest } from './lib/aiDialog.svelte';
+  import { aiToolLabel, aiToolToasts } from './lib/aiTools';
+  import type { McpActivity } from './lib/api';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
 
   import ConfirmDialog from './components/ConfirmDialog.svelte';
@@ -92,6 +94,7 @@
     let unlistenPhase: (() => void) | null = null;
     let unlistenSync: (() => void) | null = null;
     let unlistenAiDialog: (() => void) | null = null;
+    let unlistenAiActivity: (() => void) | null = null;
     api.onEvent('data_changed', () => refreshShell()).then((u) => (unlistenData = u));
     api.onEvent('day_changed', () => refreshShell()).then((u) => (unlistenDay = u));
     api.onEvent('timer_phase_ended', () => refreshShell()).then((u) => (unlistenPhase = u));
@@ -106,6 +109,14 @@
         navigateTo(req.dialog === 'timetable_import' ? 'thoi-khoa-bieu' : 'cai-dat');
       })
       .then((u) => (unlistenAiDialog = u));
+
+    // Every change an AI makes over MCP is announced; the list is in Settings.
+    api
+      .onEvent('ai_activity', (p) => {
+        const a = p as McpActivity;
+        if (a.ok && aiToolToasts(a.tool)) showToast(`🤖 ${a.client} ${aiToolLabel(a.tool)}`);
+      })
+      .then((u) => (unlistenAiActivity = u));
 
     api
       .onEvent('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status))
@@ -124,6 +135,7 @@
       unlistenPhase?.();
       unlistenSync?.();
       unlistenAiDialog?.();
+      unlistenAiActivity?.();
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
       clearTimeout(bgTimer);

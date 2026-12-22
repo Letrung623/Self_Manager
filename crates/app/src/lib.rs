@@ -34,7 +34,7 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 const DIARY_BACKGROUND_LIMIT: Duration = Duration::from_secs(60);
 
-fn test_data_dir() -> Option<std::path::PathBuf> {
+pub(crate) fn test_data_dir() -> Option<std::path::PathBuf> {
     cfg!(debug_assertions).then(|| std::env::var_os("SELF_MANAGER_TEST_DIR"))?.map(Into::into)
 }
 
@@ -120,10 +120,12 @@ pub fn run() {
             // Outside AI apps reach the data through a pipe only this Windows user may open.
             #[cfg(windows)]
             {
+                let ui = Arc::new(crate::mcp::window::WindowUi::new(handle.clone()));
+                app.manage(ui.clone());
                 let host = Arc::new(crate::mcp::host::McpHost::new(
                     &data_dir,
                     svc.clone(),
-                    Arc::new(crate::mcp::window::WindowUi::new(handle.clone())),
+                    ui,
                     &app.package_info().version.to_string(),
                 ));
                 app.manage(host.clone());
@@ -297,6 +299,10 @@ pub fn run() {
             commands::timetable_week,
             commands::event_save,
             commands::event_delete,
+            commands::mcp_status,
+            commands::mcp_setEnabled,
+            commands::mcp_newKey,
+            commands::mcp_connect,
             commands::aiUndo_list,
             commands::aiUndo_restore,
             commands::category_list,

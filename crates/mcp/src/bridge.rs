@@ -34,7 +34,7 @@ pub trait Connector: Send {
 }
 
 const NOT_OPEN_INSTRUCTIONS: &str = "Self Manager (the user's planner app) is not open right now, \
-or its \"Allow other AI apps to connect\" switch is off, so no tools are available. Ask the user \
+or its \"Cho app AI dùng Self Manager\" (let AI apps use Self Manager) switch in Settings is off, so no tools are available. Ask the user \
 to open Self Manager; the tools appear on their own once it is open.";
 
 fn reply(id: Value, result: Value) -> String {

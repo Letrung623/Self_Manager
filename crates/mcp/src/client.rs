@@ -27,7 +27,7 @@ pub enum ConnectError {
 impl std::fmt::Display for ConnectError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotRunning => write!(f, "Self Manager chưa mở, hoặc chưa bật \"Cho phép AI khác kết nối\" trong Cài đặt."),
+            Self::NotRunning => write!(f, "Self Manager chưa mở, hoặc chưa bật \"Cho app AI dùng Self Manager\" trong Cài đặt."),
             Self::Busy => write!(f, "Self Manager đang có quá nhiều ứng dụng AI kết nối. Hãy đóng bớt rồi thử lại."),
             Self::Refused => write!(f, "Self Manager từ chối kết nối (khóa đã đổi). Hãy thử lại."),
             Self::Version { app_version } => write!(
