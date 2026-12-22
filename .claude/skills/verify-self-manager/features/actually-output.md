@@ -11,6 +11,8 @@ tasks. Tasks moved into Quan trọng or Không quan trọng lắm must get a due
 - `ao-move-cancel` cancels the due-date dialog and the task stays in the inbox.
 - `ao-done` ticks a matrix task done and it moves to Những việc đã xong.
 - `ao-detail` opens a task's detail dialog `Chi tiết việc` by clicking its title.
+- `ao-note-hover` shows a matrix task's note in a tooltip while the pointer rests on its card.
+- `ao-restore` returns a done task to the quadrant it came from with `↩ Hoàn lại`.
 
 ## How to get to it (user POV)
 
@@ -37,16 +39,22 @@ Preconditions:
 - **Cancel instead.** Add a second task, drag it, then `playwright-cli -s=a click '[data-id=o-chon-han-huy]'`. The task stays in the inbox and its row keeps `quadrant: "inbox"`, `due_at: null`.
 - **Detail.** Run `playwright-cli -s=a click 'role=button[name="Viết báo cáo verify"]'`.
   Result: `dialog "Chi tiết việc"` with `Tên việc` and `Hạn chót` filled. Escape closes it.
+- **Note and hover.** In the detail dialog fill `[data-id=ct-ghi-chu]` with `Ghi chú thử`, then click `[data-id=ct-luu]`. The card now shows `📝` before its due chip.
+  Run `playwright-cli -s=a hover 'role=button[name="Viết báo cáo verify"]'`, then read the tooltip with `eval`:
+  `(() => { const t = document.querySelector('[role=tooltip]'); return t.textContent.trim() + ' ' + getComputedStyle(t).display + ' ' + document.querySelector('[aria-describedby]').getAttribute('aria-describedby') })()`
+  returns `Ghi chú thử block ghi-chu-<task id>`. The DB row has `note: "Ghi chú thử"`.
 - **Done.** Run `playwright-cli -s=a check 'role=region[name="Quan trọng"] >> role=checkbox[name="Đánh dấu xong"]'`, then `playwright-cli -s=a click '[data-id=nut-mo-da-xong]'`.
   Result: `[data-id=khu-da-xong-noi-dung]` holds the task with the chip `từ Quan trọng` and `↩ Hoàn lại`.
   `verify.ps1 db "select title, completed_at is not null as done, completed_from from task"` returns `done: 1`, `completed_from: "important"`.
+- **Restore.** Click `role=button[name="↩ Hoàn lại"]`. The row is back in `important` with `done: 0` and `completed_from: null`.
 - **Proof.** Snapshot `role=region[name="Quan trọng"]` (or `[data-id=trang-actually-output]` for the whole page) into `target/verify-evidence/actually-output/` and save the `task` rows.
 
 ## Gotchas
 
-- `[title="Chuyển sang Quan trọng"]` buttons exist in the DOM but are hidden at desktop width. A click times out with "element is not visible". Use drag.
-- The date input is `type=date`, so `fill` needs `yyyy-mm-dd`. A `dd/mm/yyyy` value is silently ignored: the dialog stays open and nothing is saved.
-- A due date 3 days away or less sends the task to Deadline instead of Quan trọng, with a toast. Pick a date further out.
+- `[title="Chuyển sang Quan trọng"]` buttons are hidden at desktop width unless focus is inside the card. A plain click times out with "element is not visible". Use drag.
+- The date input is `type=date`, so `fill` needs `yyyy-mm-dd`. A `dd/mm/yyyy` value leaves the date empty: the dialog stays open with `Vui lòng chọn ngày và giờ hạn chót` and nothing is saved.
+- A due date 72 hours away or less sends the task to Deadline instead of Quan trọng, with the toast `Còn dưới 3 ngày nên việc vào thẳng ô Deadline`. Pick a date further out. `2026-12-30` stops working on 2026-12-27.
+- The note tooltip is shown by CSS `:hover`. An ARIA snapshot taken after `hover` does not include it; read it with `eval` as above. Inbox cards have no tooltip and no `Đánh dấu xong` checkbox.
 - Due dates are stored as UTC milliseconds. The machine is UTC+7, so 21:00 local is 14:00 UTC.
 - Done is `task.completed_at`; there is no `done_at` column.
 - A click that fails with "intercepts pointer events" means a dialog is still open, usually the welcome dialog.
