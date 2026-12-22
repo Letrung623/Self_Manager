@@ -117,6 +117,22 @@ pub fn run() {
 
             app.manage(AppCoreState { svc: svc.clone(), errors });
 
+            // Outside AI apps reach the data through a pipe only this Windows user may open.
+            #[cfg(windows)]
+            {
+                let host = Arc::new(crate::mcp::host::McpHost::new(
+                    &data_dir,
+                    svc.clone(),
+                    Arc::new(crate::mcp::NoObserver),
+                ));
+                app.manage(host.clone());
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = host.start_if_enabled().await {
+                        eprintln!("MCP: {}", e.message);
+                    }
+                });
+            }
+
             // Android 13+ blocks notifications until the owner allows them; the Pomodoro bell
             // is one, so ask once at start. Later starts see the saved answer and skip this.
             #[cfg(target_os = "android")]
@@ -327,6 +343,10 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<AppCoreState>().svc.sync_stop();
+                #[cfg(windows)]
+                if let Some(host) = app.try_state::<Arc<crate::mcp::host::McpHost>>() {
+                    host.remove_endpoint_now();
+                }
             }
         });
 }

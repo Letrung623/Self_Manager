@@ -5,6 +5,7 @@
 //! stdio; this module answers them. It keeps no state beyond the client's name, so a bridge
 //! that reconnects can call tools without a new `initialize`.
 
+pub mod host;
 pub mod tools;
 
 use std::sync::Arc;

@@ -32,6 +32,7 @@ mdns-sd = "0.23.0"
 if-addrs = "0.16.0"
 
 [target.'cfg(windows)'.dependencies]
+self_manager_mcp = { path = "../mcp" }
 tauri-plugin-single-instance = "2.5.5"
 keyring = { version = "4.2.0", features = ["windows-native-keyring-store"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Media_Audio", "Win32_Foundation", "Win32_System_SystemInformation", "Wdk_System_SystemServices"] }
