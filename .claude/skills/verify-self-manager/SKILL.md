@@ -19,7 +19,7 @@ the file:
 
 ```bash
 V(){ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 "$@" > target/verify.log 2>&1; local r=$?; cat target/verify.log; return $r; }
-V start; V doctor; V db "select …"; V focus; V stop
+V start; V doctor; V db "select …"; V mcp calls.jsonl; V focus; V stop
 ```
 
 Never pipe it (`| grep`, `| tail`). PowerShell 5.1 passes every open handle to
@@ -59,7 +59,7 @@ Run this first whenever anything looks off:
 
 It is read-only. It prints `ok`/`FAIL` for five checks:
 - the app pid is this repo's `target\debug\self_manager_app.exe`;
-- the binary is newer than the newest Rust source;
+- the binary is newer than the newest Rust source (test-only `tests.rs` and `tests/` files are skipped, since cargo does not rebuild the app for them);
 - the CDP port belongs to this instance's WebView2;
 - the page is `Self Manager` on `http://localhost:1420/`;
 - the database migrations all succeeded.
@@ -72,17 +72,23 @@ It exits 1 on any FAIL. If the binary is stale, `stop` and `start` again.
 ./scripts/verify.ps1 focus            # or: focus -Name b
 ```
 
-A window driven over CDP never has OS focus. The app locks the diary once its
-window has been out of focus for 60 seconds, so diary steps fail without an
-error until the window is in front. `focus` brings this instance's own window to
-the front (it checks the pid is this repo's debug exe) and fails if Windows
-refuses. It changes which window is in front on the desktop, so run it only when
-a step needs focus, and do not click other windows while driving.
+`focus` brings this instance's own window to the front (it checks the pid is
+this repo's debug exe) and fails if Windows refuses. It changes which window is
+in front on the desktop, so run it only when a step needs a window in front, and
+do not click other windows while driving. Calling it on a window that is
+already in front is safe.
 
-`focus` usually keeps the diary open, but once it did not: the app treated the
-window as in the background and locked again about a second after each unlock
-(see the Diary gotchas). Without `focus`, unlocking only works in the first
-60 seconds after `start`.
+It does **not** keep the diary open. The app locks the diary once the window has
+been "not focused" for 60 seconds, and it does not count a window as focused
+while the page content has keyboard focus. That is the normal state, even right
+after `focus`. Do the diary steps in the first 60 seconds after a fresh `start`
+(see the Diary gotchas). A drive that runs past that leaves an unknown lock
+state, so start again.
+
+If a playwright command hangs right after a key event sent by the OS, the window
+may be stuck in menu mode. The menu mode itself comes from an Alt tap, and
+`focus` used to send one until 2026-12-22. One Escape key event from the OS gets
+it out. Then doctor before driving on.
 
 ## Drive
 
@@ -115,6 +121,15 @@ Read stored state (read-only; only SELECT, WITH or PRAGMA is accepted):
 
 Times are stored as Unix milliseconds in UTC. The machine is UTC+7, so 21:00 local is 14:00 UTC.
 The `setting` table is `id` + `value`, and `value` holds JSON (`"\"continuous\""`); read it with `json_extract(value,'$')`.
+
+Act as an AI app through the real MCP bridge (`self-manager-mcp.exe`, built on demand):
+
+```powershell
+./scripts/verify.ps1 mcp calls.jsonl                  # or: mcp calls.jsonl -Client Cursor -Name b
+```
+
+`calls.jsonl` holds one call per line, `{"tool": "add_task", "arguments": {"title": "…"}}`. The
+output is one JSON line per call with `ok` and `result` or `error`. See [features/ai-apps.md](features/ai-apps.md).
 
 ## Evidence
 

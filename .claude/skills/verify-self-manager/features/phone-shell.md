@@ -48,7 +48,7 @@ Preconditions:
   Result: during the move `[data-id=bong-keo]` shows the title; after the drop the task is `delegated` and the board shows Nhờ người.
   Dropped on `tab-o-quan-trong` or `tab-o-khong-qt` instead, the sheet `Xếp vào ô nào?` opens with that board pressed and `21:00`; nothing moves until `s-luu`.
 - **Tabs.** Click `tab-lich`, `tab-them`, `tab-pomodoro`. Each shows `[data-id=trang-lich]`, `trang-them`, `trang-pomodoro`.
-- **Diary on the sixth digit.** With a diary PIN set, open `tab-them` → `di-nhat-ky` and click `[data-id=phim-1]` … `phim-6`.
+- **Diary on the sixth digit.** Needs a fresh instance and the first 60 seconds after `start` (see the Diary gotchas). Set the PIN on the desktop layout, lock, then switch to the phone layout. Open `tab-them` → `di-nhat-ky` and click `[data-id=phim-1]` … `phim-6`.
   Result: `[data-id=o-viet-nhat-ky]` appears with no `nut-mo-khoa` click.
 - **Proof.** Snapshot `[data-id=trang-hom-nay]` into `target/verify-evidence/phone-shell/` and save the `task` row.
 

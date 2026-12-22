@@ -21,29 +21,26 @@ background for about a minute.
 
 Preconditions:
 
-- Fresh instance `a`, doctor all `ok`, welcome dialog closed, Diary page open.
-- `verify.ps1 focus` has just brought the window to the front (see Gotchas).
+- A **fresh** instance `a` (`verify.ps1 start`), doctor all `ok`, welcome dialog closed, Diary page open.
+- Run every diary step within 60 seconds of `start`. After that the app relocks the diary about a second after each unlock (see Gotchas). The whole recipe below takes about 35 seconds.
 - `[data-id=man-thiet-lap-pin]` shows the heading `Đặt mã PIN Nhật ký`.
 
 - **Set the PIN.** Press 1 2 3 4 5 6 twice with `playwright-cli -s=a click '[data-id=man-thiet-lap-pin] >> role=button[name="1"]'` (one call per digit).
   Then run `playwright-cli -s=a click 'role=button[name="Xác nhận tạo PIN"]'`.
-  Result: the heading `Mã khôi phục của bạn` appears with the code. Save it to the evidence folder, then choose `Tôi đã chép lại`.
-  The page then shows the lock screen `Nhật ký đang khóa`: setup does not unlock the diary.
-- **Unlock.** Click `[data-id=phim-1]` through `[data-id=phim-6]`, then `[data-id=nut-mo-khoa]`.
-  Result: `[data-id=o-viet-nhat-ky]` appears.
+  Result: the heading `Mã khôi phục của bạn` appears with the code (`.ma-khoi-phuc`). Save it to the evidence folder, then choose `Tôi đã chép lại`.
+  The page then opens on today's page with `[data-id=o-viet-nhat-ky]`: setup leaves the diary open. The lock screen shows here only if the background lock has already fired, which means the 60 seconds are over.
 - **Write.** Run `playwright-cli -s=a fill '[data-id=o-viet-nhat-ky]' 'Hôm nay test verify'`, then wait 2 seconds for the autosave.
   Result: `verify.ps1 db "select date, length(ciphertext) as bytes, instr(cast(ciphertext as text),'verify')>0 as plain from diary_entry"` returns `bytes` > 0 and `plain: 0`.
 - **Lock.** Run `playwright-cli -s=a click '[data-id=nut-khoa-lai]'`.
   Result: the heading `Nhật ký đang khóa` shows and the page text is gone from the tree.
-- **Unlock again.** Same keypad steps. `eval "document.querySelector('[data-id=o-viet-nhat-ky]').value"` returns `Hôm nay test verify`.
+- **Unlock.** Click `[data-id=phim-1]` through `[data-id=phim-6]`, then `[data-id=nut-mo-khoa]`. `eval "document.querySelector('[data-id=o-viet-nhat-ky]').value"` returns `Hôm nay test verify`.
 - **Proof.** Snapshot the locked and the unlocked screens and save the DB row to `target/verify-evidence/diary/`.
 
 ## Gotchas
 
-- The app locks the diary once its window has been out of focus for 60 seconds, and re-locks every second after that. A window driven over CDP is never focused, so unlocking appears to do nothing: the lock screen comes straight back, with no error and no failed attempt recorded.
-  Run `verify.ps1 focus` before the diary steps, and do not click other windows while driving. `playwright-cli run-code "page.bringToFront()"` does not help.
-- Without `focus`, unlocking works only in the first 60 seconds after `start`. After that the lock screen returns about a second after each unlock, even on an instance that was never focused.
-- Intermittent product bug, seen once on 2026-12-21: after `focus`, the app still treated the window as in the background and relocked about a second after each unlock (`diary_locked` with `{"reason":"background"}`). A second run the same day, with `focus` and no other window clicked, kept the diary open through write, lock and unlock again. If it relocks, run `focus` again and do not touch other windows.
+- The app locks the diary once its window has been "not focused" for 60 seconds, then relocks about a second after each unlock. There is no error and no failed attempt is recorded: the lock screen just comes back. Each fresh `start` gives a 60-second window, so do the diary steps first and quickly.
+- `verify.ps1 focus` does not keep the diary open. Proven 2026-12-22: with the window in front for Windows and `document.hasFocus()` true, the diary still relocked (`ULLLL…` when sampled every 250 ms after `Mở khóa`). The app counts the window as focused only while the outer window itself has keyboard focus, and the page content takes it. Reported to the owner as a product bug. A real user who keeps typing in the diary may hit it too, so do not paper over it here.
+- A diary drive that relocks or half-finishes a PIN leaves an unknown state. Start a fresh instance rather than clicking on.
 - The setup keypad buttons have no `data-id`. Use role + name, scoped to `[data-id=man-thiet-lap-pin]`. The unlock keypad uses `phim-0` … `phim-9`. On the desktop, unlock needs the `nut-mo-khoa` click; it does not submit after 6 digits. The phone shell unlocks on the sixth digit ([phone-shell.md](./phone-shell.md)).
 - The first 5 wrong PINs cost nothing. From the 5th on, a wait starts at 30 seconds and doubles (`Vui lòng đợi … giây`). It survives a restart (`pin_attempt`). Use a fresh instance rather than waiting it out.
 - `ciphertext` is a BLOB. Test for plain text with `instr(cast(ciphertext as text), '…')`.
