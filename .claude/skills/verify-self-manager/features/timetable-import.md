@@ -13,7 +13,7 @@ the week. File import reads the file on the machine with no network.
 
 ## How to get to it (user POV)
 
-- Choose `Thời khóa biểu` in the sidebar (`[data-id=menu-thoi-khoa-bieu]`). With no active timetable it opens on `Nhập thời khóa biểu`; otherwise choose `⟲ Nhập lại lịch` (`[data-id=nut-nhap-lai-lich]`), then `+ Tạo lịch mới` (no `data-id`; use role + name). `[data-id=nut-chinh-sua-tkb]` opens `Rà soát & chỉnh sửa` for the active timetable, not the import screen.
+- Choose `Thời khóa biểu` in the sidebar (`[data-id=menu-thoi-khoa-bieu]`). With no active timetable it opens on `Nhập thời khóa biểu`. With one, it opens on the week view; to import again choose `[data-id=nut-chinh-sua-tkb]` (opens `Rà soát & chỉnh sửa`), then `⟲ Nhập lại lịch` (`[data-id=nut-nhap-lai-lich]`, which exists only on that edit screen and opens the `Các lịch đã tạo` dialog `[data-id=o-cac-lich-da-tao]`), then `+ Tạo lịch mới` (no `data-id`; use role + name).
 - Drag a file onto `Kéo file vào đây` (`aria-label="Thả file lịch vào đây"`), or choose `Chọn file` (`[data-id=nut-chon-file]`).
 - Photos go through the `Nhập từ ảnh (AI)` card, which needs [AI picture reading setup](./ai-reading.md).
 
@@ -30,10 +30,11 @@ Preconditions:
   playwright-cli -s=a eval "(() => { const b = Uint8Array.from(atob('$B64'), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([b], 'list.csv', { type: 'text/csv' })); const z = document.querySelector('[aria-label=\"Thả file lịch vào đây\"]'); z.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); z.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return 'dropped'; })()"
   ```
 
-  Result: the page moves to `Rà soát & chỉnh sửa`. `[data-id=bang-su-kien]` reads `Sự kiện trong tuần 2` with two `Mạng máy tính` rows (Thứ 4 07:00–08:45, Thứ 5 09:50–11:35, room `G8.104`), each marked `kiểm tra lại giờ`.
+  Result: the page moves to `Rà soát & chỉnh sửa · Lịch tạo ngày dd/mm/yyyy`. `[data-id=bang-su-kien]` reads `Sự kiện trong tuần 2` with two `Mạng máy tính` rows (Thứ 4 07:00–08:45, Thứ 5 09:50–11:35, room `G8.104`), each marked `kiểm tra lại giờ`.
+  A yellow card reads `Một số dòng trong file chưa xếp được tự động (1):` with `Dòng 2: Đồ án cơ sở ngành (không có thứ hoặc tiết)`: the fixture has one row with no weekday or period, and it is skipped on purpose.
   The query `select t.name, count(e.id) as events, sum(e.needs_review) as review from timetable t left join event e on e.timetable_id=t.id and e.deleted_at is null where t.deleted_at is null group by t.id` returns `events: 2`, `review: 2`.
 - **Activate.** Click `[data-id=nut-xong-xem-lich]`.
-  Result: `[data-id=luoi-lich-tuan]` shows both sessions.
+  Result: `[data-id=luoi-lich-tuan]` shows both sessions. The review query now returns `events: 2`, `review: 0`: activating clears `needs_review` on every event.
   `verify.ps1 db "select json_extract(s.value,'$') = t.id as active from setting s join timetable t on t.deleted_at is null where s.id='active_timetable_id'"` returns `active: 1`.
 - **Proof.** Snapshot `[data-id=bang-su-kien]` and `[data-id=luoi-lich-tuan]` into `target/verify-evidence/timetable-import/` and save both query results.
 
@@ -41,7 +42,8 @@ Preconditions:
 
 - `Chọn file`, `Chọn ảnh` and backup export/restore use native dialogs. Only the drop zones are reachable. The drop path sends the same bytes the app would read, so it exercises the real import.
 - `Xong → Xem lịch` stays disabled while any event has a problem. A `kiểm tra lại giờ` mark is not a problem.
-- Rows are written at import time, before `Xong → Xem lịch`. The review step edits rows that already exist.
+- Rows are written at import time, before `Xong → Xem lịch`. The review step edits rows that already exist. Saving an edited row also clears its `needs_review`.
+- `Mở lại` in `Các lịch đã tạo` also activates that timetable.
 - `setting` has columns `id` and `value`, and `value` is JSON (`"\"…\""`). Compare with `json_extract(value,'$')`.
 - The fixtures in `crates/core/tests/fixtures/` (`list.csv`, `grid.xlsx`, `week.ics`, …) are the known-good inputs.
 - Reading a photo runs a real AI. See [ai-reading.md](./ai-reading.md) for what can be proven offline.

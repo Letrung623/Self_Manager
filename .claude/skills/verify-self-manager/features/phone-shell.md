@@ -57,7 +57,8 @@ Preconditions:
 - Gesture targets are found with `elementFromPoint`, so drive drags with real pointer moves (playwright mouse or adb), not `dispatchEvent`.
 - Read the phone database with `adb exec-out run-as … cat selfmanager.db` and the `-wal` file too; `adb shell` mangles binary output.
 - `sm-mobile` stays in that instance's `localStorage`. Start a fresh instance for desktop checks afterwards.
-- Board tabs are `tab-o-deadline`, `tab-o-quan-trong`, `tab-o-khong-qt`, `tab-o-nho`; the sheet's board buttons are `s-o-…` with `aria-pressed`.
+- Board tabs are `tab-o-deadline`, `tab-o-quan-trong`, `tab-o-khong-qt`, `tab-o-nho`. Unlike the bottom tabs they are `role=tab` inside a `role=tablist`, and "selected" means `aria-selected=true`. The sheet's board buttons are `s-o-…` with `aria-pressed`.
+- When picking a `cho-xep-<id>` chip by selector, scope it by its text: tasks left in the inbox from desktop steps also appear as chips, and the first `[data-id^=cho-xep-]` may be one of them.
 - A due date 3 days away or less goes to Deadline with a toast, as on the desktop. `s-loi` shows `Ô này bắt buộc có hạn chót` when Quan trọng or Không QT has no date.
 - After pairing, the other device's diary syncs in, so Thêm → Nhật ký can open on the lock screen even on a fresh instance.
 - Android-only parts are not reachable on the desktop: the native QR scanner (`[data-id=qr-quet-lai]` to scan again), scheduled Pomodoro notifications and the Keystore secret store. Prove them on the emulator or a phone.

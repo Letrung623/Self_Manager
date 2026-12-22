@@ -44,7 +44,8 @@ Preconditions:
 ## Gotchas
 
 - A correct PIN in `Kiểm tra kết nối` sends a real request to the provider, and reading a photo runs the real AI. Both need a real key or a signed-in program and the network. Do not use the owner's key in a verify run; prove the offline paths above.
-- The AI dialogs do not close on Escape. Use their `Đóng` or `Hủy` buttons, or the next click fails with "intercepts pointer events".
+- The key dialog (`o-khoa-ai`) and the test dialog (`o-thu-ai`) do not close on Escape. Use their `Đóng` or `Hủy` buttons, or the next click fails with "intercepts pointer events". The delete confirm `Xóa khóa API?` is the shared confirm dialog and does close on Escape.
 - From the 5th wrong AI PIN a wait starts (30 s, doubling); the 10th wrong PIN deletes the key on every paired device. Stay at one or two wrong tries.
-- The scan result depends on what is on PATH. If `cd-ai-claude` is missing, the machine has no `claude` install; `cd-ai-khong-thay` shows instead. Report that, do not fake it.
+- The scan looks on PATH and also in `%USERPROFILE%\.local\bin` and `%APPDATA%\npm`. Claude Code is listed without being started; any other installed agent is started for a handshake, so the scan can take several seconds or show a red note if that program needs a sign-in. Choosing an agent checks it again (`Đang kiểm tra...`).
+- The scan result depends on what is installed. If `cd-ai-claude` is missing, the machine has no `claude` install; `cd-ai-khong-thay` shows instead. Report that, do not fake it.
 - `AI có sẵn trên máy` is hidden on phones.
