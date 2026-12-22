@@ -448,6 +448,19 @@ pub async fn event_delete(
     Ok(json!({}))
 }
 
+/// Undo entries for timetable changes made by an outside AI app (MCP), newest first.
+#[tauri::command]
+pub async fn aiUndo_list(state: State<'_, AppCoreState>) -> Result<Value, AppError> {
+    let undos = state.svc.ai_undo_list().await?;
+    Ok(json!({ "undos": undos }))
+}
+
+#[tauri::command]
+pub async fn aiUndo_restore(state: State<'_, AppCoreState>, input: IdInput) -> Result<Value, AppError> {
+    let result = state.svc.ai_undo_restore(&input.id).await?;
+    serde_json::to_value(result).map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))
+}
+
 #[tauri::command]
 pub async fn category_list(state: State<'_, AppCoreState>) -> Result<Value, AppError> {
     let categories = state.svc.category_list().await?;
@@ -1134,6 +1147,14 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
             let inp: IdInput = parse_input(input, "id")?;
             svc.event_delete(&inp.id).await?;
             Ok(json!({}))
+        }
+        "aiUndo.list" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            Ok(json!({ "undos": svc.ai_undo_list().await? }))
+        }
+        "aiUndo.restore" => {
+            let inp: IdInput = parse_input(input, "id")?;
+            to_val(serde_json::to_value(svc.ai_undo_restore(&inp.id).await?))
         }
         "category.list" => {
             let _: EmptyInput = parse_input(input, "input")?;

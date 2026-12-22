@@ -297,6 +297,8 @@ pub fn run() {
             commands::timetable_week,
             commands::event_save,
             commands::event_delete,
+            commands::aiUndo_list,
+            commands::aiUndo_restore,
             commands::category_list,
             commands::category_save,
             commands::category_delete,

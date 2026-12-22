@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use self_manager_core::ai_undo::UndoTarget;
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::goals::GoalLevel;
 use self_manager_core::pomodoro::SmallTaskPatch;
@@ -719,8 +720,46 @@ struct UpdateSettings {
 
 // ---------- calls ----------
 
-/// Runs a tool from [`TOOLS`]. `name` must come from [`find`].
-pub async fn call(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
+/// Which timetable state to snapshot before a tool changes it, for the undo button.
+fn undo_target(name: &str, input: &Value) -> Option<UndoTarget> {
+    let text = |key: &str| input.get(key).and_then(Value::as_str).map(String::from);
+    match name {
+        "create_timetable" => Some(UndoTarget::NewTimetable),
+        "rename_timetable" | "activate_timetable" | "delete_timetable" => text("id").map(UndoTarget::Timetable),
+        "save_event" => match text("id") {
+            Some(id) => Some(UndoTarget::Event(id)),
+            None => text("timetable_id").map(UndoTarget::EventIn),
+        },
+        "delete_event" => text("id").map(UndoTarget::Event),
+        "save_category" | "delete_category" => Some(UndoTarget::Categories),
+        _ => None,
+    }
+}
+
+/// Runs a tool from [`TOOLS`] for the AI app named `client`. `name` must come from [`find`].
+/// Timetable changes are snapshotted first so the user can undo them.
+pub async fn call(svc: &CoreService, client: &str, name: &str, input: Value) -> AppResult<Value> {
+    let Some(target) = undo_target(name, &input) else {
+        return run(svc, name, input).await;
+    };
+    let undo = svc.ai_undo_capture(client, name, target).await?;
+    let result = run(svc, name, input).await;
+    match &result {
+        Ok(made) if name == "create_timetable" => {
+            if let (Some(id), Some(title)) = (made["id"].as_str(), made["name"].as_str()) {
+                svc.ai_undo_set_timetable(&undo, id, title).await?;
+            }
+        }
+        Ok(_) => {}
+        Err(_) => {
+            // Nothing changed, so there is nothing to undo.
+            let _ = svc.ai_undo_discard(&undo).await;
+        }
+    }
+    result
+}
+
+async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
     match name {
         "get_current_time" => {
             let _: NoArgs = args(input)?;

@@ -189,6 +189,8 @@ textarea.o-dien { resize: vertical; min-height: 84px; }
 .dai-thuong { background: var(--nhan); border: 1.5px solid var(--chu); box-shadow: 4px 4px 0 var(--chu); }
 .dai-thuong .bieu { font-size: 22px; }
 .dai .gian { flex: 1; min-width: 0; }
+.dai-ai { background: var(--chinh-nhat); border: 1.5px solid var(--chinh); color: var(--chu); font-weight: 500; padding: 9px 12px; }
+.dai-ai .bieu { font-size: 18px; flex: none; }
 
 .ao-bo-cuc { display: grid; grid-template-columns: 1fr 270px; gap: 18px; align-items: start; }
 .ma-tran { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

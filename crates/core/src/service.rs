@@ -109,6 +109,7 @@ impl CoreService {
         let (timer_dto, ended_phases) = pomodoro::reconcile_timer(&mut tx, &self.plat).await?;
         let task_penalties = tasks::evaluate_rules(&mut tx, &self.plat).await?;
         let (day_changed, pomo_penalties) = pomodoro::close_missed_days(&mut tx, &self.plat).await?;
+        crate::ai_undo::purge_expired(&mut tx, self.plat.clock.now_ms()).await?;
         let changed = db::change_counter(&mut tx).await? != before;
         tx.commit().await?;
         if changed {
@@ -233,6 +234,7 @@ impl CoreService {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
         let (day_changed, pomo_penalties) = pomodoro::close_missed_days(&mut tx, &self.plat).await?;
+        crate::ai_undo::purge_expired(&mut tx, self.plat.clock.now_ms()).await?;
         let res = pomodoro::list_small_tasks(&mut tx, &self.plat).await?;
         tx.commit().await?;
         if day_changed {

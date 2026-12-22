@@ -157,7 +157,7 @@ impl Server {
             return error(id, INVALID_PARAMS, &format!("Unknown tool: {}", name.chars().take(64).collect::<String>()));
         };
         let input = params.get("arguments").cloned().unwrap_or(Value::Null);
-        let result = tools::call(&self.svc, tool.name, input).await;
+        let result = tools::call(&self.svc, session.client_name(), tool.name, input).await;
         self.observer.tool_called(session.client_name(), tool, result.is_ok());
         match result {
             Ok(value) => {

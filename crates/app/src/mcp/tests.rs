@@ -248,6 +248,25 @@ async fn timetable_tools() {
 }
 
 #[tokio::test]
+async fn timetable_changes_leave_an_undo_and_failures_do_not() {
+    let (server, svc, _) = server().await;
+    let tt = ok(&call(&server, "create_timetable", json!({ "name": "HK2" })).await).clone();
+    let tt_id = tt["id"].as_str().unwrap();
+    let cat = ok(&call(&server, "save_category", json!({ "name": "Học", "color": 2 })).await).clone();
+    failed_reason(&call(&server, "save_event", json!({ "timetable_id": tt_id, "category_id": cat["id"], "weekday": 9, "start": "08:00", "end": "09:00" })).await);
+    let undos = svc.ai_undo_list().await.unwrap();
+    let actions: Vec<&str> = undos.iter().map(|u| u.action.as_str()).collect();
+    assert_eq!(actions, ["save_category", "create_timetable"], "the failed save_event left none");
+    assert!(undos.iter().all(|u| u.client == "Claude"));
+    assert_eq!(undos[1].timetable_name.as_deref(), Some("HK2"));
+    // Non-timetable tools leave none.
+    ok(&call(&server, "add_task", json!({ "title": "Việc" })).await);
+    assert_eq!(svc.ai_undo_list().await.unwrap().len(), 2);
+    svc.ai_undo_restore(&undos[1].id).await.unwrap();
+    assert!(svc.timetable_list().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn goals_need_the_right_count_to_delete() {
     let (server, ..) = server().await;
     let year = ok(&call(&server, "save_goal", json!({ "level": "year", "parent_id": null, "title": "Ra trường" })).await).clone();

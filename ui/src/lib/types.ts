@@ -123,6 +123,21 @@ export interface Timetable {
   is_active: boolean;
 }
 
+/** A timetable change made by an outside AI app (MCP) that can still be undone. */
+export interface AiUndo {
+  id: string;
+  created_at: number;
+  expires_at: number;
+  client: string;
+  action: string;
+  timetable_name: string | null;
+}
+
+export interface AiUndoResult {
+  skipped_events: number;
+  kept_categories: number;
+}
+
 export interface Category {
   id: string;
   name: string;

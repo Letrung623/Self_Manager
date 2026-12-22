@@ -274,6 +274,51 @@ describe('Timetable', () => {
   });
 });
 
+describe('AI undo on the timetable page', () => {
+  const tt = { id: 't1', name: 'HK2', created_at: 1, event_count: 0, is_active: true };
+  const week = () => ({ timetable: tt, week_start: '2026-12-14', today: '2026-12-17', day_parts: [], events: [], categories: [] });
+
+  it('lists AI changes and undoes one after confirming', async () => {
+    let undos = [
+      { id: 'u1', created_at: Date.now() - 60_000, expires_at: Date.now() + 5 * 86_400_000 - 60_000, client: 'Claude Desktop', action: 'delete_event', timetable_name: 'HK2' }
+    ];
+    const core = fakeCore({
+      'timetable.list': () => ({ timetables: [tt] }),
+      'category.list': () => ({ categories: [] }),
+      'timetable.week': week,
+      'aiUndo.list': () => ({ undos }),
+      'aiUndo.restore': () => {
+        undos = [];
+        return { skipped_events: 0, kept_categories: 0 };
+      }
+    });
+    render(TimetablePage);
+    await waitFor(() => expect(byId('trang-tkb-xem')).toBeTruthy());
+    await waitFor(() => expect(byId('dai-ai-u1')).toBeTruthy());
+    expect(byId('dai-ai-u1').textContent).toContain('Claude Desktop đã xóa sự kiện trong “HK2”');
+    expect(byId('dai-ai-u1').textContent).toContain('còn 5 ngày');
+    await fireEvent.click(byId('nut-hoan-lai-u1'));
+    expect(core.inputsOf('aiUndo.restore')).toEqual([]);
+    expect(confirmState.open).toBe(true);
+    expect(confirmState.body).toContain('Những thay đổi sau lúc đó');
+    await confirmState.onConfirm!();
+    await waitFor(() => expect(core.inputsOf('aiUndo.restore')).toEqual([{ id: 'u1' }]));
+    await waitFor(() => expect(byId('khu-hoan-lai-ai')).toBeNull());
+  });
+
+  it('shows nothing when there is nothing to undo', async () => {
+    fakeCore({
+      'timetable.list': () => ({ timetables: [tt] }),
+      'category.list': () => ({ categories: [] }),
+      'timetable.week': week,
+      'aiUndo.list': () => ({ undos: [] })
+    });
+    render(TimetablePage);
+    await waitFor(() => expect(byId('trang-tkb-xem')).toBeTruthy());
+    expect(byId('khu-hoan-lai-ai')).toBeNull();
+  });
+});
+
 describe('Device pairing', () => {
   const unpaired: SyncStatus = {
     state: 'unpaired',

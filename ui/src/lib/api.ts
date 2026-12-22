@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import type {
+  AiUndo,
+  AiUndoResult,
   AiAgents,
   AiStatus,
   AppError,
@@ -201,6 +203,8 @@ export const api = {
   eventDelete: (id: string) => call<Record<string, never>>('event.delete', { id }),
 
   categoryList: () => call<{ categories: Category[] }>('category.list'),
+  aiUndoList: () => call<{ undos: AiUndo[] }>('aiUndo.list'),
+  aiUndoRestore: (id: string) => call<AiUndoResult>('aiUndo.restore', { id }),
   categorySave: (cat: { id?: string; name: string; color: number }) =>
     call<Category>('category.save', cat),
   categoryDelete: (id: string) => call<Record<string, never>>('category.delete', { id }),
