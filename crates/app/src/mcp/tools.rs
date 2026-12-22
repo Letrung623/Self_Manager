@@ -740,6 +740,10 @@ pub async fn call(svc: &CoreService, name: &str, input: Value) -> AppResult<Valu
         }
         "add_task" => {
             let a: AddTask = args(input)?;
+            // Checked before creating, so a refused add leaves no deleted row to sync.
+            if matches!(a.quadrant, Some(Quadrant::Important | Quadrant::Minor)) && a.due_at.is_none() {
+                return Err(AppError::validation("Ô này bắt buộc có hạn chót", "due_required").with_field("due_at"));
+            }
             let task = svc.task_create(&a.title).await?;
             match a.quadrant {
                 None | Some(Quadrant::Inbox) => out(task),

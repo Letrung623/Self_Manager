@@ -6,6 +6,9 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};
 /// Bumped when the bridge and the app can no longer talk to each other.
 pub const WIRE_VERSION: u32 = 1;
 
+/// MCP protocol versions the app speaks, newest first.
+pub const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
 /// Longest line either side accepts, newline excluded.
 pub const MAX_LINE: usize = 1024 * 1024;
 

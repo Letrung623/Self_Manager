@@ -21,7 +21,7 @@ async fn server() -> (Server, Arc<CoreService>, Arc<Calls>) {
     let (plat, ..) = Platform::fake_windows();
     let svc = Arc::new(CoreService::open_in_memory("Laptop", Arc::new(plat)).await.unwrap());
     let calls = Arc::new(Calls::default());
-    (Server::new(svc.clone(), calls.clone()), svc, calls)
+    (Server::new(svc.clone(), calls.clone(), "9.9.9"), svc, calls)
 }
 
 async fn send(server: &Server, session: &mut Session, msg: Value) -> Value {
@@ -121,6 +121,7 @@ async fn initialize_agrees_on_a_version_and_remembers_the_client() {
         "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "Claude Desktop", "version": "1" } } })).await;
     assert_eq!(answer["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(answer["result"]["serverInfo"]["name"], "self-manager");
+    assert_eq!(answer["result"]["serverInfo"]["version"], "9.9.9");
     assert!(answer["result"]["capabilities"]["tools"].is_object());
     assert_eq!(session.client_name(), "Claude Desktop");
 
@@ -177,8 +178,9 @@ async fn add_task_places_it_or_adds_nothing() {
 
     let answer = call(&server, "add_task", json!({ "title": "Không hạn", "quadrant": "important" })).await;
     failed_reason(&answer);
+    assert_eq!(failed_reason(&call(&server, "add_task", json!({ "title": "Quá hạn", "quadrant": "important", "due_at": now - DAY_MS })).await), "due_in_past");
     let list = ok(&call(&server, "list_tasks", json!({})).await).clone();
-    assert_eq!(list["inbox"].as_array().unwrap().len(), 0, "the unplaced task was taken back");
+    assert_eq!(list["inbox"].as_array().unwrap().len(), 0, "refused adds leave nothing behind");
     assert_eq!(list["important"][0]["title"], "Nộp báo cáo");
 
     let seen = calls.0.lock().unwrap();
@@ -270,7 +272,7 @@ async fn settings_can_change_but_not_the_first_launch_flag() {
 async fn writes_reach_the_ui_through_data_changed() {
     let (plat, _clock, _alarm, _secrets, _files, events) = Platform::fake_windows();
     let svc = Arc::new(CoreService::open_in_memory("Laptop", Arc::new(plat)).await.unwrap());
-    let server = Server::new(svc, Arc::new(super::NoObserver));
+    let server = Server::new(svc, Arc::new(super::NoObserver), "9.9.9");
     ok(&call(&server, "add_task", json!({ "title": "Mua sữa" })).await);
     let names: Vec<String> = events.events.lock().unwrap().iter().map(|(n, _)| n.clone()).collect();
     assert!(names.iter().any(|n| n == "data_changed"), "{names:?}");

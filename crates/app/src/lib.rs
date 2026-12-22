@@ -124,6 +124,7 @@ pub fn run() {
                     &data_dir,
                     svc.clone(),
                     Arc::new(crate::mcp::NoObserver),
+                    &app.package_info().version.to_string(),
                 ));
                 app.manage(host.clone());
                 tauri::async_runtime::spawn(async move {

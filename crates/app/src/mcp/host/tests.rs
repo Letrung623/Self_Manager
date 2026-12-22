@@ -20,7 +20,7 @@ async fn host() -> (McpHost, tempfile::TempDir) {
     let (plat, ..) = Platform::fake_windows();
     let svc = Arc::new(CoreService::open_in_memory("Laptop", Arc::new(plat)).await.unwrap());
     let dir = tempfile::tempdir().unwrap();
-    (McpHost::new(dir.path(), svc, Arc::new(NoObserver)), dir)
+    (McpHost::new(dir.path(), svc, Arc::new(NoObserver), "9.9.9"), dir)
 }
 
 async fn ask(conn: &mut Connection, msg: Value) -> Option<Value> {
@@ -44,7 +44,7 @@ async fn a_bridge_with_the_token_can_use_the_tools() {
     let (host, dir) = host().await;
     host.start().await.unwrap();
     let mut conn = client::connect(dir.path(), "test").await.unwrap();
-    assert_eq!(conn.app_version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(conn.app_version, "9.9.9");
     let answer = ask(&mut conn, tools_list()).await.unwrap();
     assert!(answer["result"]["tools"].as_array().unwrap().len() > 30);
     host.stop().await;

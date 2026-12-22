@@ -5,6 +5,7 @@
 //! by that user. The bridge reads the file, connects, sends a [`wire::Hello`] with the token and
 //! then relays MCP messages, one JSON line each way.
 
+pub mod bridge;
 pub mod endpoint;
 pub mod wire;
 

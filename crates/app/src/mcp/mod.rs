@@ -17,8 +17,7 @@ use self_manager_core::service::CoreService;
 
 use tools::Tool;
 
-/// Protocol versions this server speaks, newest first.
-pub const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+pub use self_manager_mcp::wire::PROTOCOL_VERSIONS;
 
 const INSTRUCTIONS: &str = "Self Manager is the user's personal planner on this computer. \
 Actually Output holds tasks with checkable outputs in four quadrants (deadline, important, minor, \
@@ -49,6 +48,7 @@ impl Observer for NoObserver {
 pub struct Server {
     svc: Arc<CoreService>,
     observer: Arc<dyn Observer>,
+    version: String,
 }
 
 /// One connected AI app.
@@ -86,8 +86,13 @@ fn tool_error(err: &AppError) -> Value {
 }
 
 impl Server {
-    pub fn new(svc: Arc<CoreService>, observer: Arc<dyn Observer>) -> Self {
-        Self { svc, observer }
+    /// `version` is the app's version, shown to the AI app.
+    pub fn new(svc: Arc<CoreService>, observer: Arc<dyn Observer>, version: &str) -> Self {
+        Self { svc, observer, version: version.to_string() }
+    }
+
+    pub fn version(&self) -> &str {
+        &self.version
     }
 
     /// Answers one line from the client. Notifications get no answer.
@@ -124,11 +129,11 @@ impl Server {
                     id,
                     json!({
                         "protocolVersion": version,
-                        "capabilities": { "tools": { "listChanged": false } },
+                        "capabilities": { "tools": { "listChanged": true } },
                         "serverInfo": {
                             "name": "self-manager",
                             "title": "Self Manager",
-                            "version": env!("CARGO_PKG_VERSION"),
+                            "version": self.version,
                         },
                         "instructions": INSTRUCTIONS,
                     }),

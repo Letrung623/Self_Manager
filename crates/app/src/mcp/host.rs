@@ -59,10 +59,10 @@ fn create_pipe(pipe: &str, owner: &OwnerOnly, first: bool) -> std::io::Result<Na
 }
 
 impl McpHost {
-    pub fn new(data_dir: &Path, svc: Arc<CoreService>, observer: Arc<dyn Observer>) -> Self {
+    pub fn new(data_dir: &Path, svc: Arc<CoreService>, observer: Arc<dyn Observer>, version: &str) -> Self {
         Self {
             data_dir: data_dir.to_path_buf(),
-            server: Arc::new(Server::new(svc.clone(), observer)),
+            server: Arc::new(Server::new(svc.clone(), observer, version)),
             svc,
             running: tokio::sync::Mutex::new(None),
             written: Mutex::new(None),
@@ -213,7 +213,7 @@ async fn serve(
     if !wire::same_token(&hello.token, &token) {
         return;
     }
-    let app_version = env!("CARGO_PKG_VERSION").to_string();
+    let app_version = server.version().to_string();
     let reply = if hello.hello == WIRE_VERSION {
         HelloReply { ok: true, app_version, error: None }
     } else {
