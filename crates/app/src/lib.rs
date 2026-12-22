@@ -7,6 +7,8 @@ pub mod update;
 pub mod web;
 #[cfg(windows)]
 pub mod agents;
+#[cfg(windows)]
+pub mod mcp;
 
 use std::sync::Arc;
 #[cfg(target_os = "android")]
