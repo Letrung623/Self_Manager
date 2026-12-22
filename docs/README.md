@@ -69,6 +69,7 @@ Mọi file mô tả **code bản 0.3.0**. Code là sự thật: thấy tài li�
 |---|---|
 | `WebNOcode_ideas.md`, `WebNOcode_tech.md`, `WebNOcode_DesignSystem.md`, `WebNOcode_FE/` | Spec gốc và mockup ban đầu. **Cố định, không sửa.** Chỗ code khác chúng ghi ở [deviations.md](spec/deviations.md) |
 | `.claude/skills/verify-self-manager/features/` | Công thức chạy app thật để chứng minh từng tính năng. Spec chỉ link tới, không chép lại |
+| `webSuport_Self_Manager/` | Trang tải app (HTML/CSS/JS thuần), tự lên Cloudflare Pages khi push `main`. Xem [web.md](web.md) |
 | `BUILD_REPORT.md` | Báo cáo build lịch sử của bản 0.1.0 |
 
 ## Giữ tài liệu khớp code

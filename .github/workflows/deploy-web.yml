@@ -3,7 +3,7 @@ name: Deploy web
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/deploy-web.yml"]
+    paths: ["webSuport_Self_Manager/**", ".github/workflows/deploy-web.yml"]
   workflow_dispatch:
 
 permissions:
@@ -18,9 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Upload web/ to Cloudflare Pages
+      - name: Upload webSuport_Self_Manager/ to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: 2bc24fe617dfca44145d13b5bab6500b
-          command: pages deploy web --project-name=self-manager --branch=main --commit-dirty=true
+          command: pages deploy webSuport_Self_Manager --project-name=self-manager --branch=main --commit-dirty=true
