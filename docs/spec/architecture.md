@@ -22,6 +22,9 @@ flowchart LR
     ADP --> KT["Kotlin (chỉ Android): PhonePlugin, SelfUpdatePlugin, SyncService, MatrixWidget"]
     SVC -->|"EventSink: data_changed, ..."| UI
     SYNC["sync::SyncEngine"] --> SVC
+    AIAPP["App AI: Claude Desktop, Claude Code, Cursor"] -->|"stdio, MCP"| BR["self-manager-mcp.exe (crates/mcp)"]
+    BR -->|"named pipe + token (chỉ Windows)"| HOST["crates/app: mcp::host"]
+    HOST --> SVC
   end
   SYNC <-->|"TLS 1.3, cùng mạng LAN"| PEER["Máy đã ghép"]
 ```
@@ -62,6 +65,15 @@ flowchart LR
 | [`phone.rs`](../../crates/app/src/phone.rs) | Ảnh chụp dữ liệu cho widget (`WidgetSnapshot`) và công tắc đồng bộ nền; phần `android` gọi `PhonePlugin` |
 | [`update.rs`](../../crates/app/src/update.rs) | Tự cập nhật **chỉ Android** từ GitHub Releases; phần `android` gọi `SelfUpdatePlugin` |
 | [`errors.rs`](../../crates/app/src/errors.rs) | Panic hook ghi nhật ký lỗi, dựng và ghi báo cáo lỗi (kể cả URI `content://` trên Android) |
+| [`mcp/`](../../crates/app/src/mcp/) | **Chỉ Windows.** `mod.rs` (JSON-RPC của MCP, gọi tool), `tools.rs` (danh sách tool cố định → `CoreService`), `host.rs` (named pipe, token, giới hạn), `window.rs` (toast, Hoạt động gần đây, hộp thoại "nhờ"), `connect.rs` (kết nối một chạm vào app AI), `settings.rs` (phần Cài đặt). Xem [mcp.md](features/mcp.md) |
+
+### `crates/mcp` — cầu nối cho app AI (chỉ Windows)
+
+Thư viện `self_manager_mcp` và chương trình `self-manager-mcp.exe` mà app AI chạy: [`wire.rs`](../../crates/mcp/src/wire.rs)
+(lời chào, giới hạn dòng, `WIRE_VERSION`), [`endpoint.rs`](../../crates/mcp/src/endpoint.rs) (`mcp-endpoint.json`),
+[`security.rs`](../../crates/mcp/src/security.rs) (DACL chỉ người dùng hiện tại), [`client.rs`](../../crates/mcp/src/client.rs)
+(mở pipe), [`bridge.rs`](../../crates/mcp/src/bridge.rs) (chuyển stdio ↔ pipe, trả lời thay khi app chưa mở).
+Không phụ thuộc `crates/core` hay Tauri.
 
 ### `ui/` — giao diện
 
@@ -168,7 +180,8 @@ Core phát qua `plat.events.emit(name, payload)`; UI nghe bằng `api.onEvent`. 
    `<identifier>.test.<dir>` để không đụng khoá thật. Bản release bỏ qua biến này.
 3. Tạo `ErrorLog`, cài panic hook, dựng `Platform`.
 4. `CoreService::open`: mở `selfmanager.db` (sao lưu trước, chạy migration, khởi tạo `app_meta`,
-   `timer_state`, `pin_attempt`), rồi chạy `run_scheduler` một lần.
+   `timer_state`, `pin_attempt`), rồi chạy `run_scheduler` một lần. Windows: mở pipe MCP nếu
+   `app_meta.mcp_enabled` không phải `0` ([mcp.md](features/mcp.md)).
 5. Android: xin quyền thông báo nếu chưa hỏi, sau đó bật lại đồng bộ nền nếu đã bật
    (`phone::android::on_start`), rồi kiểm tra cập nhật (`update::android::on_start`); bắt đầu
    theo dõi để vẽ lại widget (`watch_widget`).
@@ -180,7 +193,8 @@ Core phát qua `plat.events.emit(name, payload)`; UI nghe bằng `api.onEvent`. 
 Khi có `SELF_MANAGER_TEST_DIR` (bản debug) thì tắt, để chạy hai bản song song làm hai thiết bị.
 
 **Đóng cửa sổ**: nếu đồng hồ Pomodoro đang chạy thì chặn đóng và ẩn cửa sổ (app vẫn chạy, còn
-khay); nếu không thì đóng bình thường. Khi app thoát (`RunEvent::Exit`) gọi `sync_stop`.
+khay); nếu không thì đóng bình thường. Khi app thoát (`RunEvent::Exit`) gọi `sync_stop` và (Windows)
+xoá `mcp-endpoint.json`.
 
 **Khoá nhật ký khi rời app**: vòng lặp nền đo thời gian app "không ở phía trước" — Windows là cửa
 sổ chính không có focus, Android là sau `WindowEvent::Suspended` đến `Resumed`. Đủ 60 giây

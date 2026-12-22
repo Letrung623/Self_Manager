@@ -115,6 +115,7 @@ desktop (component trả về rỗng khi `available` false).
 | `.den` + `.den-xanh` / `.den-xam` | Đèn trạng thái đồng bộ, luôn kèm chữ |
 | `.dai.dai-phat` | Dải đỏ báo đang chịu phạt, đặt đầu trang |
 | `.dai.dai-thuong` | Dải vàng chanh có bóng cứng, báo phần thưởng |
+| `.dai.dai-ai` | Dải màu chính nhạt, icon 🤖 (`.bieu`): thay đổi của app AI còn hoàn lại được (TKB) |
 | `.canh-bao-full` | Hộp cảnh báo nền đỏ nhạt |
 | `.rong` | Trạng thái rỗng (điện thoại: khung viền đứt) |
 
@@ -201,7 +202,8 @@ trong `.dt-app`.
 | Bước `.buoc` | Nhập TKB 3 bước | `.xong` / `.dang` |
 | Ổ khoá `.man-khoa`, `.hop-khoa`, `.cham-pin`, `.ban-phim` | Nhật ký | PIN 6 số |
 | `.dong-thiet-bi`, `.qr`, `.khung-quet` | Ghép máy | |
-| Component cài đặt | `ui/src/components/*Settings.svelte`, `DevicePairing.svelte` | Mỗi cái là một thẻ `.the` tự nạp dữ liệu |
+| Component cài đặt | `ui/src/components/*Settings.svelte`, `DevicePairing.svelte` | Mỗi cái là một thẻ `.the` tự nạp dữ liệu; `McpSettings.svelte` (Windows) thêm danh sách `.ds-hoat-dong` |
+| `AiUndoBar.svelte` | Đầu 3 màn Thời khoá biểu | Các dải `.dai-ai` + nút "↩ Hoàn lại"; tự ẩn khi không có gì |
 
 Cần mảnh mới: viết CSS **dùng token**, đặt class tiếng Việt. Dùng cho một trang → `<style>` trong
 component (Svelte tự giới hạn phạm vi). Dùng ≥ 2 trang → thêm vào `base.css` (hoặc `mobile.css` nếu chỉ

@@ -103,6 +103,7 @@ Chỉ mục: mỗi bảng có chỉ mục `local_seq`; thêm `goal(parent_id, po
 | `pin_attempt` | Đếm sai PIN / mã khôi phục nhật ký | `kind` (`pin`/`recovery`), `failures`, `last_failure_at` |
 | `paired_device` | Danh sách máy tin cậy | `device_id`, `name`, `type` (`phone`/`computer`), `fingerprint` (SHA-256 chứng chỉ TLS, duy nhất), `paired_at`, `last_synced_at`, `received_seq` (mốc đã nhận từ máy kia), `acked_seq` (mốc máy kia xác nhận đã nhận), `revoked_at` |
 | `ai_attempt` | Đếm sai PIN AI, 1 hàng `id = 1` (0002) | `failures`, `last_failure_at` |
+| `ai_undo` | Bản chụp trước mỗi thay đổi TKB của app AI qua MCP, xoá khi hoàn lại hoặc sau 5 ngày (0003, [mcp.md](features/mcp.md) BR-MCP-07) | `id`, `created_at`, `client` (tên app AI), `action` (tên tool), `timetable_id`, `timetable_name`, `snapshot` (JSON: lịch, buổi, đầu việc, lịch đang dùng) |
 | `_sqlx_migrations` | Do `sqlx` quản lý | phiên bản migration đã chạy |
 
 `paired_device` là bảng duy nhất có `DELETE` thật (khi ghép lại cùng máy, xoá hàng cũ trùng
@@ -121,6 +122,7 @@ Chỉ mục: mỗi bảng có chỉ mục `local_seq`; thêm `goal(parent_id, po
 | `ai_agent` | `ai.chooseAgent` | AI cài sẵn đã chọn (mỗi máy khác nhau nên không sync) |
 | `auto_update`, `auto_update_checked_at`, `auto_update_last` | `update.rs` (Android) | Công tắc tự cập nhật, lần kiểm tra cuối, kết quả cuối |
 | `background_sync` | `phone.rs` (Android) | Công tắc đồng bộ nền `on`/`off` |
+| `mcp_enabled` | `mcp.setEnabled` (Windows) | `0` = tắt kết nối app AI (MCP); không có khoá = bật |
 
 ## Cái gì đi đâu
 
@@ -202,7 +204,7 @@ backup không. Test bộ nhớ dùng `open_in_memory` (1 kết nối, cùng migr
 - `paired_device` lưu `fingerprint` chứng chỉ thay cho `public_key`; thêm `paired_at`,
   `received_seq`, `acked_seq`.
 - Bảng mới không có trong spec gốc: `ai_key` (sync, không backup), `ai_attempt` (máy).
-- `app_meta` có thêm các khoá `hlc_wall`, `sync_port`, `ai_agent`, `auto_update*`, `background_sync`.
+- `app_meta` có thêm các khoá `hlc_wall`, `sync_port`, `ai_agent`, `auto_update*`, `background_sync`, `mcp_enabled`; bảng `ai_undo` (0003) là thêm mới.
 - Kho khoá OS có thêm `diary_pending:<id>` và `ai_secret:<id>`.
 - Bản sao `selfmanager.bak-<version>` được tạo ở mọi lần mở app, không chỉ trước khi một migration chạy.
 - Thư mục migration ở gốc repo (`migrations/`), không trong `crates/core`.

@@ -230,8 +230,9 @@ Sự kiện: `diary_locked {reason}`, `data_changed {areas: ["diary"]}`. Chi ti�
 - Lần sai PIN thứ 5 vẫn trả "Sai mã PIN"; thời gian chờ chỉ hiện ở lần thử kế tiếp (hoặc khi tải lại
   trạng thái). UI đếm ngược "Vui lòng đợi N giây trước khi thử lại." và tắt nút "Mở khóa".
 - `diary.unlock` thành công cũng đánh thức đồng bộ (`bump_changes`).
-- Verify ghi nhận sau "Tôi đã chép lại" có lúc thấy màn khoá: core đã mở nhật ký, nhưng cửa sổ do CDP
-  điều khiển không có focus nên bị khoá nền ngay. Code UI mở trang hôm nay.
+- Lỗi đã biết K-20 ([deviations.md](../deviations.md)): trên Windows `is_focused()` của tao trả `false` khi WebView
+  giữ focus bàn phím, nên BR-DIA-12 tính cả lúc cửa sổ đang ở trước là "ở nền": sau 60 s kể từ lúc mở app, mở khoá xong
+  khoảng một giây là khoá lại. Đây cũng là lý do verify từng thấy màn khoá sau "Tôi đã chép lại".
 - Lệch spec gốc:
   - BR-17 yêu cầu Android chặn chụp màn hình/ảnh xem trước ở màn nhật ký: code chưa đặt `FLAG_SECURE`.
   - BR-17 nói "Windows DPAPI": code dùng Windows Credential Manager qua crate `keyring`.

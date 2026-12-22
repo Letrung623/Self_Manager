@@ -34,6 +34,10 @@ Mục "Sao lưu" (`cd-sao-luu`) trong [Cài đặt](settings.md):
 4. "Khôi phục & gộp dữ liệu" → `backup.restore {source, password, recovery_code?}` → toast "Đã khôi phục dữ liệu từ bản dự phòng",
    trang tải lại. Lỗi hiện trong hộp. Trên máy mới, nhật ký sau đó ở trạng thái "cần mã khôi phục" — xem [diary.md](diary.md).
 
+**App AI nhờ (MCP, chỉ Windows).** Tool `ask_user_to_save_backup` / `ask_user_to_restore_backup` đưa cửa sổ lên,
+mở Cài đặt và hỏi "🤖 <app AI> nhờ bạn …". Đồng ý thì chạy đúng luồng trên; mật khẩu, đường dẫn và kết quả không bao giờ
+tới app AI. Xem [mcp.md](mcp.md) BR-MCP-06.
+
 ## Quy tắc
 
 - **BR-BAK-01 (gốc BR-22) Định dạng file** ([`backup/mod.rs`](../../../crates/core/src/backup/mod.rs)).

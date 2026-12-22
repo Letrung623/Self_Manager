@@ -126,6 +126,10 @@ npm --prefix ui run tauri -- build
 
 - Bộ cài NSIS: `target\release\bundle\nsis\Self Manager_<version>_x64-setup.exe` (`bundle.targets:
   ["nsis"]`). Đóng gói kèm `resources/reading/*.dll` (pdfium + runtime MSVC) và giấy phép pdfium.
+- Cầu nối MCP `self-manager-mcp.exe` ([mcp.md](features/mcp.md)): `build.beforeBundleCommand` build nó bản release,
+  hook NSIS [`crates/app/windows/hooks.nsh`](../../crates/app/windows/hooks.nsh) chép vào thư mục cài (cạnh
+  `self_manager_app.exe`) và tắt bridge cũ đang chạy trước khi cài/gỡ. Không dùng `externalBin`/`resources`
+  vì `tauri-build` đòi file có sẵn cả khi `cargo build` bản dev.
 - Không có chữ ký số trả phí: SmartScreen có thể cảnh báo ("More info" → "Run anyway").
 - Bản release không mở console (`windows_subsystem = "windows"` trong `main.rs`); `app.manifest`
   nhúng qua `build.rs`.
