@@ -57,8 +57,8 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
 - "Xóa" `[data-id=ct-xoa]` → hộp xác nhận "Xóa việc": "Bạn chắc chắn muốn xóa “<tên>”? Các hình phạt
   đã kích hoạt vẫn giữ nguyên." → `task_delete`, toast "Đã xóa việc".
 
-**Xoá nhanh (desktop).** Mỗi thẻ ở 4 ô, mỗi mảnh ở cột nhập nhanh và mỗi dòng đã xong có nút 🗑
-`[data-id=nut-xoa-<id>]` (title "Xóa việc", mờ cho tới khi hover/focus). Bấm → cùng hộp xác nhận
+**Xoá nhanh (desktop).** Mỗi thẻ ở 4 ô, mỗi mảnh ở cột nhập nhanh và mỗi dòng đã xong có nút thùng rác
+(SVG nét, màu `--nguy-hiem`) `[data-id=nut-xoa-<id>]` (title "Xóa việc"; hover/focus nền đỏ nhạt). Bấm → cùng hộp xác nhận
 "Xóa việc" như trên → `task_delete`, toast "Đã xóa việc".
 
 **Điện thoại** ([TodayScreen.svelte](../../../ui/src/mobile/TodayScreen.svelte), tab "Actually Output"):

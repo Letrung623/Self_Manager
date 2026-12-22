@@ -438,7 +438,7 @@
                   title="Xóa việc"
                   aria-label="Xóa “{task.title}”"
                   onclick={() => confirmDelete(task)}
-                >🗑</button>
+                ><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
                 {#if task.note}
                   <div class="ghi-chu-noi" role="tooltip" id={`ghi-chu-${task.id}`}>{task.note}</div>
                 {/if}
@@ -496,7 +496,7 @@
                   title="Xóa việc"
                   aria-label="Xóa “{item.title}”"
                   onclick={() => confirmDelete(item)}
-                >🗑</button>
+                ><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
               </div>
             {/each}
           </div>
@@ -542,7 +542,7 @@
                 title="Xóa việc"
                 aria-label="Xóa “{task.title}”"
                 onclick={() => confirmDelete(task)}
-              >🗑</button>
+              ><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
             </div>
           {/each}
           {#if data.done_next}
@@ -700,22 +700,21 @@
 <style>
   .nut-xoa {
     flex: none;
+    display: grid;
+    place-items: center;
     width: 26px;
     height: 26px;
     padding: 0;
     border: 1.5px solid transparent;
     border-radius: 8px;
     background: transparent;
-    font-size: 13px;
-    line-height: 1;
+    color: var(--nguy-hiem);
     cursor: pointer;
-    opacity: 0.45;
   }
   .nut-xoa:hover,
   .nut-xoa:focus-visible {
-    opacity: 1;
-    background: var(--be-mat-2);
-    border-color: var(--o-deadline-nhat);
+    background: var(--o-deadline-nhat);
+    border-color: var(--nguy-hiem);
   }
   .the-viec:focus-within .chuyen-o,
   .manh-nhap:focus-within .chuyen-o {
