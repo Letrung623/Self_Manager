@@ -188,7 +188,8 @@ Trong [`db.rs`](../../crates/core/src/db.rs):
    `selfmanager.bak-<số migration lớn nhất>` cạnh nó (ghi đè bản trước). Việc này chạy ở mọi lần
    mở, không chỉ khi có migration mới. Lỗi chép → `IO` `pre_migration_backup_failed`.
 3. Mở pool (WAL, `synchronous = FULL`, foreign key bật, tối đa 4 kết nối), chạy `MIGRATOR.run`
-   (lỗi → `IO` `migration_failed`).
+   (lỗi → `IO` `migration_failed`). Trước đó, checksum đã ghi mà chỉ khác kiểu xuống dòng (LF/CRLF)
+   được đổi theo bản build này; nội dung khác thật thì vẫn bị từ chối.
 4. Khởi tạo nếu thiếu: `app_meta` (`device_id`, `device_name`, `last_closed_date` = hôm qua,
    `change_counter` = 0), hàng `timer_state` `idle`, hai hàng `pin_attempt`.
 

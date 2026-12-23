@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 
+use sha2::{Digest, Sha384};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
@@ -76,12 +77,42 @@ fn backup_before_migration(db_path: &Path) -> AppResult<()> {
     Ok(())
 }
 
+/// Git may check a migration out with LF or CRLF, and sqlx hashes the raw bytes. A database made
+/// by a build with the other line endings would be refused as "modified", so its recorded checksum
+/// is updated. A migration whose text really changed is still refused.
+async fn accept_other_line_endings(pool: &SqlitePool) -> AppResult<()> {
+    let known: Option<(String,)> =
+        sqlx::query_as("SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'")
+            .fetch_optional(pool)
+            .await?;
+    if known.is_none() {
+        return Ok(());
+    }
+    for m in MIGRATOR.iter() {
+        let lf = m.sql.as_str().replace("\r\n", "\n");
+        let crlf = lf.replace('\n', "\r\n");
+        for text in [lf, crlf] {
+            let other = Sha384::digest(text.as_bytes()).to_vec();
+            if other != m.checksum.as_ref() {
+                sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ? AND checksum = ?")
+                    .bind(m.checksum.as_ref())
+                    .bind(m.version)
+                    .bind(other)
+                    .execute(pool)
+                    .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
 async fn run_migrations_and_init(
     pool: &SqlitePool,
     device_name: &str,
     clock: &dyn Clock,
     random: &dyn RandomSource,
 ) -> AppResult<()> {
+    accept_other_line_endings(pool).await?;
     MIGRATOR.run(pool).await.map_err(|e| {
         crate::error::AppError::io(
             format!("Lỗi nâng cấp cơ sở dữ liệu: {e}"),
