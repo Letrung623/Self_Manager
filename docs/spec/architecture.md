@@ -22,7 +22,7 @@ flowchart LR
     ADP --> KT["Kotlin (chỉ Android): PhonePlugin, SelfUpdatePlugin, SyncService, MatrixWidget"]
     SVC -->|"EventSink: data_changed, ..."| UI
     SYNC["sync::SyncEngine"] --> SVC
-    AIAPP["App AI: Claude Desktop, Claude Code, Cursor"] -->|"stdio, MCP"| BR["self-manager-mcp.exe (crates/mcp)"]
+    AIAPP["App AI: Claude Desktop, Claude Code, Cursor, Gemini CLI, Antigravity"] -->|"stdio, MCP"| BR["self-manager-mcp.exe (crates/mcp)"]
     BR -->|"named pipe + token (chỉ Windows)"| HOST["crates/app: mcp::host"]
     HOST --> SVC
   end
@@ -65,7 +65,7 @@ flowchart LR
 | [`phone.rs`](../../crates/app/src/phone.rs) | Ảnh chụp dữ liệu cho widget (`WidgetSnapshot`) và công tắc đồng bộ nền; phần `android` gọi `PhonePlugin` |
 | [`update.rs`](../../crates/app/src/update.rs) | Tự cập nhật **chỉ Android** từ GitHub Releases; phần `android` gọi `SelfUpdatePlugin` |
 | [`errors.rs`](../../crates/app/src/errors.rs) | Panic hook ghi nhật ký lỗi, dựng và ghi báo cáo lỗi (kể cả URI `content://` trên Android) |
-| [`mcp/`](../../crates/app/src/mcp/) | **Chỉ Windows.** `mod.rs` (JSON-RPC của MCP, gọi tool), `tools.rs` (danh sách tool cố định → `CoreService`), `host.rs` (named pipe, token, giới hạn), `window.rs` (toast, Hoạt động gần đây, hộp thoại "nhờ"), `connect.rs` (kết nối một chạm vào app AI), `settings.rs` (phần Cài đặt). Xem [mcp.md](features/mcp.md) |
+| [`mcp/`](../../crates/app/src/mcp/) | **Chỉ Windows.** `mod.rs` (JSON-RPC của MCP, gọi tool), `tools.rs` (danh sách tool cố định → `CoreService`), `host.rs` (named pipe, token, giới hạn), `window.rs` (toast, hộp thoại "nhờ"), `connect.rs` (ghi cấu hình app AI), `autoconnect.rs` (tự quét và kết nối). Xem [mcp.md](features/mcp.md) |
 
 ### `crates/mcp` — cầu nối cho app AI (chỉ Windows)
 
@@ -180,8 +180,8 @@ Core phát qua `plat.events.emit(name, payload)`; UI nghe bằng `api.onEvent`. 
    `<identifier>.test.<dir>` để không đụng khoá thật. Bản release bỏ qua biến này.
 3. Tạo `ErrorLog`, cài panic hook, dựng `Platform`.
 4. `CoreService::open`: mở `selfmanager.db` (sao lưu trước, chạy migration, khởi tạo `app_meta`,
-   `timer_state`, `pin_attempt`), rồi chạy `run_scheduler` một lần. Windows: mở pipe MCP nếu
-   `app_meta.mcp_enabled` không phải `0` ([mcp.md](features/mcp.md)).
+   `timer_state`, `pin_attempt`), rồi chạy `run_scheduler` một lần. Windows: mở pipe MCP và tự kết nối app AI
+   ([mcp.md](features/mcp.md)).
 5. Android: xin quyền thông báo nếu chưa hỏi, sau đó bật lại đồng bộ nền nếu đã bật
    (`phone::android::on_start`), rồi kiểm tra cập nhật (`update::android::on_start`); bắt đầu
    theo dõi để vẽ lại widget (`watch_widget`).

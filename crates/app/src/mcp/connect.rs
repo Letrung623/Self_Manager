@@ -1,15 +1,17 @@
 //! Connects AI apps: adds a `self-manager` entry that starts the installed bridge to an AI
-//! app's MCP configuration. [`Connector::connect_new`] does it by itself for every app found
-//! on this computer; the page can disconnect one, and it then stays disconnected.
+//! app's MCP configuration, for every app found on this computer ([`Connector::connect_new`]).
 //!
 //! - Claude Desktop: `claude_desktop_config.json`, key `mcpServers`, in `%APPDATA%\Claude` or,
 //!   for the Microsoft Store build, `%LOCALAPPDATA%\Claude-Data\claude_*`.
 //! - Cursor: `~/.cursor/mcp.json`, key `mcpServers`.
+//! - Gemini CLI: `~/.gemini/settings.json`, key `mcpServers`.
+//! - Antigravity: `~/.gemini/config/mcp_config.json`, key `mcpServers`.
+//! - The Gemini desktop app takes remote (HTTPS) servers only, so it cannot be connected.
 //! - Claude Code: its own CLI (`claude mcp add-json --scope user`), because Claude Code rewrites
 //!   `~/.claude.json` while it runs and a second writer could lose its changes.
 //!
 //! Before any change the current file is copied to `<file>.self-manager-backup`. Only the
-//! `self-manager` entry is ever added or removed; a file that is not a JSON object is left alone.
+//! `self-manager` entry is ever added; a file that is not a JSON object is left alone.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -29,9 +31,12 @@ pub enum AiApp {
     ClaudeDesktop,
     ClaudeCode,
     Cursor,
+    GeminiCli,
+    Antigravity,
 }
 
-pub const APPS: [AiApp; 3] = [AiApp::ClaudeDesktop, AiApp::ClaudeCode, AiApp::Cursor];
+pub const APPS: [AiApp; 5] =
+    [AiApp::ClaudeDesktop, AiApp::ClaudeCode, AiApp::Cursor, AiApp::GeminiCli, AiApp::Antigravity];
 
 impl AiApp {
     pub fn label(self) -> &'static str {
@@ -39,7 +44,14 @@ impl AiApp {
             AiApp::ClaudeDesktop => "Claude Desktop",
             AiApp::ClaudeCode => "Claude Code",
             AiApp::Cursor => "Cursor",
+            AiApp::GeminiCli => "Gemini CLI",
+            AiApp::Antigravity => "Antigravity",
         }
+    }
+
+    /// It reads its servers only when it starts, so an open one has to be restarted.
+    fn needs_restart(self) -> bool {
+        matches!(self, AiApp::ClaudeDesktop | AiApp::Antigravity)
     }
 }
 
@@ -117,6 +129,27 @@ impl Places {
         self.cursor_dir().join("mcp.json")
     }
 
+    pub fn gemini_dir(&self) -> PathBuf {
+        self.home.join(".gemini")
+    }
+
+    pub fn gemini_cli_config(&self) -> PathBuf {
+        self.gemini_dir().join("settings.json")
+    }
+
+    /// Antigravity shares `~/.gemini`, so that folder alone does not mean Gemini CLI is here.
+    pub fn has_gemini_cli(&self) -> bool {
+        self.gemini_cli_config().is_file() || self.app_data.join("npm").join("gemini.cmd").is_file()
+    }
+
+    pub fn antigravity_config(&self) -> PathBuf {
+        self.gemini_dir().join("config").join("mcp_config.json")
+    }
+
+    pub fn has_antigravity(&self) -> bool {
+        self.gemini_dir().join("antigravity").is_dir() || self.antigravity_config().is_file()
+    }
+
     pub fn claude_code_config(&self) -> PathBuf {
         match &self.claude_config_dir {
             Some(dir) => dir.join(".claude.json"),
@@ -124,29 +157,29 @@ impl Places {
         }
     }
 
-    /// The file a connect changes, as shown to the user before they agree.
+    /// The file a connect changes.
     pub fn config_file(&self, app: AiApp) -> PathBuf {
         match app {
             AiApp::ClaudeDesktop => self.claude_desktop_config(),
             AiApp::ClaudeCode => self.claude_code_config(),
             AiApp::Cursor => self.cursor_config(),
+            AiApp::GeminiCli => self.gemini_cli_config(),
+            AiApp::Antigravity => self.antigravity_config(),
         }
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct AppLink {
     pub app: AiApp,
-    pub label: &'static str,
     /// The app looks installed for this user.
     pub installed: bool,
     pub connected: bool,
-    pub config_file: String,
+    pub config_file: PathBuf,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct Changed {
-    pub app: AiApp,
     /// Where the previous file was copied, if there was one.
     pub backup: Option<String>,
     /// The AI app has to be restarted to see the change.
@@ -234,11 +267,8 @@ fn write_object(path: &Path, map: &Map<String, Value>) -> AppResult<()> {
 }
 
 /// Adds or replaces only the `self-manager` entry under `mcpServers`.
-fn set_entry(path: &Path, entry: Option<Value>) -> AppResult<Option<String>> {
+fn set_entry(path: &Path, entry: Value) -> AppResult<Option<String>> {
     let mut map = read_object(path)?;
-    if entry.is_none() && !has_entry(&map) {
-        return Ok(None);
-    }
     let backup = back_up(path)?;
     let servers = map.entry("mcpServers").or_insert_with(|| Value::Object(Map::new()));
     let Value::Object(servers) = servers else {
@@ -247,14 +277,7 @@ fn set_entry(path: &Path, entry: Option<Value>) -> AppResult<Option<String>> {
             "config_not_json",
         ));
     };
-    match entry {
-        Some(e) => {
-            servers.insert(ENTRY.to_string(), e);
-        }
-        None => {
-            servers.remove(ENTRY);
-        }
-    }
+    servers.insert(ENTRY.to_string(), entry);
     write_object(path, &map)?;
     Ok(backup)
 }
@@ -337,9 +360,11 @@ impl Connector {
                     AiApp::ClaudeDesktop => self.places.claude_desktop_dir().is_some(),
                     AiApp::ClaudeCode => self.claude.found(),
                     AiApp::Cursor => self.places.cursor_dir().is_dir(),
+                    AiApp::GeminiCli => self.places.has_gemini_cli(),
+                    AiApp::Antigravity => self.places.has_antigravity(),
                 };
                 let connected = read_object(&file).is_ok_and(|m| has_entry(&m));
-                AppLink { app, label: app.label(), installed, connected, config_file: file.to_string_lossy().into_owned() }
+                AppLink { app, installed, connected, config_file: file }
             })
             .collect()
     }
@@ -363,7 +388,7 @@ impl Connector {
         self.status()
             .into_iter()
             .filter(|l| l.installed && !skip.contains(&l.app))
-            .filter(|l| !l.connected || read_object(Path::new(&l.config_file)).is_ok_and(|m| entry_is_stale(&m)))
+            .filter(|l| !l.connected || read_object(&l.config_file).is_ok_and(|m| entry_is_stale(&m)))
             .map(|l| (l.app, self.connect(l.app)))
             .collect()
     }
@@ -371,9 +396,9 @@ impl Connector {
     pub fn connect(&self, app: AiApp) -> AppResult<Changed> {
         self.need_bridge()?;
         match app {
-            AiApp::ClaudeDesktop | AiApp::Cursor => {
-                let backup = set_entry(&self.places.config_file(app), Some(server_entry(&self.bridge)))?;
-                Ok(Changed { app, backup, restart: app == AiApp::ClaudeDesktop })
+            AiApp::ClaudeDesktop | AiApp::Cursor | AiApp::GeminiCli | AiApp::Antigravity => {
+                let backup = set_entry(&self.places.config_file(app), server_entry(&self.bridge))?;
+                Ok(Changed { backup, restart: app.needs_restart() })
             }
             AiApp::ClaudeCode => {
                 if !self.claude.found() {
@@ -386,21 +411,7 @@ impl Connector {
                 // add-json refuses a name that exists; a stale entry from an old install is replaced.
                 let _ = self.claude.run(&["mcp", "remove", "--scope", "user", ENTRY], dir);
                 self.claude.run(&["mcp", "add-json", "--scope", "user", ENTRY, &entry.to_string()], dir)?;
-                Ok(Changed { app, backup, restart: false })
-            }
-        }
-    }
-
-    pub fn disconnect(&self, app: AiApp) -> AppResult<Changed> {
-        match app {
-            AiApp::ClaudeDesktop | AiApp::Cursor => {
-                let backup = set_entry(&self.places.config_file(app), None)?;
-                Ok(Changed { app, backup, restart: app == AiApp::ClaudeDesktop })
-            }
-            AiApp::ClaudeCode => {
-                let backup = back_up(&self.places.claude_code_config())?;
-                self.claude.run(&["mcp", "remove", "--scope", "user", ENTRY], self.places.claude_config_dir.as_deref())?;
-                Ok(Changed { app, backup, restart: false })
+                Ok(Changed { backup, restart: app.needs_restart() })
             }
         }
     }

@@ -27,13 +27,12 @@ Một chỗ để chỉnh những giá trị dùng chung cho cả app và là c�
 | 3 | "Thời gian làm việc & Tên" (`cd-thoi-gian`) | "Tên hiển thị" (`cd-ten-chu`, placeholder "Ví dụ: Trung"); công tắc "Mở rộng thời gian làm việc" (`cd-cong-tac-buoi-khuya`, "Thêm Buổi khuya 21:11–06:00 vào lưới lịch để Lộ trình xếp được ban đêm."); dòng cố định "Sáng 07:00–11:35 · Chiều 13:00–17:30 · Tối 18:30–21:00" | file này |
 | 4 | "Đồng bộ nền" (`cd-dong-bo-nen`) | chỉ Android | [mobile-android.md](mobile-android.md) |
 | 5 | "Cập nhật ứng dụng" (`cd-cap-nhat`) | chỉ Android | [update-errlog.md](update-errlog.md) |
-| 6 | "Kết nối với app AI" (`cd-mcp`) | chỉ Windows: công tắc, "Tạo khóa mới", nút Kết nối từng app AI, Hoạt động gần đây | [mcp.md](mcp.md) |
-| 7 | "Bảo mật Nhật ký" (`cd-bao-mat`) | "Đổi mã PIN" (`cd-doi-pin`), "Tạo mã" khôi phục (`cd-tao-ma-khoi-phuc`); tắt khi chưa có PIN, kèm "Vào mục Nhật ký để thiết lập mã PIN lần đầu." | [diary.md](diary.md) |
-| 8 | "Sao lưu" (`cd-sao-luu`) | "Lưu bản dự phòng ra file", "Khôi phục từ file" | [backup.md](backup.md) |
-| 9 | "Báo lỗi" (`cd-bao-loi`) | "Xuất báo cáo lỗi" | [update-errlog.md](update-errlog.md) |
-| 10 | "Đọc ảnh bằng AI" (`cd-doc-anh-ai`) | khoá API | [ai-reading.md](ai-reading.md) |
-| 11 | "AI có sẵn trên máy" (`cd-ai-tren-may`) | chỉ laptop | [ai-reading.md](ai-reading.md) |
-| 12 | "Đồng bộ thiết bị" (`cd-dong-bo`) | tên máy, ghép QR, danh sách máy | [sync-pairing.md](sync-pairing.md) |
+| 6 | "Bảo mật Nhật ký" (`cd-bao-mat`) | "Đổi mã PIN" (`cd-doi-pin`), "Tạo mã" khôi phục (`cd-tao-ma-khoi-phuc`); tắt khi chưa có PIN, kèm "Vào mục Nhật ký để thiết lập mã PIN lần đầu." | [diary.md](diary.md) |
+| 7 | "Sao lưu" (`cd-sao-luu`) | "Lưu bản dự phòng ra file", "Khôi phục từ file" | [backup.md](backup.md) |
+| 8 | "Báo lỗi" (`cd-bao-loi`) | "Xuất báo cáo lỗi" | [update-errlog.md](update-errlog.md) |
+| 9 | "Đọc ảnh bằng AI" (`cd-doc-anh-ai`) | khoá API | [ai-reading.md](ai-reading.md) |
+| 10 | "AI có sẵn trên máy" (`cd-ai-tren-may`) | chỉ laptop | [ai-reading.md](ai-reading.md) |
+| 11 | "Đồng bộ thiết bị" (`cd-dong-bo`) | tên máy, ghép QR, danh sách máy | [sync-pairing.md](sync-pairing.md) |
 
 Thời lượng Pomodoro (chuẩn bị/làm/nghỉ) và chế độ chạy **không** nằm ở trang này mà ở trang Pomodoro, nhưng lưu chung bản ghi
 cài đặt qua `settings.update` — xem [pomodoro.md](pomodoro.md).
@@ -109,15 +108,15 @@ Escape đóng mọi hộp của trang (đổi PIN, mã khôi phục, sao lưu) m
 ## Commands
 
 `settings.get` → `Settings`; `settings.update {patch}` → `Settings` sau khi lưu; `app.state`.
-Các mục khác dùng command của file sở hữu (diary.*, backup.*, ai.*, pair.*, device.rename, update_*, backgroundSync_*, errors_export, mcp.*, theme.*).
+Các mục khác dùng command của file sở hữu (diary.*, backup.*, ai.*, pair.*, device.rename, update_*, backgroundSync_*, errors_export, theme.*).
 
 ## Giao diện
 
 `trang-cai-dat`, `cd-thuong-phat` (`cd-cot-thuong`, `cd-cot-phat`, `cd-thuong-pomo`, `cd-phat-qua-han`, `cd-phat-pomo`), `cd-thoi-gian`
-(`cd-ten-chu` là `id`, `cd-dong-buoi-khuya`, `cd-cong-tac-buoi-khuya`, `cd-dong-cac-buoi`), `cd-dong-bo-nen`, `cd-cap-nhat`, `cd-mcp` (xem [mcp.md](mcp.md)), `cd-bao-mat`,
+(`cd-ten-chu` là `id`, `cd-dong-buoi-khuya`, `cd-cong-tac-buoi-khuya`, `cd-dong-cac-buoi`), `cd-dong-bo-nen`, `cd-cap-nhat`, `cd-bao-mat`,
 `cd-sao-luu`, `cd-bao-loi`, `cd-doc-anh-ai`, `cd-ai-tren-may`, `cd-dong-bo`. Chào mừng: `o-chao-mung` (desktop), `sheet-chao-mung`,
 `o-ten-chao`, `nut-bo-qua-chao`, `nut-bat-dau` (điện thoại). Thêm: `trang-them`, `di-cai-dat`.
-Khác biệt điện thoại: không có mục 6 và 11; mục 4, 5 chỉ có ở Android.
+Khác biệt điện thoại: không có mục 10; mục 4, 5 chỉ có ở Android.
 
 ## Kiểm thử
 

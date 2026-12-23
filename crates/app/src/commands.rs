@@ -450,67 +450,6 @@ pub async fn event_delete(
 }
 
 /// Undo entries for timetable changes made by an outside AI app (MCP), newest first.
-/// MCP lives on Windows only; elsewhere the page hides the section.
-#[cfg(not(windows))]
-fn mcp_unavailable() -> Result<Value, AppError> {
-    Ok(json!({ "available": false }))
-}
-
-#[tauri::command]
-pub async fn mcp_status(app: tauri::AppHandle) -> Result<Value, AppError> {
-    #[cfg(windows)]
-    return crate::mcp::settings::status(&app).await;
-    #[cfg(not(windows))]
-    {
-        let _ = app;
-        mcp_unavailable()
-    }
-}
-
-#[tauri::command]
-pub async fn mcp_setEnabled(app: tauri::AppHandle, input: SwitchInput) -> Result<Value, AppError> {
-    #[cfg(windows)]
-    return crate::mcp::settings::set_enabled(&app, input.enabled).await;
-    #[cfg(not(windows))]
-    {
-        let _ = (app, input.enabled);
-        mcp_unavailable()
-    }
-}
-
-#[tauri::command]
-pub async fn mcp_newKey(app: tauri::AppHandle) -> Result<Value, AppError> {
-    #[cfg(windows)]
-    return crate::mcp::settings::new_key(&app).await;
-    #[cfg(not(windows))]
-    {
-        let _ = app;
-        mcp_unavailable()
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct McpConnectInput {
-    pub app: String,
-    pub connect: bool,
-}
-
-#[tauri::command]
-pub async fn mcp_connect(app: tauri::AppHandle, input: McpConnectInput) -> Result<Value, AppError> {
-    #[cfg(windows)]
-    {
-        let target = serde_json::from_value(json!(input.app))
-            .map_err(|_| AppError::validation("App AI không được hỗ trợ", "unknown_ai_app"))?;
-        return crate::mcp::settings::connect(&app, target, input.connect).await;
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (app, input);
-        mcp_unavailable()
-    }
-}
-
 #[tauri::command]
 pub async fn aiUndo_list(state: State<'_, AppCoreState>) -> Result<Value, AppError> {
     let undos = state.svc.ai_undo_list().await?;

@@ -4,7 +4,7 @@
   import { formatHeaderDate } from './lib/format';
   import { askConfirm, confirmState, toastState, showToast } from './lib/uiState.svelte';
   import { aiDialogState, parseAiDialogRequest } from './lib/aiDialog.svelte';
-  import { aiToolLabel, aiToolToasts } from './lib/aiTools';
+  import { aiLinkedText, aiToolLabel, aiToolToasts } from './lib/aiTools';
   import type { McpActivity } from './lib/api';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
 
@@ -112,7 +112,7 @@
       })
       .then((u) => (unlistenAiDialog = u));
 
-    // Every change an AI makes over MCP is announced; the list is in Settings.
+    // Every change an AI makes over MCP is announced.
     api
       .onEvent('ai_activity', (p) => {
         const a = p as McpActivity;
@@ -122,8 +122,7 @@
 
     api
       .onEvent('ai_app_linked', (p) => {
-        const { label, restart } = p as { label: string; restart: boolean };
-        showToast(`🤖 Đã tự kết nối với ${label}.${restart ? ` Hãy tắt hẳn rồi mở lại ${label} để dùng.` : ''}`, 6000);
+        showToast(aiLinkedText(p as { linked: string[]; restart: string[] }), 6000);
       })
       .then((u) => (unlistenAiLinked = u));
 

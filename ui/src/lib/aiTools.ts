@@ -1,4 +1,4 @@
-/** What an AI change was, in words for the toast and "Hoạt động gần đây". Reads are never shown. */
+/** What an AI change was, in words for the toast. Reads are never shown. */
 const LABELS: Record<string, string> = {
   add_task: 'đã thêm một việc',
   update_task: 'đã sửa một việc',
@@ -37,6 +37,12 @@ const LABELS: Record<string, string> = {
   ask_user_to_save_error_report: 'nhờ xuất báo cáo lỗi',
   ask_user_to_import_timetable_file: 'nhờ nhập thời khóa biểu từ file'
 };
+
+/** Told once per AI app, when Self Manager connected it by itself. */
+export function aiLinkedText({ linked, restart }: { linked: string[]; restart: string[] }): string {
+  const again = restart.length ? ` Hãy tắt hẳn rồi mở lại ${restart.join(', ')} để dùng.` : '';
+  return `🤖 Đã tự kết nối với ${linked.join(', ')}.${again}`;
+}
 
 export function aiToolLabel(tool: string): string {
   return LABELS[tool] ?? `đã dùng ${tool}`;

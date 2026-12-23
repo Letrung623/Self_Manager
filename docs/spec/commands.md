@@ -164,10 +164,6 @@ Chỉ trang gọi được; không có tool MCP nào tới các lệnh này (BR-
 
 | Lệnh | Kiểu | Input | Kết quả | Việc làm | File |
 |---|---|---|---|---|---|
-| `mcp.status` | | — | `{ available, enabled, running, apps: AppLink[], activity: Activity[] }` | Công tắc, pipe có mở không, từng app AI (`installed`, `connected`, `config_file`), 50 thay đổi gần nhất. Android: `available: false` | [mcp](features/mcp.md) |
-| `mcp.setEnabled` | | `enabled` | như `mcp.status` | Bật/tắt: mở/đóng pipe, ghi/xoá `mcp-endpoint.json`, lưu `app_meta.mcp_enabled` | [mcp](features/mcp.md) |
-| `mcp.newKey` | | — | như `mcp.status` | Mở lại pipe với token mới (chỉ khi đang chạy) | [mcp](features/mcp.md) |
-| `mcp.connect` | | `app` (`claude_desktop`/`claude_code`/`cursor`), `connect` | `{ changed: { app, backup?, restart }, status }` | Thêm/bỏ mục `self-manager` trong cấu hình app AI. Lỗi `unknown_ai_app`, `bridge_missing`, `config_not_json`, `claude_not_found`, `claude_failed` | [mcp](features/mcp.md) |
 | `aiUndo.list` | | — | `{ undos: AiUndo[] }` | Thay đổi TKB của app AI còn hoàn lại được | [mcp](features/mcp.md) |
 | `aiUndo.restore` | | `id` | `AiUndoResult` `{ skipped_events, kept_categories }` | Đưa TKB về như trước thay đổi đó, xoá bản chụp | [mcp](features/mcp.md) |
 
@@ -196,7 +192,6 @@ Chỉ trang gọi được; không có tool MCP nào tới các lệnh này (BR-
 | Lệnh | Windows | Android |
 |---|---|---|
 | `update.*`, `backgroundSync.*` | Trả `available: false`, không làm gì | Hoạt động |
-| `mcp.*` | Hoạt động | Trả `available: false`, không làm gì |
 | `ai.agents`, `ai.chooseAgent`, `timetable.importAgent` | Hoạt động | Không có AI cài sẵn: `supported_here: false`; chọn/chạy thì `UNSUPPORTED` `agents_unavailable` |
 | `system.openSettings` | 3 loại | Luôn `UNSUPPORTED` |
 | `timetable.import` PDF | Dùng `pdfium.dll` đi kèm | Không đóng gói pdfium (`tauri.android.conf.json` đặt `resources: []`), đọc PDF lỗi `UNSUPPORTED` `reading_library_missing` |
@@ -226,9 +221,9 @@ Ngoài command của app, UI còn gọi plugin Tauri: `dialog` (`open`, `save` q
 | `day_changed` | `{ today: "YYYY-MM-DD" }` | Đóng sổ ngày cũ (scheduler, `smallTask.list`) | Vỏ desktop, TKB, Lịch (mobile); widget Android |
 | `diary_locked` | `{ reason: "user" \| "background" \| "keys_changed" }` | Nhật ký đang mở bị khoá | Trang Nhật ký |
 | `sync_status_changed` | `{ status: SyncStatus }` | Trạng thái sync đổi | Vỏ desktop (chip đồng bộ), Cài đặt |
-| `ai_activity` | `{ at, client, tool, ok }` | App AI vừa gọi một tool ghi/xoá/hộp thoại qua MCP (Windows) | Vỏ desktop (toast), Cài đặt (Hoạt động gần đây) |
+| `ai_activity` | `{ client, tool, ok }` | App AI vừa gọi một tool ghi/xoá/hộp thoại qua MCP (Windows) | Vỏ desktop (toast) |
 | `ai_dialog_request` | `{ dialog: "backup_export" \| "backup_restore" \| "error_report" \| "timetable_import", client }` | Tool `ask_user_to_*` (Windows), sau khi đưa cửa sổ lên trước | Vỏ desktop → Cài đặt / Thời khoá biểu |
-| `ai_app_linked` | `{ label, restart }` | App vừa tự kết nối với một app AI ([mcp](features/mcp.md) BR-MCP-11) | `App.svelte` (toast), `McpSettings` |
+| `ai_app_linked` | `{ linked, restart }` (danh sách tên app) | App vừa tự kết nối với app AI ([mcp](features/mcp.md) BR-MCP-11) | `App.svelte` (toast) |
 
 ## Ghi chú lệch spec gốc
 

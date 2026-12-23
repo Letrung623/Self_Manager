@@ -53,11 +53,6 @@ fn cursor_gets_only_our_entry_and_keeps_the_rest() {
     let backup = changed.backup.unwrap();
     assert_eq!(read(Path::new(&backup)), before);
     assert!(c.status().iter().any(|l| l.app == AiApp::Cursor && l.connected));
-
-    c.disconnect(AiApp::Cursor).unwrap();
-    let after = read(&file);
-    assert!(after["mcpServers"].get("self-manager").is_none());
-    assert_eq!(after["mcpServers"]["github"]["command"], "gh-mcp");
 }
 
 #[test]
@@ -70,9 +65,6 @@ fn claude_desktop_config_is_created_when_missing() {
     assert!(changed.restart);
     let file = c.places.claude_desktop_config();
     assert_eq!(read(&file)["mcpServers"]["self-manager"]["args"], json!([]));
-    // Disconnecting twice is harmless and the second time touches nothing.
-    c.disconnect(AiApp::ClaudeDesktop).unwrap();
-    assert!(c.disconnect(AiApp::ClaudeDesktop).unwrap().backup.is_none());
 }
 
 #[test]
@@ -100,9 +92,6 @@ fn claude_code_goes_through_its_cli() {
     assert_eq!(entry, json!({ "type": "stdio", "command": c.bridge.to_string_lossy(), "args": [] }));
     // A test run keeps Claude Code's real settings out of reach.
     assert_eq!(calls[1].1.as_deref(), c.places.claude_config_dir.as_deref());
-
-    c.disconnect(AiApp::ClaudeCode).unwrap();
-    assert_eq!(fake.calls.lock().unwrap().last().unwrap().0, ["mcp", "remove", "--scope", "user", "self-manager"]);
 }
 
 #[test]
@@ -133,7 +122,7 @@ fn installed_apps_connect_by_themselves_once() {
     std::fs::create_dir_all(c.places.cursor_dir()).unwrap();
     std::fs::create_dir_all(c.places.app_data.join("Claude")).unwrap();
 
-    // One the user disconnected stays so.
+    // One that failed before is skipped.
     let done: Vec<AiApp> = c.connect_new(&[AiApp::ClaudeDesktop]).into_iter().map(|(a, r)| { r.unwrap(); a }).collect();
     assert_eq!(done, [AiApp::Cursor]);
     assert!(!c.places.claude_desktop_config().exists());
@@ -144,6 +133,28 @@ fn installed_apps_connect_by_themselves_once() {
     std::fs::write(c.places.cursor_config(), gone.to_string()).unwrap();
     assert_eq!(c.connect_new(&[AiApp::ClaudeDesktop]).len(), 1);
     assert_eq!(read(&c.places.cursor_config())["mcpServers"]["self-manager"]["command"], c.bridge.to_string_lossy().as_ref());
+}
+
+#[test]
+fn gemini_cli_and_antigravity_share_a_folder_but_not_a_file() {
+    let (_dir, c) = setup(FakeClaude::default());
+    let connect = |c: &Connector| -> Vec<AiApp> {
+        c.connect_new(&[]).into_iter().map(|(a, r)| { r.unwrap(); a }).collect()
+    };
+    // Antigravity makes ~/.gemini and an empty config file; Gemini CLI is not here yet.
+    std::fs::create_dir_all(c.places.gemini_dir().join("antigravity")).unwrap();
+    std::fs::create_dir_all(c.places.antigravity_config().parent().unwrap()).unwrap();
+    std::fs::write(c.places.antigravity_config(), "").unwrap();
+    assert_eq!(connect(&c), [AiApp::Antigravity]);
+    assert!(!c.places.gemini_cli_config().exists());
+    assert_eq!(read(&c.places.antigravity_config())["mcpServers"]["self-manager"]["args"], json!([]));
+
+    std::fs::write(c.places.gemini_cli_config(), r#"{ "theme": "GitHub" }"#).unwrap();
+    assert_eq!(connect(&c), [AiApp::GeminiCli]);
+    let after = read(&c.places.gemini_cli_config());
+    assert_eq!(after["theme"], "GitHub");
+    assert!(after["mcpServers"]["self-manager"].is_object());
+    assert!(connect(&c).is_empty());
 }
 
 #[test]

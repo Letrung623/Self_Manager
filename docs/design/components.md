@@ -202,7 +202,7 @@ trong `.dt-app`.
 | Bước `.buoc` | Nhập TKB 3 bước | `.xong` / `.dang` |
 | Ổ khoá `.man-khoa`, `.hop-khoa`, `.cham-pin`, `.ban-phim` | Nhật ký | PIN 6 số |
 | `.dong-thiet-bi`, `.qr`, `.khung-quet` | Ghép máy | |
-| Component cài đặt | `ui/src/components/*Settings.svelte`, `DevicePairing.svelte` | Mỗi cái là một thẻ `.the` tự nạp dữ liệu; `McpSettings.svelte` (Windows) thêm danh sách `.ds-hoat-dong` |
+| Component cài đặt | `ui/src/components/*Settings.svelte`, `DevicePairing.svelte` | Mỗi cái là một thẻ `.the` tự nạp dữ liệu |
 | `AiUndoBar.svelte` | Đầu 3 màn Thời khoá biểu | Các dải `.dai-ai` + nút "↩ Hoàn lại"; tự ẩn khi không có gì |
 
 Cần mảnh mới: viết CSS **dùng token**, đặt class tiếng Việt. Dùng cho một trang → `<style>` trong

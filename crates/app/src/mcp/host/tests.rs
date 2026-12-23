@@ -138,7 +138,7 @@ async fn a_new_key_cuts_off_the_old_one() {
 }
 
 #[tokio::test]
-async fn at_most_four_bridges_at_once() {
+async fn only_so_many_bridges_at_once() {
     let (host, dir) = host().await;
     host.start().await.unwrap();
     let mut open = Vec::new();
@@ -164,15 +164,9 @@ async fn an_over_long_line_closes_the_connection() {
 }
 
 #[tokio::test]
-async fn the_switch_is_on_by_default_and_remembered() {
+async fn exit_removes_the_endpoint_file() {
     let (host, dir) = host().await;
-    assert!(host.enabled().await.unwrap());
-    host.set_enabled(false).await.unwrap();
-    assert!(!host.enabled().await.unwrap());
-    host.start_if_enabled().await.unwrap();
-    assert!(!host.is_running().await);
-    assert!(!endpoint::file_in(dir.path()).exists());
-    host.set_enabled(true).await.unwrap();
+    host.start().await.unwrap();
     assert!(host.is_running().await);
     assert!(endpoint::file_in(dir.path()).exists());
     host.remove_endpoint_now();

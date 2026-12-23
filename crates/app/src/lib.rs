@@ -130,11 +130,11 @@ pub fn run() {
                 ));
                 app.manage(host.clone());
                 tauri::async_runtime::spawn(async move {
-                    if let Err(e) = host.start_if_enabled().await {
+                    if let Err(e) = host.start().await {
                         eprintln!("MCP: {}", e.message);
                     }
                 });
-                tauri::async_runtime::spawn(crate::mcp::settings::keep_connecting(handle.clone()));
+                tauri::async_runtime::spawn(crate::mcp::autoconnect::keep_connecting(handle.clone()));
             }
 
             // Android 13+ blocks notifications until the owner allows them; the Pomodoro bell
@@ -300,10 +300,6 @@ pub fn run() {
             commands::timetable_week,
             commands::event_save,
             commands::event_delete,
-            commands::mcp_status,
-            commands::mcp_setEnabled,
-            commands::mcp_newKey,
-            commands::mcp_connect,
             commands::aiUndo_list,
             commands::aiUndo_restore,
             commands::category_list,

@@ -14,7 +14,6 @@ use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinHandle;
 
-use self_manager_core::db;
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::service::CoreService;
 use self_manager_mcp::endpoint::{self, Endpoint};
@@ -23,9 +22,7 @@ use self_manager_mcp::wire::{self, Hello, HelloReply, WIRE_VERSION};
 
 use super::{Ui, Server, Session};
 
-/// `app_meta` key; missing means on.
-const ENABLED_META: &str = "mcp_enabled";
-pub const MAX_CONNECTIONS: usize = 4;
+pub const MAX_CONNECTIONS: usize = 8;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// Requests per second one connection may send; more are slowed down, not refused.
@@ -40,7 +37,6 @@ struct Running {
 pub struct McpHost {
     data_dir: PathBuf,
     server: Arc<Server>,
-    svc: Arc<CoreService>,
     running: tokio::sync::Mutex<Option<Running>>,
     /// Token of the file this process wrote, so exit can remove it without async.
     written: Mutex<Option<String>>,
@@ -62,38 +58,18 @@ impl McpHost {
     pub fn new(data_dir: &Path, svc: Arc<CoreService>, ui: Arc<dyn Ui>, version: &str) -> Self {
         Self {
             data_dir: data_dir.to_path_buf(),
-            server: Arc::new(Server::new(svc.clone(), ui, version)),
-            svc,
+            server: Arc::new(Server::new(svc, ui, version)),
             running: tokio::sync::Mutex::new(None),
             written: Mutex::new(None),
         }
-    }
-
-    pub async fn enabled(&self) -> AppResult<bool> {
-        let mut tx = self.svc.pool.begin().await?;
-        let value = db::get_meta(&mut tx, ENABLED_META).await?;
-        tx.commit().await?;
-        Ok(value.as_deref() != Some("0"))
     }
 
     pub async fn is_running(&self) -> bool {
         self.running.lock().await.is_some()
     }
 
-    /// Saves the switch and opens or closes the pipe to match.
-    pub async fn set_enabled(&self, on: bool) -> AppResult<()> {
-        let mut tx = self.svc.pool.begin().await?;
-        db::set_meta(&mut tx, ENABLED_META, if on { "1" } else { "0" }).await?;
-        tx.commit().await?;
-        if on { self.start().await } else { self.stop().await; Ok(()) }
-    }
-
-    pub async fn start_if_enabled(&self) -> AppResult<()> {
-        if self.enabled().await? { self.start().await } else { Ok(()) }
-    }
-
-    /// Opens a new pipe with a new token. A running one is closed first, which also serves as
-    /// "new key": every bridge holding the old token is cut off.
+    /// Opens a new pipe with a new token. A running one is closed first: every bridge holding
+    /// the old token is cut off.
     pub async fn start(&self) -> AppResult<()> {
         let mut running = self.running.lock().await;
         if let Some(old) = running.take() {

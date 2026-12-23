@@ -50,7 +50,7 @@ Mọi file mô tả **code bản 0.3.0**. Code là sự thật: thấy tài li�
 | [settings.md](spec/features/settings.md) | `BR-SET` | Trang Cài đặt, hộp chào mừng, cài đặt nào đồng bộ |
 | [mobile-android.md](spec/features/mobile-android.md) | `BR-MOB` | Giao diện điện thoại, widget, đồng bộ nền, phần riêng Android |
 | [update-errlog.md](spec/features/update-errlog.md) | `BR-UPD` | Tự cập nhật Android từ GitHub Releases, nhật ký lỗi, xuất báo cáo |
-| [mcp.md](spec/features/mcp.md) | `BR-MCP` | App AI trên máy (Claude Desktop, Claude Code, Cursor) dùng dữ liệu qua MCP: pipe riêng, tự kết nối, hoàn lại TKB, vùng cấm |
+| [mcp.md](spec/features/mcp.md) | `BR-MCP` | App AI trên máy (Claude Desktop, Claude Code, Cursor, Gemini CLI, Antigravity) dùng dữ liệu qua MCP: pipe riêng, tự kết nối, hoàn lại TKB, vùng cấm |
 | [theme.md](spec/features/theme.md) | `BR-THEME` | Giao diện của riêng bạn: AI / mẫu / chỉnh tay, ảnh, phiên bản, khôi phục mặc định |
 
 ## Thiết kế (`docs/design/`)
