@@ -373,6 +373,10 @@ impl SyncEngine {
     fn register(&self, peer: &str, me: &str, i_opened: bool) -> Option<(u64, Arc<Notify>)> {
         let opener = if i_opened { me } else { peer };
         let mut inner = self.inner();
+        // A handshake that was under way when `sync_stop` closed the connections.
+        if *self.stop.borrow() {
+            return None;
+        }
         if let Some(old) = inner.connections.get(peer) {
             if old.opener != opener && old.opener < opener.to_string() {
                 return None;
@@ -482,6 +486,8 @@ impl SyncEngine {
         changes.mark_changed();
         loop {
             tokio::select! {
+                // Closing comes first: a change made after `sync_stop` must not be sent.
+                biased;
                 _ = close.notified() => return None,
                 changed = changes.changed() => {
                     changed.ok()?;
@@ -661,7 +667,7 @@ impl CoreService {
 
     pub fn sync_stop(&self) {
         if let Some(e) = self.sync.get() {
-            let _ = e.stop.send(true);
+            e.stop.send_replace(true);
             self.plat.discovery.stop();
             let mut inner = e.inner();
             for (_, c) in inner.connections.drain() {
@@ -784,5 +790,44 @@ impl CoreService {
             self.emit_data_changed(&["settings"]);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::AsyncReadExt;
+
+    use super::*;
+    use crate::platform::Platform;
+
+    async fn engine() -> (Arc<CoreService>, Arc<SyncEngine>) {
+        let svc = Arc::new(CoreService::open_in_memory("A", Arc::new(Platform::fake_windows().0)).await.unwrap());
+        let engine = svc.engine().await.unwrap();
+        (svc, engine)
+    }
+
+    #[tokio::test]
+    async fn no_connection_is_taken_after_stop() {
+        let (svc, engine) = engine().await;
+        assert!(engine.register("b", "a", true).is_some());
+        svc.sync_stop();
+        assert!(engine.register("b", "a", true).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_closed_connection_sends_nothing_more() {
+        let (svc, engine) = engine().await;
+        svc.task_create("Sau khi dừng").await.unwrap();
+        let peer = Peer { device_id: "b".into(), fingerprint: String::new(), received_seq: 0 };
+        // Changes are waiting too, so without an order this would send about half the time.
+        for _ in 0..30 {
+            let (ours, mut theirs) = tokio::io::duplex(1 << 20);
+            let close = Notify::new();
+            close.notify_one();
+            assert!(engine.exchange(ours, &peer, 1, 0, &close).await.is_none());
+            let mut sent = Vec::new();
+            theirs.read_to_end(&mut sent).await.unwrap();
+            assert!(sent.is_empty());
+        }
     }
 }
