@@ -152,7 +152,7 @@
     <div class="dong-cai-dat">
       <div class="gian">
         <b>Chưa có khóa API</b>
-        <p class="nho">Dán khóa API của Claude, OpenAI, Gemini, DeepSeek, GLM, Qwen hoặc Groq để đọc ảnh chụp thời khóa biểu. Khóa được khóa bằng mã PIN AI riêng.</p>
+        <p class="nho">Dán khóa API của Claude, OpenAI, Gemini, DeepSeek, GLM, Qwen hoặc Groq để đọc ảnh chụp thời khóa biểu và thiết kế giao diện. Khóa được khóa bằng mã PIN AI riêng.</p>
       </div>
       <button class="nut" data-id="cd-ai-nhap-khoa" onclick={openKeyDialog}>Nhập khóa API</button>
     </div>
@@ -217,7 +217,7 @@
           </div>
         {/if}
         <div class="nhom-o">
-          <label class="nhan-o" for="ai-model">Model đọc ảnh</label>
+          <label class="nhan-o" for="ai-model">Model (cần đọc được ảnh)</label>
           <input id="ai-model" class="o-dien" data-id="ai-model" bind:value={newModel} />
         </div>
         <div class="nhom-o">

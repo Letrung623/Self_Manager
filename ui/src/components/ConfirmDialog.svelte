@@ -42,7 +42,7 @@
         <button class="nut-phu" onclick={closeConfirm}>Hủy</button>
         <button
           class={confirmState.danger ? 'nut nut-nguy' : 'nut'}
-          style={confirmState.danger ? 'background:var(--nguy-hiem);border-color:var(--nguy-hiem);color:var(--trong);box-shadow:none' : ''}
+          style={confirmState.danger ? 'background:var(--nguy-hiem);border-color:var(--nguy-hiem);color:var(--tren-nguy);box-shadow:none' : ''}
           disabled={busy}
           onclick={handleConfirm}
         >

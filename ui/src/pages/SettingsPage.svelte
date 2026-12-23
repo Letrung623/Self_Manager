@@ -6,6 +6,7 @@
   import DevicePairing from '../components/DevicePairing.svelte';
   import BackgroundSyncSettings from '../components/BackgroundSyncSettings.svelte';
   import UpdateSettings from '../components/UpdateSettings.svelte';
+  import ThemeStudio from '../components/ThemeStudio.svelte';
   import McpSettings from '../components/McpSettings.svelte';
   import { formatRecoveryCode, toLocalInputDate } from '../lib/format';
   import { showToast } from '../lib/uiState.svelte';
@@ -341,6 +342,8 @@
           </div>
         </div>
       </section>
+
+      <ThemeStudio />
 
       <section class="the" data-id="cd-thoi-gian" data-feature="cai-dat">
         <div class="the-tieu-de"><h2>Thời gian làm việc & Tên</h2></div>

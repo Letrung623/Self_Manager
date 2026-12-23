@@ -347,3 +347,73 @@ export interface AiAgents {
   agents: AiAgent[];
   chosen: string | null;
 }
+
+export type ThemeDevice = 'laptop' | 'phone';
+export type ThemeSlot = 'top_left' | 'top_right' | 'header' | 'bottom_right' | 'empty_state';
+export type ThemeArea =
+  | 'actually-output'
+  | 'pomodoro'
+  | 'timetable'
+  | 'roadmap'
+  | 'goals'
+  | 'diary'
+  | 'settings'
+  | 'more';
+
+export interface ThemeDecoration {
+  slot: ThemeSlot;
+  image: string | null;
+  sticker: string | null;
+  size: number;
+  opacity: number;
+}
+
+export interface Theme {
+  meta: { name: string; device: ThemeDevice; schema: number };
+  colors: {
+    background: string;
+    surface: string;
+    primary: string;
+    accent: string;
+    text: string;
+    text_muted: string;
+    danger: string;
+    success: string;
+  };
+  background: {
+    kind: 'color' | 'gradient' | 'image';
+    gradient_to: string;
+    image: string | null;
+    overlay: number;
+    pattern: string;
+  };
+  typography: { font: string; base_size: number; heading_weight: number };
+  shape: {
+    radius: number;
+    border_width: number;
+    border_style: 'solid' | 'dashed' | 'dotted';
+    shadow: 'none' | 'soft' | 'glow';
+  };
+  icons: { set: 'classic' | 'lucide'; areas: Partial<Record<ThemeArea, string>> };
+  decorations: ThemeDecoration[];
+  effects: { sparkle: boolean; cursor_blink: boolean; level: 'none' | 'subtle' | 'lively' };
+}
+
+/** A checked theme and the CSS values the core worked out from it. */
+export interface Look {
+  theme: Theme;
+  tokens: Record<string, string>;
+}
+
+export interface ThemeState {
+  /** null: the app's own look. */
+  look: Look | null;
+  versions: { id: string; created_at: number; name: string }[];
+}
+
+export interface ThemeImage {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+}

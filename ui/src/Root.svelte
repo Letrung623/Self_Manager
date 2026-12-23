@@ -1,8 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from './lib/api';
+  import { api, errorMessage } from './lib/api';
   import { chooseShell, readDevOverride, type Shell } from './lib/shell';
+  import { isResetShortcut, loadTheme, paint, resetTheme, themeState } from './lib/theme.svelte';
+  import { showToast } from './lib/uiState.svelte';
   import type { AppStateInfo } from './lib/types';
+  import ThemeBackdrop from './components/ThemeBackdrop.svelte';
   import App from './App.svelte';
   import MobileApp from './mobile/MobileApp.svelte';
 
@@ -23,6 +26,19 @@
     }
   }
 
+  $effect(() => paint(themeState.look));
+
+  async function onKey(e: KeyboardEvent) {
+    if (!isResetShortcut(e)) return;
+    e.preventDefault();
+    try {
+      await resetTheme();
+      showToast('Đã khôi phục giao diện mặc định');
+    } catch (err) {
+      showToast(errorMessage(err));
+    }
+  }
+
   onMount(async () => {
     const override = readDevOverride(isDev);
     try {
@@ -31,8 +47,18 @@
       // The desktop shell reports the error itself.
       shell = override ? 'mobile' : 'desktop';
     }
+    themeState.device = shell === 'mobile' ? 'phone' : 'laptop';
+    await loadTheme();
+    // A theme can also arrive from the other device.
+    void api.onEvent('data_changed', () => void loadTheme());
   });
 </script>
+
+<svelte:window onkeydown={onKey} />
+
+{#if themeState.look}
+  <ThemeBackdrop look={themeState.look} />
+{/if}
 
 {#if shell === 'mobile'}
   <MobileApp />

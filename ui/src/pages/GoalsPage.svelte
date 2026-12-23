@@ -259,7 +259,7 @@
       {/each}
 
       {#if yearGoals.length === 0}
-        <div class="the"><p class="mo-ta">Chưa có mục tiêu nào. Bấm “+ Mục tiêu năm” để bắt đầu.</p></div>
+        <div class="the o-rong"><p class="mo-ta">Chưa có mục tiêu nào. Bấm “+ Mục tiêu năm” để bắt đầu.</p></div>
       {/if}
     </div>
   </div>

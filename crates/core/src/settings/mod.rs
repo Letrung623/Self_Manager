@@ -239,7 +239,10 @@ pub async fn set_active_timetable_id(
 pub async fn load_settings(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Settings> {
     let mut s = Settings::default();
     let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, value FROM setting WHERE deleted_at IS NULL")
+        // Theme pictures are large and this runs every second.
+        sqlx::query_as("SELECT id, value FROM setting WHERE deleted_at IS NULL AND substr(id, 1, ?) <> ?")
+            .bind(crate::theme::PREFIX.len() as i64)
+            .bind(crate::theme::PREFIX)
             .fetch_all(&mut **tx)
             .await?;
 

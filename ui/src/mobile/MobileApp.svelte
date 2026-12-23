@@ -4,6 +4,7 @@
   import { HEADER_WEEKDAYS } from '../lib/format';
   import { askConfirm, showToast, toastState } from '../lib/uiState.svelte';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from '../lib/types';
+  import { areaIcon, themeState } from '../lib/theme.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import DiaryPage from '../pages/DiaryPage.svelte';
   import GoalsPage from '../pages/GoalsPage.svelte';
@@ -178,7 +179,7 @@
         data-id="tab-{t.tab}"
         onclick={() => go({ tab: t.tab } as MobileRoute)}
       >
-        <span class="bt"><svg viewBox="0 0 24 24" aria-hidden="true">{@html t.icon}</svg></span>
+        <span class="bt"><svg viewBox="0 0 24 24" aria-hidden="true">{@html areaIcon(themeState.look, t.area) ?? t.icon}</svg></span>
         {t.label}
       </button>
     {/each}
@@ -211,7 +212,7 @@
     padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 10px
       max(18px, env(safe-area-inset-left));
     background: var(--nen);
-    border-bottom: 1.5px solid var(--vien);
+    border-bottom: var(--day-vien) var(--kieu-vien) var(--vien);
     flex: none;
   }
   .logo-dau {
@@ -223,13 +224,13 @@
   .ngay {
     flex: 1;
     font-weight: 800;
-    font-size: 15px;
+    font-size: calc(15px * var(--ti-chu));
     line-height: 1.2;
   }
   .ngay small {
     display: block;
     font-weight: 500;
-    font-size: 12px;
+    font-size: calc(12px * var(--ti-chu));
     color: var(--phu);
   }
   .huy-hieu {
@@ -240,8 +241,8 @@
     min-height: 44px;
     border-radius: 99px;
     background: var(--nhan-nhat);
-    border: 1.5px solid var(--nhan);
-    font-size: 12.5px;
+    border: var(--day-vien) var(--kieu-vien) var(--nhan);
+    font-size: calc(12.5px * var(--ti-chu));
     font-weight: 700;
     color: var(--chu);
     cursor: pointer;
@@ -250,7 +251,7 @@
     flex: 1;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 16px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
+    padding: 16px max(16px, env(safe-area-inset-right)) calc(24px + var(--tt-duoi-co, 0px)) max(16px, env(safe-area-inset-left));
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -268,7 +269,7 @@
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     background: var(--mat);
-    border-top: 1.5px solid var(--vien);
+    border-top: var(--day-vien) var(--kieu-vien) var(--vien);
     padding: 6px max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
       max(6px, env(safe-area-inset-left));
   }
@@ -283,11 +284,11 @@
     padding: 6px 0;
     min-height: 52px;
     color: var(--phu);
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--ti-chu));
     line-height: 1.15;
     text-align: center;
     font-weight: 600;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--ti-bo));
   }
   .tab svg {
     width: 22px;
@@ -313,7 +314,7 @@
     background: var(--nhan);
   }
   .tab button.chon svg {
-    stroke: #1c2b2d;
+    stroke: var(--tren-nhan);
   }
   .thong-bao {
     position: fixed;
@@ -321,11 +322,11 @@
     right: 16px;
     bottom: calc(92px + env(safe-area-inset-bottom));
     z-index: 70;
-    background: #1c2b2d;
-    color: #fff;
-    border-radius: 14px;
+    background: var(--chu);
+    color: var(--tren-chu);
+    border-radius: calc(14px * var(--ti-bo));
     padding: 12px 14px;
-    font-size: 14px;
+    font-size: calc(14px * var(--ti-chu));
     font-weight: 600;
   }
 </style>

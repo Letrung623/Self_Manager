@@ -41,7 +41,7 @@
   .sheet {
     width: 100%;
     background: var(--nen);
-    border-radius: 24px 24px 0 0;
+    border-radius: calc(24px * var(--ti-bo)) calc(24px * var(--ti-bo)) 0 0;
     padding: 10px 16px max(20px, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
@@ -60,7 +60,7 @@
     background: var(--vien2);
   }
   h2 {
-    font-size: 19px;
+    font-size: calc(19px * var(--ti-chu));
     font-weight: 800;
   }
   @keyframes hien {

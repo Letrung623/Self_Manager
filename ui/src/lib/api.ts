@@ -25,6 +25,11 @@ import type {
   SmallTaskList,
   SmallTaskPatch,
   SyncStatus,
+  Look,
+  Theme,
+  ThemeDevice,
+  ThemeImage,
+  ThemeState,
   Task,
   TaskListResponse,
   TaskPatch,
@@ -323,6 +328,25 @@ export const api = {
     call<TimetableImportResponse>('timetable.importAi', { source, pin }),
   timetableImportAgent: (source: string) =>
     call<TimetableImportResponse>('timetable.importAgent', { source }),
+
+  themeGet: (device: ThemeDevice) => call<ThemeState>('theme.get', { device }),
+  themePresets: (device: ThemeDevice) => call<{ looks: Look[] }>('theme.presets', { device }),
+  themeCheck: (device: ThemeDevice, theme: Theme) => call<Look>('theme.check', { device, theme }),
+  themeApply: (devices: ThemeDevice[], theme: Theme) =>
+    call<Record<string, never>>('theme.apply', { devices, theme }),
+  themeReset: (device: ThemeDevice) => call<ThemeState>('theme.reset', { device }),
+  themeRestore: (id: string) => call<Record<string, never>>('theme.restore', { id }),
+  /** Without `pin` the AI chosen on this computer answers; with it, the saved API key does. */
+  themeDesign: (input: { device: ThemeDevice; wish: string; images: string[]; current?: Theme; pin?: string }) =>
+    call<Look>('theme.design', input),
+  themeImport: (device: ThemeDevice, file: string) => call<Look>('theme.import', { device, file }),
+  themeExport: (device: ThemeDevice, destination: string) =>
+    call<Record<string, never>>('theme.export', { device, destination }),
+  themeImages: () => call<{ images: ThemeImage[] }>('theme.images'),
+  themeImageData: (id: string) => call<{ url: string }>('theme.imageData', { id }),
+  /** `data` is the file in base64. */
+  themeImageAdd: (name: string, data: string) => call<ThemeImage>('theme.imageAdd', { name, data }),
+  themeImageDelete: (id: string) => call<Record<string, never>>('theme.imageDelete', { id }),
 
   errorsExport: (destination: string) =>
     call<Record<string, never>>('errors.export', { destination }),

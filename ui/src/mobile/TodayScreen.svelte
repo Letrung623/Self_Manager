@@ -602,10 +602,10 @@
     width: 100%;
     text-align: left;
     background: var(--do-nhat);
-    border: 1.5px solid var(--do);
-    border-radius: 12px;
+    border: var(--day-vien) var(--kieu-vien) var(--do);
+    border-radius: calc(12px * var(--ti-bo));
     padding: 9px 12px;
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--ti-chu));
     cursor: pointer;
     min-height: 44px;
   }
@@ -614,13 +614,13 @@
   }
   .phat .mui {
     color: var(--do);
-    font-size: 20px;
+    font-size: calc(20px * var(--ti-chu));
     line-height: 1;
   }
   .ma-tran {
     background: var(--mn);
     border: 2px solid var(--m);
-    border-radius: 20px;
+    border-radius: calc(20px * var(--ti-bo));
     padding: 6px 6px 10px;
     display: flex;
     flex-direction: column;
@@ -640,10 +640,10 @@
   .phan-o button {
     border: 0;
     background: transparent;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--ti-bo));
     min-height: 58px;
     padding: 6px 2px;
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--ti-chu));
     font-weight: 700;
     color: var(--chu);
     cursor: pointer;
@@ -657,7 +657,7 @@
   }
   .phan-o button i {
     font-style: normal;
-    font-size: 17px;
+    font-size: calc(17px * var(--ti-chu));
     font-weight: 800;
     min-width: 30px;
     height: 26px;
@@ -683,12 +683,12 @@
     padding: 4px 8px 0;
   }
   .dau-o h2 {
-    font-size: 20px;
+    font-size: calc(20px * var(--ti-chu));
     font-weight: 800;
     letter-spacing: -0.01em;
   }
   .dau-o span {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--ti-chu));
     color: var(--phu);
     font-weight: 600;
   }
@@ -703,9 +703,9 @@
     gap: 4px;
     align-items: flex-start;
     background: var(--mat);
-    border: 1.5px solid var(--vien);
+    border: var(--day-vien) var(--kieu-vien) var(--vien);
     border-left: 5px solid var(--mau);
-    border-radius: 14px;
+    border-radius: calc(14px * var(--ti-bo));
     padding: 4px 4px 4px 2px;
   }
   .hop {
@@ -722,7 +722,7 @@
   .hop span {
     width: 24px;
     height: 24px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--ti-bo));
     border: 2px solid var(--vien2);
     background: var(--mat);
   }
@@ -752,7 +752,7 @@
   }
   .ten {
     font-weight: 600;
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--ti-chu));
     line-height: 1.35;
   }
   .viec.xong .ten {
@@ -764,7 +764,7 @@
     flex-wrap: wrap;
     gap: 6px;
     margin-top: 5px;
-    font-size: 12px;
+    font-size: calc(12px * var(--ti-chu));
     color: var(--phu);
     align-items: center;
   }
@@ -774,16 +774,16 @@
     background: none;
     width: 44px;
     height: 44px;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--ti-bo));
     color: var(--phu);
     cursor: pointer;
-    font-size: 18px;
+    font-size: calc(18px * var(--ti-chu));
   }
   .hoan {
     flex: none;
     align-self: center;
     padding: 0 10px;
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--ti-chu));
     margin-right: 4px;
   }
   .nhap-nhanh {
@@ -796,7 +796,7 @@
     gap: 8px;
   }
   .hang-dau span {
-    font-size: 12px;
+    font-size: calc(12px * var(--ti-chu));
     color: var(--phu);
   }
   .nhap {
@@ -808,7 +808,7 @@
     flex: none;
     width: 46px;
     padding: 0;
-    font-size: 22px;
+    font-size: calc(22px * var(--ti-chu));
   }
   .cho-xep {
     display: flex;
@@ -839,7 +839,7 @@
     background: var(--mat);
     border: 2px solid var(--chu);
     box-shadow: 3px 3px 0 var(--chu);
-    font-size: 13px;
+    font-size: calc(13px * var(--ti-chu));
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
@@ -852,11 +852,11 @@
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
-    border: 1.5px dashed var(--vien2);
+    border: max(1px, var(--day-vien)) dashed var(--vien2);
     background: var(--mat);
     border-radius: 99px;
     padding: 6px 12px;
-    font-size: 13px;
+    font-size: calc(13px * var(--ti-chu));
     font-weight: 600;
     cursor: pointer;
     min-height: 44px;
@@ -869,7 +869,7 @@
     width: 100%;
     border: 0;
     background: var(--mat2);
-    border-radius: 14px;
+    border-radius: calc(14px * var(--ti-bo));
     padding: 12px 14px;
     min-height: 46px;
     font-weight: 700;
@@ -879,7 +879,7 @@
     color: var(--chinh-dam);
   }
   .noi-dung-phat {
-    font-size: 17px;
+    font-size: calc(17px * var(--ti-chu));
     font-weight: 700;
   }
   textarea.o {

@@ -134,6 +134,7 @@ pub fn run() {
                         eprintln!("MCP: {}", e.message);
                     }
                 });
+                tauri::async_runtime::spawn(crate::mcp::settings::keep_connecting(handle.clone()));
             }
 
             // Android 13+ blocks notifications until the owner allows them; the Pomodoro bell
@@ -344,6 +345,19 @@ pub fn run() {
             commands::backup_export,
             commands::backup_inspect,
             commands::backup_restore,
+            commands::theme_get,
+            commands::theme_presets,
+            commands::theme_check,
+            commands::theme_apply,
+            commands::theme_reset,
+            commands::theme_restore,
+            commands::theme_design,
+            commands::theme_import,
+            commands::theme_images,
+            commands::theme_imageData,
+            commands::theme_imageAdd,
+            commands::theme_imageDelete,
+            commands::theme_export,
             commands::errors_record,
             commands::errors_export,
         ])

@@ -16,6 +16,7 @@ pub mod service;
 pub mod settings;
 pub mod sync;
 pub mod tasks;
+pub mod theme;
 pub mod timetable;
 pub mod util;
 

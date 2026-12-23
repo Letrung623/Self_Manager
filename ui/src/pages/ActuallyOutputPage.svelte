@@ -682,7 +682,7 @@
         </div>
         <div class="nhom-o">
           <span class="nhan-o">Hình phạt của bạn</span>
-          <div class="the" style="padding:14px;font-size:17px;font-weight:700" data-id="pk-noi-dung">{p0.text}</div>
+          <div class="the" style="padding:14px;font-size:calc(17px * var(--ti-chu));font-weight:700" data-id="pk-noi-dung">{p0.text}</div>
           {#if penaltyModalItems.length > 1}
             <span class="nho">Còn {penaltyModalItems.length - 1} hình phạt nữa.</span>
           {/if}
@@ -705,8 +705,8 @@
     width: 26px;
     height: 26px;
     padding: 0;
-    border: 1.5px solid transparent;
-    border-radius: 8px;
+    border: var(--day-vien) var(--kieu-vien) transparent;
+    border-radius: calc(8px * var(--ti-bo));
     background: transparent;
     color: var(--nguy-hiem);
     cursor: pointer;
@@ -730,10 +730,10 @@
     top: calc(100% + 6px);
     z-index: 20;
     padding: 9px 11px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--ti-bo));
     background: var(--chu);
     color: var(--be-mat);
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--ti-chu));
     line-height: 1.45;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

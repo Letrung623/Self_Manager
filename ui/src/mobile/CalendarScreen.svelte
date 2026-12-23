@@ -363,14 +363,14 @@
     grid-template-columns: 1fr 1fr;
     gap: 4px;
     background: var(--mat2);
-    border: 1.5px solid var(--vien);
-    border-radius: 12px;
+    border: var(--day-vien) var(--kieu-vien) var(--vien);
+    border-radius: calc(12px * var(--ti-bo));
     padding: 4px;
   }
   .chuyen-che-do button {
     border: 0;
     background: none;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--ti-bo));
     min-height: 44px;
     font-weight: 700;
     color: var(--phu);
@@ -392,7 +392,7 @@
     gap: 10px;
   }
   .buoi > span {
-    font-size: 12px;
+    font-size: calc(12px * var(--ti-chu));
     font-weight: 700;
     color: var(--phu);
     padding-top: 12px;
@@ -407,13 +407,13 @@
     flex-direction: column;
     gap: 8px;
     padding: 8px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--ti-bo));
     background: var(--bg);
   }
   .su-kien {
     border: 0;
     text-align: left;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--ti-bo));
     padding: 10px 12px;
     color: #fff;
     background: var(--m);
@@ -422,11 +422,11 @@
   }
   .su-kien b {
     display: block;
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--ti-chu));
     line-height: 1.3;
   }
   .su-kien span {
-    font-size: 12px;
+    font-size: calc(12px * var(--ti-chu));
     opacity: 0.92;
   }
   .su-kien.tu-xep {
@@ -435,7 +435,7 @@
     border: 2px dashed var(--m);
   }
   .trong-buoi {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--ti-chu));
     color: var(--phu);
     padding: 8px 4px;
   }
@@ -450,8 +450,8 @@
     gap: 12px;
     padding: 12px;
     background: var(--mat);
-    border: 1.5px solid var(--vien);
-    border-radius: 14px;
+    border: var(--day-vien) var(--kieu-vien) var(--vien);
+    border-radius: calc(14px * var(--ti-bo));
     cursor: pointer;
     width: 100%;
     text-align: left;
@@ -459,7 +459,7 @@
   .sk-sua .cham {
     width: 10px;
     height: 40px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--ti-bo));
     background: var(--m);
     flex: none;
   }
@@ -468,18 +468,18 @@
   }
   .sk-sua b {
     display: block;
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--ti-chu));
   }
   .sk-sua .g span {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--ti-chu));
     color: var(--phu);
   }
   .sk-sua .mui {
     color: var(--nhat);
-    font-size: 20px;
+    font-size: calc(20px * var(--ti-chu));
   }
   .nhom-thu {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--ti-chu));
     font-weight: 800;
     color: var(--phu);
     margin: 6px 2px -2px;
@@ -493,13 +493,13 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    border: 1.5px solid var(--vien);
+    border: var(--day-vien) var(--kieu-vien) var(--vien);
     background: var(--mat);
     border-radius: 99px;
     padding: 6px 12px;
     min-height: 44px;
     font-weight: 600;
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--ti-chu));
     cursor: pointer;
   }
   .chon-dm button.chon {
@@ -509,7 +509,7 @@
   .chon-dm i {
     width: 12px;
     height: 12px;
-    border-radius: 4px;
+    border-radius: calc(4px * var(--ti-bo));
   }
   .dm-moi {
     display: flex;
@@ -520,6 +520,6 @@
     flex: none;
     width: 46px;
     padding: 0;
-    font-size: 20px;
+    font-size: calc(20px * var(--ti-chu));
   }
 </style>

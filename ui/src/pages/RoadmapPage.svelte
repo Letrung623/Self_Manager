@@ -205,7 +205,7 @@
           </div>
         {/each}
         {#if items.length === 0}
-          <div class="the"><p class="mo-ta">Chưa có việc dài hạn nào. Bấm “+ Thêm việc dài hạn” để bắt đầu.</p></div>
+          <div class="the o-rong"><p class="mo-ta">Chưa có việc dài hạn nào. Bấm “+ Thêm việc dài hạn” để bắt đầu.</p></div>
         {/if}
       </div>
 
@@ -218,7 +218,7 @@
           <span class="dm-1" style="width:{fixedPct.toFixed(1)}%"></span>
           <span class="dm-6" style="width:{roadmapPct.toFixed(1)}%"></span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;font-size:13.5px">
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;font-size:calc(13.5px * var(--ti-chu))">
           <div class="hang-gian"><span class="hang" style="gap:7px"><span class="cham dm-1"></span>Lịch cố định</span><b>{formatMinutesText(figures.fixed_min)}</b></div>
           <div class="hang-gian"><span class="hang" style="gap:7px"><span class="cham dm-6"></span>Lộ trình đã xếp</span><b>{formatMinutesText(figures.roadmap_min)}</b></div>
           <div class="hang-gian"><span class="hang" style="gap:7px"><span class="cham" style="background:var(--be-mat-2);border:1px solid var(--vien-dam)"></span>Còn trống</span><b>{formatMinutesText(figures.free_min)}</b></div>

@@ -221,6 +221,16 @@ mặc định lẫn phạt riêng thì áp cả hai. Mỗi việc chỉ bị ph�
 Bấm "Đã chịu phạt" khi bạn đã thực hiện, hoặc "Để sau". Nếu bạn thật ra đã xong việc trên máy khác trước hạn
 nhưng chưa kịp đồng bộ, phạt sẽ tự hủy sau khi hai máy đồng bộ.
 
+### 3.8. Giao diện của riêng bạn
+
+"Cài đặt" → "Tạo giao diện của riêng bạn" → chọn thiết kế cho laptop hoặc điện thoại:
+
+1. Tả giao diện bạn muốn, thêm ảnh nếu thích (PNG, JPG, WebP, tối đa 5 MB), rồi bấm "✨ Nhờ AI thiết kế". Cần AI trên máy hoặc khóa API
+   như phần đọc ảnh lịch. Chưa có AI thì chọn một giao diện mẫu, hoặc mở "Chỉnh tay".
+2. Xem trước. Ưng thì "Áp dụng"; chưa ưng thì tả thêm và "Làm lại".
+
+Bố cục và dữ liệu không đổi. Muốn về như cũ: bấm "Khôi phục mặc định", hoặc **Ctrl+Alt+0** trên máy tính. App giữ 10 giao diện gần nhất để dùng lại.
+
 ---
 
 ## 4. Dùng trên điện thoại
@@ -331,7 +341,7 @@ Cách 1: cài app trên máy mới rồi ghép với máy cũ bằng QR, chờ �
 Cách 2: lưu bản dự phòng trên máy cũ, khôi phục trên máy mới (cần mật khẩu sao lưu và mã khôi phục nhật ký).
 
 **Không có mạng thì có dùng được không?**
-Được. Mọi tính năng chạy offline, trừ đọc ảnh bằng AI (cần internet) và đồng bộ (cần chung Wi-Fi, không cần internet).
+Được. Mọi tính năng chạy offline, trừ đọc ảnh và thiết kế giao diện bằng AI (cần internet) và đồng bộ (cần chung Wi-Fi, không cần internet).
 
 **Tắt app thì Pomodoro và hạn chót có chạy không?**
 Có tính bù: mở lại app, đồng hồ, việc quá hạn và qua ngày được cập nhật đúng thời gian đã trôi qua.

@@ -1,0 +1,29 @@
+{
+  "fonts": {
+    "be-vietnam-pro": "Be Vietnam Pro: clean, the app's own",
+    "nunito": "Nunito: rounded, friendly",
+    "quicksand": "Quicksand: light, airy, rounded",
+    "baloo-2": "Baloo 2: chubby, playful, cute",
+    "lora": "Lora: serif, bookish, calm",
+    "jetbrains-mono": "JetBrains Mono: monospace, terminal, hacker"
+  },
+  "patterns": ["none", "dots", "grid", "stars", "hearts", "scanlines"],
+  "icon_sets": ["classic", "lucide"],
+  "areas": ["actually-output", "pomodoro", "timetable", "roadmap", "goals", "diary", "settings", "more"],
+  "icons": [
+    "square-check-big", "list-checks", "layout-grid", "clipboard-list", "zap", "rocket", "flame", "target",
+    "flag", "trophy", "crown", "star", "sparkles", "heart", "gem", "timer", "alarm-clock", "hourglass", "clock",
+    "coffee", "calendar", "calendar-days", "table", "compass", "map", "route", "mountain", "milestone", "book",
+    "book-heart", "notebook-pen", "feather", "pencil", "lock", "settings", "sliders-horizontal", "wrench", "cpu",
+    "terminal", "code", "bug", "shield", "moon", "sun", "cloud", "leaf", "flower", "cat", "ghost", "gamepad-2",
+    "music", "ellipsis", "menu"
+  ],
+  "stickers": {
+    "sparkles": "✨", "star": "⭐", "heart": "💖", "ribbon": "🎀", "crown": "👑", "blossom": "🌸", "tulip": "🌷",
+    "butterfly": "🦋", "rainbow": "🌈", "cloud": "☁️", "moon": "🌙", "sun": "☀️", "unicorn": "🦄", "cat": "🐱",
+    "bunny": "🐰", "bear": "🧸", "cake": "🍰", "leaf": "🌿", "cactus": "🌵", "wave": "🌊", "mountain": "⛰️",
+    "fire": "🔥", "lightning": "⚡", "rocket": "🚀", "planet": "🪐", "robot": "🤖", "alien": "👾", "skull": "💀",
+    "computer": "💻", "disk": "💾", "gamepad": "🎮", "coffee": "☕", "books": "📚", "music": "🎵"
+  },
+  "slots": ["top_left", "top_right", "header", "bottom_right", "empty_state"]
+}

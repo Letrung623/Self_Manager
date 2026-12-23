@@ -449,14 +449,14 @@
           <div class="o-khoa">🔐</div>
           {#if setupStep === 'recovery'}
             <div>
-              <h1 style="font-size:22px">Mã khôi phục của bạn</h1>
+              <h1 style="font-size:calc(22px * var(--ti-chu))">Mã khôi phục của bạn</h1>
               <p class="mo-ta">Chép mã này ra giấy hoặc nơi an toàn. Chỉ hiện một lần, phòng khi quên PIN.</p>
             </div>
             <div class="ma-khoi-phuc" style="width:100%">{setupRecoveryCode}</div>
             <button class="nut nut-vang" style="width:100%" onclick={finishSetupRecovery}>Tôi đã chép lại</button>
           {:else}
             <div>
-              <h1 style="font-size:22px">Đặt mã PIN Nhật ký</h1>
+              <h1 style="font-size:calc(22px * var(--ti-chu))">Đặt mã PIN Nhật ký</h1>
               <p class="mo-ta">
                 {setupStep === 'pin1' ? 'Tạo mã PIN 6 số để khóa nhật ký.' : 'Nhập lại 6 số vừa chọn để xác nhận.'}
               </p>
@@ -499,13 +499,13 @@
           <div class="o-khoa">🔒</div>
           {#if status.state === 'needs_recovery'}
             <div>
-              <h1 style="font-size:22px">Cần mã khôi phục</h1>
+              <h1 style="font-size:calc(22px * var(--ti-chu))">Cần mã khôi phục</h1>
               <p class="mo-ta">Nhật ký này đến từ bản dự phòng hoặc máy khác nên PIN cũ chưa dùng được ở đây. Nhập mã khôi phục một lần để đặt PIN mới.</p>
             </div>
             <button class="nut nut-vang" style="width:100%" data-id="nut-nhap-ma-khoi-phuc" onclick={() => openRecover('code')}>Nhập mã khôi phục</button>
           {:else if status.state === 'needs_unify'}
             <div>
-              <h1 style="font-size:22px">Gộp hai nhật ký</h1>
+              <h1 style="font-size:calc(22px * var(--ti-chu))">Gộp hai nhật ký</h1>
               <p class="mo-ta">Hai máy đã tạo nhật ký riêng trước khi đồng bộ. Nhập PIN của cả hai để gộp thành một; từ đó dùng PIN của nhật ký tạo trước.</p>
             </div>
             <div class="nhom-o" style="width:100%;text-align:left">
@@ -528,7 +528,7 @@
             >{retryLeft > 0 ? `Đợi ${retryLeft} giây` : 'Gộp nhật ký'}</button>
           {:else}
           <div>
-            <h1 style="font-size:22px">Nhật ký đang khóa</h1>
+            <h1 style="font-size:calc(22px * var(--ti-chu))">Nhật ký đang khóa</h1>
             <p class="mo-ta">Nhập mã PIN 6 số để mở.</p>
           </div>
           <div class="cham-pin" data-id="cham-pin" data-feature="nhat-ky">
@@ -627,7 +627,7 @@
             </button>
           {/each}
           {#if pastLines.length === 0}
-            <p class="nho" style="padding:8px 12px">Chưa có trang nhật ký nào trước đây.</p>
+            <p class="nho o-rong" style="padding:8px 12px">Chưa có trang nhật ký nào trước đây.</p>
           {/if}
           {#if reviewNext}
             <button class="nut-nho" style="margin:8px 12px" onclick={loadMoreReview}>Xem thêm</button>

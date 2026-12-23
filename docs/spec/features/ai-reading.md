@@ -20,7 +20,7 @@ AI chỉ chạy khi người dùng bấm; chỉ ảnh được gửi đi; **khô
 **Lưu khoá** (Settings → `cd-doc-anh-ai`, [`AiSettings`](../../../ui/src/components/AiSettings.svelte)):
 1. Chưa có khoá: "Chưa có khóa API" + "Nhập khóa API" (`cd-ai-nhap-khoa`).
 2. Hộp `o-khoa-ai` "Nhập khóa API cho AI": Nhà cung cấp (mặc định Groq, hoặc nhà cung cấp đang dùng), "Khu vực máy chủ"
-   (chỉ GLM, Qwen), "Model đọc ảnh" (điền sẵn model mặc định khi đổi nhà cung cấp), "Khóa API" (ô mật khẩu),
+   (chỉ GLM, Qwen), "Model (cần đọc được ảnh)" (điền sẵn model mặc định khi đổi nhà cung cấp), "Khóa API" (ô mật khẩu),
    "Mã PIN AI (6 số, khác PIN nhật ký cũng được)", "Nhập lại mã PIN AI".
 3. UI kiểm: khoá trống → "Hãy dán khóa API"; PIN không đủ 6 số → "Mã PIN AI phải gồm 6 chữ số";
    hai PIN khác → "Hai lần nhập PIN không khớp". Xoá khoá/PIN khỏi ô **trước** khi gọi `ai.save`.
@@ -33,10 +33,10 @@ AI chỉ chạy khi người dùng bấm; chỉ ảnh được gửi đi; **khô
 
 **AI có sẵn trên máy** ([`LocalAiSettings`](../../../ui/src/components/LocalAiSettings.svelte), chỉ hiện khi `agents_here`):
 1. "Quét AI trên máy" (`cd-ai-quet`, khi chạy: "Đang quét...") → `ai.agents`.
-2. Mỗi chương trình đã cài: "Tìm thấy: {tên}" (`cd-ai-{id}`), dòng đỏ lý do nếu không dùng được, nút "Dùng để đọc ảnh"
+2. Mỗi chương trình đã cài: "Tìm thấy: {tên}" (`cd-ai-{id}`), dòng đỏ lý do nếu không dùng được, nút "Dùng AI này"
    (`cd-ai-chon-{id}`, khi kiểm: "Đang kiểm tra...") hoặc "✓ Đang dùng". Không thấy gì: "Không tìm thấy AI nào trên máy. Hỗ trợ: …".
    Có thêm "Cũng hỗ trợ (chưa cài trên máy): …".
-3. Chọn → `ai.chooseAgent {id}` → toast "Sẽ dùng {tên} để đọc ảnh"; tiêu đề "Đang dùng: {tên}".
+3. Chọn → `ai.chooseAgent {id}` → toast "Sẽ dùng {tên} để đọc ảnh và thiết kế giao diện"; tiêu đề "Đang dùng: {tên}".
    "Thôi dùng, quay lại khóa API" (`cd-ai-bo-chon`) → `ai.chooseAgent {id: null}` → "Đã thôi dùng AI trên máy".
 
 **Đọc ảnh** (TKB bước 1, thẻ `nhap-anh`):

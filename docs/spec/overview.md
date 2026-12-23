@@ -93,6 +93,7 @@ hoặc sửa code rồi cập nhật spec trong cùng commit. Chỗ code khác `
 | `AI` | ai-reading.md | `MOB` | mobile-android.md |
 | `RM` | roadmap.md | `UPD` | update-errlog.md |
 | `GOAL` | goals.md | `MCP` | mcp.md |
+| `THEME` | theme.md | | |
 
 Nếu quy tắc tương ứng một mục trong spec gốc thì ghi kèm, ví dụ `BR-AO-01 (gốc BR-01)`.
 Mã đã phát hành thì không đánh lại số; quy tắc bị bỏ thì đánh dấu "đã bỏ" thay vì xoá.

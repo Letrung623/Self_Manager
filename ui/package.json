@@ -11,12 +11,18 @@
     "tauri": "cd ../crates/app && tauri"
   },
   "dependencies": {
+    "@fontsource-variable/baloo-2": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/lora": "5.3.1",
+    "@fontsource-variable/nunito": "5.3.1",
+    "@fontsource-variable/quicksand": "5.3.1",
     "@fontsource/be-vietnam-pro": "5.3.1",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-barcode-scanner": "^2.5.3",
     "@tauri-apps/plugin-dialog": "2.9.0",
     "@tauri-apps/plugin-notification": "2.8.1",
-    "jsqr": "1.4.0"
+    "jsqr": "1.4.0",
+    "lucide-static": "1.95.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.3",

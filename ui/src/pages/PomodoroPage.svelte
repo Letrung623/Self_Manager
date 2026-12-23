@@ -111,6 +111,8 @@
     let unlistenPhase: (() => void) | null = null;
     api.onEvent('data_changed', () => reload()).then((u) => (unlistenData = u));
     api.onEvent('timer_phase_ended', () => reload()).then((u) => (unlistenPhase = u));
+    let unlistenDay: (() => void) | null = null;
+    api.onEvent('day_changed', () => reload()).then((u) => (unlistenDay = u));
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') optOpen = false;
@@ -120,6 +122,7 @@
       clearInterval(interval);
       unlistenData?.();
       unlistenPhase?.();
+      unlistenDay?.();
       window.removeEventListener('keydown', onKey);
     };
   });
@@ -351,7 +354,7 @@
         <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
           <div data-id="viec-dang-lam" data-feature="pomodoro">
             <span class="nho">Đang làm</span>
-            <h2 style="font-size:22px">{currentTask ? currentTask.title : 'Chưa có việc nào'}</h2>
+            <h2 style="font-size:calc(22px * var(--ti-chu))">{currentTask ? currentTask.title : 'Chưa có việc nào'}</h2>
           </div>
 
           <div class="cac-phien" data-id="chinh-thoi-luong" data-feature="pomodoro">
@@ -520,7 +523,7 @@
       {/each}
 
       {#if list.items.length === 0}
-        <p class="nho" style="padding:12px 0">Chưa có việc nhỏ nào hôm nay. Hãy thêm việc đầu tiên ở trên.</p>
+        <p class="nho o-rong" style="padding:12px 0">Chưa có việc nhỏ nào hôm nay. Hãy thêm việc đầu tiên ở trên.</p>
       {/if}
     </section>
   </div>

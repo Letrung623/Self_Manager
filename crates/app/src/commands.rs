@@ -13,6 +13,7 @@ use self_manager_core::pomodoro::{SmallTaskList, SmallTaskPatch, Timer};
 use self_manager_core::roadmap::{Placement, RoadmapListResponse, RoadmapSaveResponse};
 use self_manager_core::service::CoreService;
 use self_manager_core::settings::{AppState, Settings, SettingsPatch, SyncStatus};
+use self_manager_core::theme::Device;
 use self_manager_core::tasks::{Quadrant, Task, TaskListResponse, TaskPatch};
 use self_manager_core::timetable::{
     Category, EventSaveInput, EventSaveResponse, Timetable, TimetableActivateResponse,
@@ -740,6 +741,25 @@ pub async fn errors_export(
     Ok(json!({}))
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeExportInput {
+    pub device: Device,
+    pub destination: String,
+}
+
+#[tauri::command]
+pub async fn theme_export(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: ThemeExportInput,
+) -> Result<Value, AppError> {
+    let text = state.svc.theme_export(input.device).await?;
+    crate::errors::write_text(&app, &input.destination, &text)
+        .map_err(|()| AppError::io("Không lưu được file giao diện vào nơi đã chọn", "theme_write_failed"))?;
+    Ok(json!({}))
+}
+
 macro_rules! dispatched {
     ($($fn_name:ident => $wire:literal,)*) => {$(
         #[tauri::command]
@@ -880,6 +900,65 @@ dispatched! {
     ai_agents => "ai.agents",
     ai_chooseAgent => "ai.chooseAgent",
     timetable_importAgent => "timetable.importAgent",
+    theme_get => "theme.get",
+    theme_presets => "theme.presets",
+    theme_check => "theme.check",
+    theme_apply => "theme.apply",
+    theme_reset => "theme.reset",
+    theme_restore => "theme.restore",
+    theme_design => "theme.design",
+    theme_import => "theme.import",
+    theme_images => "theme.images",
+    theme_imageData => "theme.imageData",
+    theme_imageAdd => "theme.imageAdd",
+    theme_imageDelete => "theme.imageDelete",
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThemeDeviceInput {
+    device: Device,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThemeCheckInput {
+    device: Device,
+    theme: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThemeApplyInput {
+    devices: Vec<Device>,
+    theme: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThemeDesignInput {
+    device: Device,
+    wish: String,
+    #[serde(default)]
+    images: Vec<String>,
+    #[serde(default)]
+    current: Option<Value>,
+    #[serde(default)]
+    pin: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThemeImportInput {
+    device: Device,
+    file: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThemeImageAddInput {
+    name: String,
+    data: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1155,6 +1234,59 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
         "timetable.importAgent" => {
             let inp: ImportInput = parse_input(input, "source")?;
             to_val(serde_json::to_value(svc.timetable_import_agent(&inp.source).await?))
+        }
+        "theme.get" => {
+            let inp: ThemeDeviceInput = parse_input(input, "device")?;
+            to_val(serde_json::to_value(svc.theme_get(inp.device).await?))
+        }
+        "theme.presets" => {
+            let inp: ThemeDeviceInput = parse_input(input, "device")?;
+            Ok(json!({ "looks": svc.theme_presets(inp.device) }))
+        }
+        "theme.check" => {
+            let inp: ThemeCheckInput = parse_input(input, "theme")?;
+            to_val(serde_json::to_value(svc.theme_check(inp.device, &inp.theme).await?))
+        }
+        "theme.apply" => {
+            let inp: ThemeApplyInput = parse_input(input, "theme")?;
+            svc.theme_apply(&inp.devices, &inp.theme).await?;
+            Ok(json!({}))
+        }
+        "theme.reset" => {
+            let inp: ThemeDeviceInput = parse_input(input, "device")?;
+            to_val(serde_json::to_value(svc.theme_reset(inp.device).await?))
+        }
+        "theme.restore" => {
+            let inp: IdInput = parse_input(input, "id")?;
+            svc.theme_restore(&inp.id).await?;
+            Ok(json!({}))
+        }
+        "theme.design" => {
+            let inp: ThemeDesignInput = parse_input(input, "wish")?;
+            to_val(serde_json::to_value(
+                svc.theme_design(inp.device, &inp.wish, &inp.images, inp.current.as_ref(), inp.pin.as_deref()).await?,
+            ))
+        }
+        "theme.import" => {
+            let inp: ThemeImportInput = parse_input(input, "file")?;
+            to_val(serde_json::to_value(svc.theme_import(inp.device, &inp.file).await?))
+        }
+        "theme.images" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            Ok(json!({ "images": svc.theme_images().await? }))
+        }
+        "theme.imageData" => {
+            let inp: IdInput = parse_input(input, "id")?;
+            Ok(json!({ "url": svc.theme_image_data(&inp.id).await? }))
+        }
+        "theme.imageAdd" => {
+            let inp: ThemeImageAddInput = parse_input(input, "data")?;
+            to_val(serde_json::to_value(svc.theme_image_add(&inp.name, &inp.data).await?))
+        }
+        "theme.imageDelete" => {
+            let inp: IdInput = parse_input(input, "id")?;
+            svc.theme_image_delete(&inp.id).await?;
+            Ok(json!({}))
         }
         "timetable.create" => {
             let inp: TimetableCreateInput = parse_input(input, "name")?;

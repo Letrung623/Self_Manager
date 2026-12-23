@@ -22,6 +22,7 @@ related: [principles.md, colors.md, shape-type-spacing.md, components.md, layout
 - [ ] **Chỉ dùng token** `var(--…)` cho màu, không hex/rgba mới ([colors.md](colors.md)). Bóng dùng
       `--bong` / `--bong-lon` hoặc bóng cứng lệch; bo góc, cỡ chữ, khoảng cách theo thang trong
       [shape-type-spacing.md](shape-type-spacing.md).
+- [ ] Đọc được dưới [giao diện người dùng tự tạo](colors.md#11-css-phải-đổi-được-theo-giao-diện): thử mẫu "Hacker" và "Mộng mơ".
 - [ ] **Dùng lại class**: `nut` / `nut-phu` / `nut-nho` / `nut-icon`, `the`, `o-dien`, `nhan-o`,
       `dong-cai-dat`, `chip-*`, `o-bat-len`. Tối đa một `.nut` chính mỗi vùng.
 - [ ] Class mới: tên tiếng Việt không dấu; style cục bộ trong `<style>` của component; dùng ở ≥ 2 trang

@@ -711,7 +711,7 @@
       {#if skippedRows.length > 0}
         <div class="the" style="background:var(--vang-nhat)">
           <b>Một số dòng trong file chưa xếp được tự động ({skippedRows.length}):</b>
-          <ul style="margin:6px 0 0 18px;padding:0;font-size:13px">
+          <ul style="margin:6px 0 0 18px;padding:0;font-size:calc(13px * var(--ti-chu))">
             {#each skippedRows as sr}
               <li>Dòng {sr.row}: {sr.text} ({skipReasonLabel(sr.reason)})</li>
             {/each}
@@ -760,7 +760,7 @@
                   </tr>
                 {/each}
                 {#if editEvents.length === 0}
-                  <tr><td colspan="6" class="nho">Chưa có sự kiện nào. Bấm “+ Thêm sự kiện” để thêm.</td></tr>
+                  <tr><td colspan="6" class="nho o-rong">Chưa có sự kiện nào. Bấm “+ Thêm sự kiện” để thêm.</td></tr>
                 {/if}
               </tbody>
             </table>
@@ -792,7 +792,7 @@
 
           {#each categories as cat (cat.id)}
             <div class="dong-danh-muc" data-id={cat.id}>
-              <span class="cham dm-{cat.color}" style="width:16px;height:16px;border-radius:5px"></span>
+              <span class="cham dm-{cat.color}" style="width:16px;height:16px;border-radius:calc(5px * var(--ti-bo))"></span>
               <span class="ten">{cat.name}</span>
               <button class="nut-icon" onclick={() => openEditCategory(cat)}>✎</button>
             </div>

@@ -73,17 +73,22 @@ pub fn os_version() -> String {
 }
 
 pub fn write_report(app: &tauri::AppHandle, destination: &str, text: &str) -> AppResult<()> {
-    let cannot = || AppError::io("Không lưu được báo cáo lỗi vào nơi đã chọn", "error_report_write_failed");
+    write_text(app, destination, text)
+        .map_err(|()| AppError::io("Không lưu được báo cáo lỗi vào nơi đã chọn", "error_report_write_failed"))
+}
+
+/// Writes to what the save dialog returned: a path, or a `content://` URI on Android.
+pub fn write_text(app: &tauri::AppHandle, destination: &str, text: &str) -> Result<(), ()> {
     #[cfg(target_os = "android")]
     if destination.starts_with("content://") {
         use std::io::Write;
         use tauri_plugin_fs::{FsExt, OpenOptions};
-        let url = url::Url::parse(destination).map_err(|_| cannot())?;
+        let url = url::Url::parse(destination).map_err(drop)?;
         let mut opts = OpenOptions::new();
         opts.read(false).write(true).truncate(true).create(true);
-        let mut file = app.fs().open(url, opts).map_err(|_| cannot())?;
-        return file.write_all(text.as_bytes()).map_err(|_| cannot());
+        let mut file = app.fs().open(url, opts).map_err(drop)?;
+        return file.write_all(text.as_bytes()).map_err(drop);
     }
     let _ = app;
-    std::fs::write(destination, text).map_err(|_| cannot())
+    std::fs::write(destination, text).map_err(drop)
 }

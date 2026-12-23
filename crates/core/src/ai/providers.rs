@@ -262,7 +262,7 @@ pub fn read_answer(provider: AiProvider, status: u16, body: &[u8], api_key: &str
         .map_err(|_| AppError::network("Câu trả lời của AI không đọc được", "ai_bad_answer"))?;
     let text = if provider == AiProvider::Claude {
         if v["stop_reason"] == "refusal" {
-            return Err(AppError::network("AI từ chối đọc ảnh này", "ai_refused"));
+            return Err(AppError::network("AI từ chối yêu cầu này", "ai_refused"));
         }
         v["content"]
             .as_array()

@@ -8,6 +8,7 @@
   import type { McpActivity } from './lib/api';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
 
+  import AreaIcon from './components/AreaIcon.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import ActuallyOutputPage from './pages/ActuallyOutputPage.svelte';
   import PomodoroPage from './pages/PomodoroPage.svelte';
@@ -95,6 +96,7 @@
     let unlistenSync: (() => void) | null = null;
     let unlistenAiDialog: (() => void) | null = null;
     let unlistenAiActivity: (() => void) | null = null;
+    let unlistenAiLinked: (() => void) | null = null;
     api.onEvent('data_changed', () => refreshShell()).then((u) => (unlistenData = u));
     api.onEvent('day_changed', () => refreshShell()).then((u) => (unlistenDay = u));
     api.onEvent('timer_phase_ended', () => refreshShell()).then((u) => (unlistenPhase = u));
@@ -119,6 +121,13 @@
       .then((u) => (unlistenAiActivity = u));
 
     api
+      .onEvent('ai_app_linked', (p) => {
+        const { label, restart } = p as { label: string; restart: boolean };
+        showToast(`🤖 Đã tự kết nối với ${label}.${restart ? ` Hãy tắt hẳn rồi mở lại ${label} để dùng.` : ''}`, 6000);
+      })
+      .then((u) => (unlistenAiLinked = u));
+
+    api
       .onEvent('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status))
       .then((u) => (unlistenSync = u));
 
@@ -136,6 +145,7 @@
       unlistenSync?.();
       unlistenAiDialog?.();
       unlistenAiActivity?.();
+      unlistenAiLinked?.();
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
       clearTimeout(bgTimer);
@@ -206,49 +216,49 @@
       class:dang-chon={currentPage === 'actually-output'}
       data-id="menu-actually-output"
       onclick={() => navigateTo('actually-output')}
-    ><span class="bieu-tuong">◩</span>Actually Output</button>
+    ><span class="bieu-tuong"><AreaIcon area="actually-output" glyph="◩" /></span>Actually Output</button>
 
     <button
       class="muc-menu"
       class:dang-chon={currentPage === 'pomodoro'}
       data-id="menu-pomodoro"
       onclick={() => navigateTo('pomodoro')}
-    ><span class="bieu-tuong">⏱</span>Pomodoro</button>
+    ><span class="bieu-tuong"><AreaIcon area="pomodoro" glyph="⏱" /></span>Pomodoro</button>
 
     <button
       class="muc-menu"
       class:dang-chon={currentPage === 'thoi-khoa-bieu'}
       data-id="menu-thoi-khoa-bieu"
       onclick={() => navigateTo('thoi-khoa-bieu')}
-    ><span class="bieu-tuong">▦</span>Thời khóa biểu</button>
+    ><span class="bieu-tuong"><AreaIcon area="timetable" glyph="▦" /></span>Thời khóa biểu</button>
 
     <button
       class="muc-menu"
       class:dang-chon={currentPage === 'lo-trinh'}
       data-id="menu-lo-trinh"
       onclick={() => navigateTo('lo-trinh')}
-    ><span class="bieu-tuong">🧭</span>Lộ trình dài hạn</button>
+    ><span class="bieu-tuong"><AreaIcon area="roadmap" glyph="🧭" /></span>Lộ trình dài hạn</button>
 
     <button
       class="muc-menu"
       class:dang-chon={currentPage === 'muc-tieu'}
       data-id="menu-muc-tieu"
       onclick={() => navigateTo('muc-tieu')}
-    ><span class="bieu-tuong">◎</span>Mục tiêu</button>
+    ><span class="bieu-tuong"><AreaIcon area="goals" glyph="◎" /></span>Mục tiêu</button>
 
     <button
       class="muc-menu"
       class:dang-chon={currentPage === 'nhat-ky'}
       data-id="menu-nhat-ky"
       onclick={() => navigateTo('nhat-ky')}
-    ><span class="bieu-tuong">✎</span>Nhật ký</button>
+    ><span class="bieu-tuong"><AreaIcon area="diary" glyph="✎" /></span>Nhật ký</button>
 
     <button
       class="muc-menu muc-menu-day"
       class:dang-chon={currentPage === 'cai-dat'}
       data-id="menu-cai-dat"
       onclick={() => navigateTo('cai-dat')}
-    ><span class="bieu-tuong">⚙</span>Cài đặt</button>
+    ><span class="bieu-tuong"><AreaIcon area="settings" glyph="⚙" /></span>Cài đặt</button>
 
   </aside>
 

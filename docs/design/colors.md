@@ -9,8 +9,9 @@ Mọi màu khai báo một lần dưới dạng token (CSS custom property, bi�
 [`ui/src/base.css`](../../ui/src/base.css). Vỏ điện thoại thêm một bộ alias dưới `.dt-app` trong
 [`ui/src/mobile/mobile.css`](../../ui/src/mobile/mobile.css). Tên token là tiếng Việt không dấu.
 
-**Chỉ có giao diện sáng.** Không có dark mode: không có `prefers-color-scheme` hay `color-scheme`
-ở đâu trong `ui/src`. Muốn thêm dark mode phải làm cho mọi token, không vá từng màn.
+**Giá trị dưới đây là giao diện mặc định (sáng).** Người dùng đổi được token qua
+[giao diện của riêng họ](../spec/features/theme.md), kể cả nền tối, nên CSS mới phải theo mục 11. App không
+theo `prefers-color-scheme` của hệ điều hành.
 
 Số lần dùng (`var(--x)`) đếm trong `ui/src` ở bản 0.3.0, chỉ để biết token nào là chính.
 
@@ -106,7 +107,7 @@ chữ cho 3 mức ưu tiên "Ít quan trọng" / "Quan trọng" / "Rất quan tr
 ## 9. Alias của vỏ điện thoại (`.dt-app`)
 
 Khai báo trong [`mobile.css`](../../ui/src/mobile/mobile.css), chỉ có hiệu lực bên trong `.dt-app`.
-Phần lớn **trùng giá trị** với token gốc, chỉ là tên ngắn:
+Trừ `--mo`, mỗi alias **trỏ thẳng** tới token gốc, chỉ là tên ngắn:
 
 | Alias | Hex | Bằng token gốc |
 |---|---|---|
@@ -140,9 +141,25 @@ Trong code điện thoại mới: dùng alias ngắn cho khớp code xung quanh.
 - Cần màu mới: thêm token vào `:root` của `base.css` với tên tiếng Việt, cập nhật file này.
 
 **Không nên**
-- Không hardcode hex/rgba trong `.svelte` hay CSS mới. (Hiện còn vài chỗ sót: `#fff`, `#1c2b2d`
-  trong `MobileApp.svelte`, `TodayScreen.svelte`, `CalendarScreen.svelte`, `mobile.css` `.nut-vang`.)
+- Không hardcode hex/rgba trong `.svelte` hay CSS mới. Ngoại lệ có chủ ý: chữ trắng trên màu ô ma trận và
+  màu đầu việc (không đổi theo giao diện), mã QR, nút "Khôi phục mặc định".
 - Không dùng `--nhan` (vàng chanh) làm màu chữ trên nền trắng: tương phản kém. Nó chỉ là nền.
 - Không dùng màu ô ma trận cho nghĩa khác (đỏ Deadline không phải "lỗi form", lỗi dùng `--nguy-hiem`).
 - Không thêm gradient hay màu ngoài bảng; không đổi `--chinh` / `--nhan` (nhận diện của app).
 - Không viết style màu inline lặp lại; nếu lặp ≥ 2 lần thì tạo class.
+
+## 11. CSS phải đổi được theo giao diện
+
+Core đặt lại các token này theo giao diện người dùng chọn. Giá trị mặc định ở `:root`:
+
+| Token | Mặc định | Dùng cho |
+|---|---|---|
+| `--tren-chinh`, `--tren-nhan`, `--tren-chu`, `--tren-nguy` | `#FFF`, `#1C2B2D`, `#FFF`, `#FFF` | Chữ trên nền `--chinh`, `--nhan`, `--chu`, `--nguy-hiem` |
+| `--nhan-tren-chu` | `#DDF24A` | Màu nhấn làm chữ trên nền `--chu` |
+| `--ti-bo`, `--ti-chu` | `1` | Nhân với bo góc và cỡ chữ: `calc(12px * var(--ti-bo))` |
+| `--day-vien`, `--kieu-vien` | `1.5px`, `solid` | Viền chuẩn. Ô nhập, nút phụ: `max(1px, var(--day-vien))` để không mất viền |
+| `--dam-1`, `--dam-2` | `800`, `700` | Độ đậm `h1` và `h2`/`h3` |
+
+- Đặt chữ trên nền màu đậm thì dùng `--tren-*` tương ứng, không dùng `--trong` hay `--chu`.
+- `--trong` chỉ dùng trên màu không đổi (ô ma trận, đầu việc).
+- Câu báo trống mới: thêm class `o-rong` (điện thoại: `rong`) để sticker "chỗ đang trống" hiện được.

@@ -1,4 +1,4 @@
-//! AI programs already installed on the laptop, used to read timetable pictures.
+//! AI programs already installed on the laptop, used to read timetable pictures and design themes.
 //!
 //! The list of programs comes from the Agent Client Protocol registry
 //! (agentclientprotocol.com), fixed in code. Nothing is downloaded or installed: a program
@@ -126,15 +126,17 @@ async fn next_json(pipe: &mut dyn AgentPipe, wait_ms: u64) -> AppResult<Value> {
     }
 }
 
-pub(crate) async fn claude_read(pipe: &mut dyn AgentPipe, text: &str, jpeg: &[u8]) -> AppResult<String> {
+pub(crate) async fn claude_read(pipe: &mut dyn AgentPipe, text: &str, jpeg: Option<&[u8]>) -> AppResult<String> {
+    let mut content = Vec::new();
+    if let Some(jpeg) = jpeg {
+        content.push(json!({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": BASE64_STANDARD.encode(jpeg)}}));
+    }
+    content.push(json!({"type": "text", "text": text}));
     let message = json!({
         "type": "user",
         "message": {
             "role": "user",
-            "content": [
-                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": BASE64_STANDARD.encode(jpeg)}},
-                {"type": "text", "text": text}
-            ]
+            "content": content
         }
     });
     pipe.send(message.to_string()).await?;
@@ -251,29 +253,32 @@ impl<'p> Acp<'p> {
         Ok(init.pointer("/agentCapabilities/promptCapabilities/image").and_then(Value::as_bool) == Some(true))
     }
 
-    pub async fn read(mut self, system: &str, text: &str, jpeg: &[u8]) -> AppResult<String> {
-        if !self.reads_images().await? {
+    pub async fn read(mut self, system: &str, text: &str, jpeg: Option<&[u8]>) -> AppResult<String> {
+        // Also starts the conversation, so it runs without a picture too.
+        if !self.reads_images().await? && jpeg.is_some() {
             return Err(no_images());
         }
         let folder = self.pipe.folder().to_string();
         let session = self.request("session/new", json!({"cwd": folder, "mcpServers": []}), START_MS).await?;
+        let mut prompt = Vec::new();
+        if let Some(jpeg) = jpeg {
+            prompt.push(json!({"type": "image", "mimeType": "image/jpeg", "data": BASE64_STANDARD.encode(jpeg)}));
+        }
+        prompt.push(json!({"type": "text", "text": format!("{system}\n\n{text}")}));
         let session = session.get("sessionId").and_then(Value::as_str).ok_or_else(bad_answer)?.to_string();
         let done = self
             .request(
                 "session/prompt",
                 json!({
                     "sessionId": session,
-                    "prompt": [
-                        {"type": "image", "mimeType": "image/jpeg", "data": BASE64_STANDARD.encode(jpeg)},
-                        {"type": "text", "text": format!("{system}\n\n{text}")}
-                    ]
+                    "prompt": prompt
                 }),
                 READ_MS,
             )
             .await?;
         match done.get("stopReason").and_then(Value::as_str) {
             Some("end_turn") => Ok(self.answer),
-            Some("refusal") => Err(AppError::network("AI trên máy từ chối đọc ảnh này", "ai_refused")),
+            Some("refusal") => Err(AppError::network("AI trên máy từ chối yêu cầu này", "ai_refused")),
             _ => Err(AppError::network("AI trên máy dừng giữa chừng, hãy thử lại", "agent_stopped")),
         }
     }

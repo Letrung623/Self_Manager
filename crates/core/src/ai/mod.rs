@@ -362,7 +362,7 @@ impl CoreService {
         Ok((row.provider, row.region, row.model, api_key))
     }
 
-    async fn ai_call(&self, pin: &str, system: &str, text: &str, jpeg: Option<&[u8]>) -> AppResult<String> {
+    pub(crate) async fn ai_call(&self, pin: &str, system: &str, text: &str, jpeg: Option<&[u8]>) -> AppResult<String> {
         let (provider, region, model, api_key) = self.ai_open(pin).await?;
         let req = providers::build(provider, region.as_deref(), &model, &api_key, system, text, jpeg);
         let res = self.plat.web.post_json(req.url, &req.headers, req.body).await?;
@@ -457,12 +457,6 @@ impl CoreService {
     /// Reads a timetable picture with the chosen installed AI program. No PIN: nothing secret
     /// is stored by this app, the program signs in on its own.
     pub async fn timetable_import_agent(&self, source: &str) -> AppResult<TimetableImportResponse> {
-        let k = {
-            let mut tx = self.pool.begin().await?;
-            chosen_agent(&mut tx).await?
-        }
-        .ok_or_else(|| AppError::conflict("Chưa chọn AI có sẵn trên máy trong Cài đặt", "agent_not_chosen"))?;
-        let program = self.agent_program(k)?;
         let (bytes, kind) = import::read_source(source).await?;
         if kind != Kind::Image {
             return Err(AppError::unsupported("AI chỉ đọc ảnh .png hoặc .jpg", "unsupported_type")
@@ -471,13 +465,22 @@ impl CoreService {
         let jpeg = tokio::task::spawn_blocking(move || picture::prepare(&bytes))
             .await
             .map_err(|_| AppError::io("Không đọc được ảnh", "image_failed"))??;
-        let args = agents::args_for(k, rows::SYSTEM);
-        let mut pipe = self.plat.agents.start(&program, &args).await?;
-        let answer = match k.driver {
-            agents::Driver::ClaudeCode => agents::claude_read(pipe.as_mut(), rows::ASK, &jpeg).await?,
-            agents::Driver::Acp => agents::Acp::new(pipe.as_mut()).read(rows::SYSTEM, rows::ASK, &jpeg).await?,
-        };
-        drop(pipe);
+        let answer = self.agent_call(rows::SYSTEM, rows::ASK, Some(&jpeg)).await?;
         self.save_import(rows::parse(&answer)?).await
+    }
+
+    /// One question to the chosen program, which is started for it and stopped after.
+    pub(crate) async fn agent_call(&self, system: &str, text: &str, jpeg: Option<&[u8]>) -> AppResult<String> {
+        let k = {
+            let mut tx = self.pool.begin().await?;
+            chosen_agent(&mut tx).await?
+        }
+        .ok_or_else(|| AppError::conflict("Chưa chọn AI có sẵn trên máy trong Cài đặt", "agent_not_chosen"))?;
+        let program = self.agent_program(k)?;
+        let mut pipe = self.plat.agents.start(&program, &agents::args_for(k, system)).await?;
+        match k.driver {
+            agents::Driver::ClaudeCode => agents::claude_read(pipe.as_mut(), text, jpeg).await,
+            agents::Driver::Acp => agents::Acp::new(pipe.as_mut()).read(system, text, jpeg).await,
+        }
     }
 }

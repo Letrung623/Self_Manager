@@ -32,6 +32,7 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | Lỗi sự kiện `incomplete`, cho phép trường NULL để chứa hàng AI đọc thiếu | [timetable.md](features/timetable.md) |
 | Sửa mục tiêu được đổi cha; core tính tiến độ cả mục tiêu năm (UI không hiện) | [goals.md](features/goals.md) |
 | App AI trên máy (Claude Desktop, Claude Code, Cursor) dùng dữ liệu qua MCP, chỉ Windows; bảng `ai_undo` | [mcp.md](features/mcp.md) |
+| Giao diện của riêng bạn (AI, mẫu, chỉnh tay); spec gốc chỉ có một giao diện sáng | [theme.md](features/theme.md) |
 
 ### Nền tảng, kiến trúc, dữ liệu
 
@@ -89,7 +90,8 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | K-18 | Windows chưa có tự cập nhật | [update-errlog.md](features/update-errlog.md) |
 | K-19 | Widget ghi "Nhờ người" thay vì "Nhờ người khác"; màu chữ "Quan trọng" khác app | [mobile-android.md](features/mobile-android.md) |
 | K-20 | **Nhật ký tự khoá dù cửa sổ đang ở trước** (Windows): vòng lặp nền dùng `is_focused()` của tao, trả `false` khi WebView giữ focus bàn phím, nên sau 60 s kể từ lúc mở app nhật ký khoá lại khoảng mỗi giây sau khi mở khoá | [diary.md](features/diary.md) |
-| K-21 | MCP: kết nối Claude Desktop và Cursor mới kiểm bằng unit test (máy dev chưa cài hai app này); hoàn lại TKB không chạy trong một giao dịch, buổi dựng lại có id mới, buổi chưa đủ thông tin bị bỏ qua; tắt app cưỡng bức để lại `mcp-endpoint.json` cũ (vô hại) | [mcp.md](features/mcp.md) |
+| K-21 | MCP: kết nối Claude Desktop và Cursor mới kiểm bằng unit test và thư mục giả của bản debug, chưa mở hai app đó để thấy chúng gọi tool; đường dẫn bản Microsoft Store của Claude Desktop suy ra từ file trên máy dev; hoàn lại TKB không chạy trong một giao dịch, buổi dựng lại có id mới, buổi chưa đủ thông tin bị bỏ qua; tắt app cưỡng bức để lại `mcp-endpoint.json` cũ (vô hại) | [mcp.md](features/mcp.md) |
+| K-22 | Giao diện riêng: chọn ảnh và nhập file trên Android chưa thử trên máy thật | [theme.md](features/theme.md) |
 
 ### Kỹ thuật & giao diện
 

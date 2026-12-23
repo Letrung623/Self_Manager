@@ -171,6 +171,26 @@ Chỉ trang gọi được; không có tool MCP nào tới các lệnh này (BR-
 | `aiUndo.list` | | — | `{ undos: AiUndo[] }` | Thay đổi TKB của app AI còn hoàn lại được | [mcp](features/mcp.md) |
 | `aiUndo.restore` | | `id` | `AiUndoResult` `{ skipped_events, kept_categories }` | Đưa TKB về như trước thay đổi đó, xoá bản chụp | [mcp](features/mcp.md) |
 
+## Giao diện của riêng bạn
+
+`device` là `laptop` hoặc `phone`. `Look` = `{ theme, tokens }` (giao diện đã kiểm tra và biến CSS core tính ra). `ThemeState` = `{ look | null, versions }`.
+
+| Command | Input | Trả về | Việc | Chi tiết |
+|---|---|---|---|---|
+| `theme.get` | `device` | `ThemeState` | Giao diện đang dùng và các phiên bản | [theme](features/theme.md) |
+| `theme.presets` | `device` | `{ looks }` | Giao diện mẫu | [theme](features/theme.md) |
+| `theme.check` | `device`, `theme` | `Look` | Kiểm tra và chỉnh tương phản, không lưu. Lỗi `invalid_theme` | [theme](features/theme.md) |
+| `theme.apply` | `devices[]`, `theme` | `{}` | Lưu làm giao diện đang dùng, thêm phiên bản | [theme](features/theme.md) |
+| `theme.reset` | `device` | `ThemeState` | Về mặc định | [theme](features/theme.md) |
+| `theme.restore` | `id` | `{}` | Dùng lại một phiên bản | [theme](features/theme.md) |
+| `theme.design` | `device`, `wish`, `images[]`, `current?`, `pin?` | `Look` | Nhờ AI thiết kế, không lưu. Có `pin` thì dùng khoá API, không có thì dùng AI trên máy | [theme](features/theme.md) |
+| `theme.import` | `device`, `file` (nội dung) | `Look` | Đọc file chia sẻ, lưu ảnh kèm theo, không áp dụng | [theme](features/theme.md) |
+| `theme.export` | `device`, `destination` | `{}` | Ghi file chia sẻ (đường dẫn hoặc `content://`) | [theme](features/theme.md) |
+| `theme.images` | — | `{ images }` | Ảnh đã lưu | [theme](features/theme.md) |
+| `theme.imageData` | `id` | `{ url }` | Ảnh dạng data URL | [theme](features/theme.md) |
+| `theme.imageAdd` | `name`, `data` (base64) | `ThemeImage` | Kiểm tra, nén, bỏ EXIF, lưu | [theme](features/theme.md) |
+| `theme.imageDelete` | `id` | `{}` | Xoá ảnh | [theme](features/theme.md) |
+
 ## Theo nền tảng
 
 | Lệnh | Windows | Android |
@@ -208,6 +228,7 @@ Ngoài command của app, UI còn gọi plugin Tauri: `dialog` (`open`, `save` q
 | `sync_status_changed` | `{ status: SyncStatus }` | Trạng thái sync đổi | Vỏ desktop (chip đồng bộ), Cài đặt |
 | `ai_activity` | `{ at, client, tool, ok }` | App AI vừa gọi một tool ghi/xoá/hộp thoại qua MCP (Windows) | Vỏ desktop (toast), Cài đặt (Hoạt động gần đây) |
 | `ai_dialog_request` | `{ dialog: "backup_export" \| "backup_restore" \| "error_report" \| "timetable_import", client }` | Tool `ask_user_to_*` (Windows), sau khi đưa cửa sổ lên trước | Vỏ desktop → Cài đặt / Thời khoá biểu |
+| `ai_app_linked` | `{ label, restart }` | App vừa tự kết nối với một app AI ([mcp](features/mcp.md) BR-MCP-11) | `App.svelte` (toast), `McpSettings` |
 
 ## Ghi chú lệch spec gốc
 

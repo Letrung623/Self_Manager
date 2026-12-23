@@ -23,16 +23,17 @@ Một chỗ để chỉnh những giá trị dùng chung cho cả app và là c�
 | # | Mục (`data-id`) | Nội dung | Chủ sở hữu |
 |---|---|---|---|
 | 1 | "Thưởng – Phạt mặc định" (`cd-thuong-phat`) | 3 ô: thưởng khi xong hết Pomodoro trong ngày (`cd-thuong-pomo`), phạt khi có việc Quá hạn ở ô Deadline (`cd-phat-qua-han`), phạt khi hết ngày chưa xong Pomodoro (`cd-phat-pomo`); placeholder "Để trống nếu không đặt" | [penalties.md](penalties.md), [pomodoro.md](pomodoro.md) |
-| 2 | "Thời gian làm việc & Tên" (`cd-thoi-gian`) | "Tên hiển thị" (`cd-ten-chu`, placeholder "Ví dụ: Trung"); công tắc "Mở rộng thời gian làm việc" (`cd-cong-tac-buoi-khuya`, "Thêm Buổi khuya 21:11–06:00 vào lưới lịch để Lộ trình xếp được ban đêm."); dòng cố định "Sáng 07:00–11:35 · Chiều 13:00–17:30 · Tối 18:30–21:00" | file này |
-| 3 | "Đồng bộ nền" (`cd-dong-bo-nen`) | chỉ Android | [mobile-android.md](mobile-android.md) |
-| 4 | "Cập nhật ứng dụng" (`cd-cap-nhat`) | chỉ Android | [update-errlog.md](update-errlog.md) |
-| 5 | "Kết nối với app AI" (`cd-mcp`) | chỉ Windows: công tắc, "Tạo khóa mới", nút Kết nối từng app AI, Hoạt động gần đây | [mcp.md](mcp.md) |
-| 6 | "Bảo mật Nhật ký" (`cd-bao-mat`) | "Đổi mã PIN" (`cd-doi-pin`), "Tạo mã" khôi phục (`cd-tao-ma-khoi-phuc`); tắt khi chưa có PIN, kèm "Vào mục Nhật ký để thiết lập mã PIN lần đầu." | [diary.md](diary.md) |
-| 7 | "Sao lưu" (`cd-sao-luu`) | "Lưu bản dự phòng ra file", "Khôi phục từ file" | [backup.md](backup.md) |
-| 8 | "Báo lỗi" (`cd-bao-loi`) | "Xuất báo cáo lỗi" | [update-errlog.md](update-errlog.md) |
-| 9 | "Đọc ảnh bằng AI" (`cd-doc-anh-ai`) | khoá API | [ai-reading.md](ai-reading.md) |
-| 10 | "AI có sẵn trên máy" (`cd-ai-tren-may`) | chỉ laptop | [ai-reading.md](ai-reading.md) |
-| 11 | "Đồng bộ thiết bị" (`cd-dong-bo`) | tên máy, ghép QR, danh sách máy | [sync-pairing.md](sync-pairing.md) |
+| 2 | "Tạo giao diện của riêng bạn" (`cd-giao-dien`) | màu, nền, font, biểu tượng, trang trí; "Khôi phục mặc định" | [theme.md](theme.md) |
+| 3 | "Thời gian làm việc & Tên" (`cd-thoi-gian`) | "Tên hiển thị" (`cd-ten-chu`, placeholder "Ví dụ: Trung"); công tắc "Mở rộng thời gian làm việc" (`cd-cong-tac-buoi-khuya`, "Thêm Buổi khuya 21:11–06:00 vào lưới lịch để Lộ trình xếp được ban đêm."); dòng cố định "Sáng 07:00–11:35 · Chiều 13:00–17:30 · Tối 18:30–21:00" | file này |
+| 4 | "Đồng bộ nền" (`cd-dong-bo-nen`) | chỉ Android | [mobile-android.md](mobile-android.md) |
+| 5 | "Cập nhật ứng dụng" (`cd-cap-nhat`) | chỉ Android | [update-errlog.md](update-errlog.md) |
+| 6 | "Kết nối với app AI" (`cd-mcp`) | chỉ Windows: công tắc, "Tạo khóa mới", nút Kết nối từng app AI, Hoạt động gần đây | [mcp.md](mcp.md) |
+| 7 | "Bảo mật Nhật ký" (`cd-bao-mat`) | "Đổi mã PIN" (`cd-doi-pin`), "Tạo mã" khôi phục (`cd-tao-ma-khoi-phuc`); tắt khi chưa có PIN, kèm "Vào mục Nhật ký để thiết lập mã PIN lần đầu." | [diary.md](diary.md) |
+| 8 | "Sao lưu" (`cd-sao-luu`) | "Lưu bản dự phòng ra file", "Khôi phục từ file" | [backup.md](backup.md) |
+| 9 | "Báo lỗi" (`cd-bao-loi`) | "Xuất báo cáo lỗi" | [update-errlog.md](update-errlog.md) |
+| 10 | "Đọc ảnh bằng AI" (`cd-doc-anh-ai`) | khoá API | [ai-reading.md](ai-reading.md) |
+| 11 | "AI có sẵn trên máy" (`cd-ai-tren-may`) | chỉ laptop | [ai-reading.md](ai-reading.md) |
+| 12 | "Đồng bộ thiết bị" (`cd-dong-bo`) | tên máy, ghép QR, danh sách máy | [sync-pairing.md](sync-pairing.md) |
 
 Thời lượng Pomodoro (chuẩn bị/làm/nghỉ) và chế độ chạy **không** nằm ở trang này mà ở trang Pomodoro, nhưng lưu chung bản ghi
 cài đặt qua `settings.update` — xem [pomodoro.md](pomodoro.md).
@@ -86,7 +87,7 @@ Escape đóng mọi hộp của trang (đổi PIN, mã khôi phục, sao lưu) m
 - **BR-SET-06 Đồng bộ và cục bộ.** Toàn bộ bảng `setting` (mọi khoá ở BR-SET-01) **đồng bộ** giữa các máy đã ghép và **nằm trong file sao lưu**.
   Chỉ ở máy này (không đồng bộ, không sao lưu): tên máy `app_meta.device_name` (đổi ở mục "Đồng bộ thiết bị"), AI cài sẵn đã chọn
   `app_meta.ai_agent`, công tắc `app_meta.background_sync` và `app_meta.auto_update` (Android), bộ đếm sai PIN (`ai_attempt`, nhật ký),
-  trạng thái đồng hồ `timer_state`. Khoá API AI đồng bộ nhưng không sao lưu ([ai-reading.md](ai-reading.md)).
+  trạng thái đồng hồ `timer_state`, phiên bản giao diện `theme_version`. Khoá API AI đồng bộ nhưng không sao lưu ([ai-reading.md](ai-reading.md)).
 - **BR-SET-07 Sau khi lưu** core phát `data_changed` cho `settings`, `timer`, `timetable`, `roadmap`, `pomodoro` để các trang liên quan tải lại.
 
 ## Trạng thái & lỗi
@@ -108,7 +109,7 @@ Escape đóng mọi hộp của trang (đổi PIN, mã khôi phục, sao lưu) m
 ## Commands
 
 `settings.get` → `Settings`; `settings.update {patch}` → `Settings` sau khi lưu; `app.state`.
-Các mục khác dùng command của file sở hữu (diary.*, backup.*, ai.*, pair.*, device.rename, update_*, backgroundSync_*, errors_export, mcp.*).
+Các mục khác dùng command của file sở hữu (diary.*, backup.*, ai.*, pair.*, device.rename, update_*, backgroundSync_*, errors_export, mcp.*, theme.*).
 
 ## Giao diện
 
@@ -116,7 +117,7 @@ Các mục khác dùng command của file sở hữu (diary.*, backup.*, ai.*, p
 (`cd-ten-chu` là `id`, `cd-dong-buoi-khuya`, `cd-cong-tac-buoi-khuya`, `cd-dong-cac-buoi`), `cd-dong-bo-nen`, `cd-cap-nhat`, `cd-mcp` (xem [mcp.md](mcp.md)), `cd-bao-mat`,
 `cd-sao-luu`, `cd-bao-loi`, `cd-doc-anh-ai`, `cd-ai-tren-may`, `cd-dong-bo`. Chào mừng: `o-chao-mung` (desktop), `sheet-chao-mung`,
 `o-ten-chao`, `nut-bo-qua-chao`, `nut-bat-dau` (điện thoại). Thêm: `trang-them`, `di-cai-dat`.
-Khác biệt điện thoại: không có mục 5 và 10; mục 3, 4 chỉ có ở Android.
+Khác biệt điện thoại: không có mục 6 và 11; mục 4, 5 chỉ có ở Android.
 
 ## Kiểm thử
 

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api } from '../lib/api';
   import type { DiaryStatus } from '../lib/types';
+  import AreaIcon from '../components/AreaIcon.svelte';
   import { MORE_PAGES, type MorePage } from './route';
 
   let { onOpen }: { onOpen: (page: MorePage) => void } = $props();
@@ -47,7 +48,7 @@
   <div class="luoi-them">
     {#each MORE_PAGES as p (p.page)}
       <button class="o-them" data-id="di-{p.page}" onclick={() => onOpen(p.page)}>
-        <span class="ic" style="background:{p.tint}">{p.icon}</span>
+        <span class="ic" style="background:{p.tint}"><AreaIcon area={p.area} glyph={p.icon} /></span>
         <span class="chu"><b>{p.label}</b><span>{lines[p.page]}</span></span>
       </button>
     {/each}
@@ -71,32 +72,32 @@
     width: 100%;
     text-align: left;
     background: var(--mat);
-    border: 1.5px solid var(--vien);
-    border-radius: 16px;
+    border: var(--day-vien) var(--kieu-vien) var(--vien);
+    border-radius: calc(16px * var(--ti-bo));
     padding: 14px;
     cursor: pointer;
   }
   .o-them::after {
     content: '›';
     margin-left: auto;
-    font-size: 24px;
+    font-size: calc(24px * var(--ti-chu));
     color: var(--nhat);
   }
   .ic {
     width: 46px;
     height: 46px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--ti-bo));
     display: grid;
     place-items: center;
-    font-size: 21px;
+    font-size: calc(21px * var(--ti-chu));
     flex: none;
   }
   .chu b {
     display: block;
-    font-size: 15px;
+    font-size: calc(15px * var(--ti-chu));
   }
   .chu span {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--ti-chu));
     color: var(--phu);
   }
 </style>

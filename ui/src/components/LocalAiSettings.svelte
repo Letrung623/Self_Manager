@@ -37,7 +37,7 @@
     try {
       status = await api.aiChooseAgent(id);
       if (scan) scan = { ...scan, chosen: status.agent };
-      showToast(id ? `Sẽ dùng ${status.agent_name} để đọc ảnh` : 'Đã thôi dùng AI trên máy');
+      showToast(id ? `Sẽ dùng ${status.agent_name} để đọc ảnh và thiết kế giao diện` : 'Đã thôi dùng AI trên máy');
     } catch (e) {
       showToast(errorMessage(e));
     } finally {
@@ -50,7 +50,7 @@
   <section class="the rong" data-id="cd-ai-tren-may" data-feature="cai-dat thoi-khoa-bieu">
     <div class="the-tieu-de">
       <h2>AI có sẵn trên máy</h2>
-      <span class="nho">Dùng AI bạn đã cài (như Claude Code) để đọc ảnh, không cần khóa API</span>
+      <span class="nho">Dùng AI bạn đã cài (như Claude Code) để đọc ảnh thời khóa biểu và thiết kế giao diện, không cần khóa API</span>
     </div>
 
     <div class="dong-cai-dat">
@@ -89,7 +89,7 @@
                   data-id={`cd-ai-chon-${agent.id}`}
                   disabled={!agent.usable || !!choosing}
                   onclick={() => choose(agent.id)}
-                >{choosing === agent.id ? 'Đang kiểm tra...' : 'Dùng để đọc ảnh'}</button>
+                >{choosing === agent.id ? 'Đang kiểm tra...' : 'Dùng AI này'}</button>
               {/if}
             </li>
           {/each}

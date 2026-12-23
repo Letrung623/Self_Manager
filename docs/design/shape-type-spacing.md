@@ -62,7 +62,7 @@ Không có token; dùng thang sau (đơn vị px).
 
 ## 4. Viền
 
-- **1.5px** là chuẩn (42 lần) cho thẻ, nút, ô nhập, đường chia đầu trang.
+- **1.5px** (`var(--day-vien) var(--kieu-vien)`) là chuẩn (42 lần) cho thẻ, nút, ô nhập, đường chia đầu trang.
 - **1px** cho kẻ dòng bên trong danh sách/bảng (`border-bottom: 1px solid var(--vien)`).
 - **2px** cho ô tick, vòng chấm PIN, khối lịch tự xếp (nét đứt), vùng thả file (nét đứt).
 - Nét đứt (`dashed`) = "chỗ trống để thả / thứ tạm": `.goi-y-tha`, `.vung-tha-file`, `.buoi-xep`,
@@ -70,6 +70,9 @@ Không có token; dùng thang sau (đơn vị px).
 - Viền trái 5px màu = đánh dấu loại: toast (`--nhan`), nút chọn ô trên điện thoại (`--mau`).
 
 ## 5. Bo góc
+
+Mọi bo góc (trừ 99px, 50%) và cỡ chữ viết dạng `calc(Npx * var(--ti-bo))` / `calc(Npx * var(--ti-chu))` để
+[giao diện riêng](../spec/features/theme.md) co giãn được. Số trong bảng là giá trị mặc định.
 
 | Token / giá trị | Dùng cho |
 |---|---|
