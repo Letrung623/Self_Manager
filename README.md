@@ -120,11 +120,13 @@ chuyển sang ô Deadline, kèm nhãn "↪ tự đẩy từ …". Nếu khi xế
 Qua 00:00: việc chưa xong ở lại; việc đã xong biến mất; việc lặp hằng ngày hiện lại chưa tick.
 Hết ngày mà còn việc chưa tick thì có thể bị phạt (nếu bạn đặt câu phạt).
 
-**Đồng hồ:** mặc định 10 phút chuẩn bị rồi 4 vòng (25 phút làm + 5 phút nghỉ).
+**Đồng hồ:** có hai đồng hồ, bấm vào ô để chọn: "Làm + Nghỉ" (mặc định 4 vòng 25 phút làm + 5 phút nghỉ) và
+"Chuẩn bị" (mặc định 10 phút để chia nhỏ việc, hết giờ thì dừng). Chuẩn bị chỉ chạy khi bạn chọn nó.
 
 1. Chỉnh số phút "Chuẩn bị", "Làm", "Nghỉ" nếu muốn.
-2. Chọn chế độ: "Liền mạch" (tự chạy hết 4 phiên) hoặc "Ngắt quãng" (hết mỗi vòng thì dừng, bạn bấm Chạy tiếp).
-3. Bấm "▶ Chạy". Có "⏸ Tạm dừng" và "↺ Quay lại" (về đầu pha hiện tại).
+2. Với "Làm + Nghỉ", chọn chế độ: "Liền mạch" (tự chạy hết 4 phiên) hoặc "Ngắt quãng" (hết mỗi vòng thì dừng, bạn bấm Chạy tiếp).
+3. Bấm "▶ Chạy". Có "⏸ Tạm dừng" và "↺ Quay lại" (về đầu pha hiện tại). Đổi sang đồng hồ kia khi đang chạy dở thì
+   app hỏi trước; phần dở không được tính, phiên đã xong vẫn giữ.
 4. Hết mỗi pha, Windows đổ chuông và hiện thông báo; Android hiện thông báo "⏱ Hết giờ Pomodoro".
 
 Bộ đếm "Hôm nay: x/4 phiên" chỉ tính pha làm chạy trọn. Đồng hồ không tự tick việc nhỏ, bạn tự tick.

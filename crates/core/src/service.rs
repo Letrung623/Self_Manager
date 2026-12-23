@@ -11,7 +11,7 @@ use crate::error::AppResult;
 use crate::goals::{self, Goal, GoalLevel};
 use crate::penalties::{self, Penalty};
 use crate::platform::Platform;
-use crate::pomodoro::{self, SmallTaskList, SmallTaskPatch, Timer};
+use crate::pomodoro::{self, SmallTaskList, SmallTaskPatch, Timer, TimerPart};
 use crate::roadmap::{self, Placement, RoadmapListResponse, RoadmapSaveResponse};
 use crate::settings::{self, AppState, Settings, SettingsPatch, SyncStatus};
 use crate::sync::merge;
@@ -321,6 +321,15 @@ impl CoreService {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
         let res = pomodoro::timer_start(&mut tx, &self.plat).await?;
+        tx.commit().await?;
+        self.emit_data_changed(&["timer"]);
+        Ok(res)
+    }
+
+    pub async fn timer_select(&self, part: TimerPart) -> AppResult<Timer> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let res = pomodoro::timer_select(&mut tx, part, &self.plat).await?;
         tx.commit().await?;
         self.emit_data_changed(&["timer"]);
         Ok(res)

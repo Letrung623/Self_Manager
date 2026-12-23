@@ -56,6 +56,7 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 |---|---|---|
 | Phạt | Popup hiện từng phạt một kèm "Còn N hình phạt nữa", chỉ khi trang Actually Output mở | [penalties.md](features/penalties.md) |
 | Phạt | Huỷ phạt chạy sau mọi lần gộp dữ liệu, kể cả khôi phục sao lưu | [penalties.md](features/penalties.md) |
+| Pomodoro | Chuẩn bị là đồng hồ riêng, người dùng tự chọn; Chạy luôn bắt đầu bằng pha làm (gốc: mỗi lượt mở đầu bằng 10 phút chuẩn bị) | [pomodoro.md](features/pomodoro.md) |
 | Pomodoro | Đóng ngày trễ tối đa ~1 phút sau 00:00; Android chỉ có thông báo hẹn trước, không chuông trong app | [pomodoro.md](features/pomodoro.md) |
 | Cài đặt | Thời lượng Pomodoro nằm ở trang Pomodoro; mục "Thời gian làm việc & Tên" | [settings.md](features/settings.md) |
 | Thời khoá biểu | Điện thoại xem từng ngày (không lưới 7 cột), không có ô nhập file | [timetable.md](features/timetable.md) |

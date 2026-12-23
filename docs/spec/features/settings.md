@@ -77,7 +77,8 @@ Escape đóng mọi hộp của trang (đổi PIN, mã khôi phục, sao lưu) m
   Các khoá trong một lần vá được ghi trong cùng giao dịch: một khoá sai thì không khoá nào được lưu.
   Mỗi lần ghi đóng dấu phiên bản cho cột `value` (để đồng bộ gộp theo khoá).
 - **BR-SET-03 Thời lượng Pomodoro áp ngay cho pha chưa chạy.** Sau khi vá, nếu đồng hồ đang `waiting`, hoặc `paused` mà chưa trôi giây nào
-  của pha (`remaining = total`), thì pha hiện tại nhận độ dài mới. Đổi `timer_mode` ghi cả `timer_state.mode`. Chi tiết ở [pomodoro.md](pomodoro.md).
+  của pha (`remaining = total`), thì pha hiện tại nhận độ dài mới; riêng chuẩn bị đặt về 0 thì
+  đồng hồ về `idle`. Đổi `timer_mode` ghi cả `timer_state.mode`. Chi tiết ở [pomodoro.md](pomodoro.md).
 - **BR-SET-04 (gốc UC-20) Buổi Khuya.** Bật: Khuya 21:11–06:00 trở thành buổi hợp lệ cho sự kiện, Lộ trình xếp được vào đó, và tính vào
   tổng giờ. Tắt: không xoá sự kiện nào; sự kiện đêm còn đó nhưng mang lỗi `outside_day_part`, hàng Khuya vẫn hiện trên lưới desktop khi còn
   sự kiện, Lộ trình không xếp thêm vào đêm, số giờ bỏ qua sự kiện đêm. Xem [timetable.md](timetable.md), [roadmap.md](roadmap.md).
@@ -121,7 +122,7 @@ Khác biệt điện thoại: không có mục 10; mục 4, 5 chỉ có ở Andr
 ## Kiểm thử
 
 - Rust: [`core_rules.rs`](../../../crates/core/tests/core_rules.rs) dùng `settings_update` trong nhiều ca (`ac_26_and_ac_59_night_events` cho Khuya,
-  `ac_19_continuous_run_130_minutes`, `ac_20_stepwise_stops_without_prep_repeat` cho thời lượng và chế độ); [`contracts.rs`](../../../crates/app/tests/contracts.rs) `contract_timetable_roadmap_goals_settings`.
+  `ac_19_continuous_run_120_minutes`, `ac_20_stepwise_stops_after_each_round` cho thời lượng và chế độ); [`contracts.rs`](../../../crates/app/tests/contracts.rs) `contract_timetable_roadmap_goals_settings`.
 - UI: [`pages.test.ts`](../../../ui/src/tests/pages.test.ts) "App shell: shows the first-run welcome as a named modal dialog";
   [`mobile.test.ts`](../../../ui/src/tests/mobile.test.ts) "Phone navigation", "Self-update switch", "Background sync switch".
 - App thật: chưa có file verify riêng cho Cài đặt; mỗi mục con dùng file verify của tính năng sở hữu

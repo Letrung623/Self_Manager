@@ -70,8 +70,8 @@ fn the_tool_list_is_exactly_the_approved_one() {
             "list_tasks", "add_task", "update_task", "move_task", "complete_task", "restore_task",
             "delete_task", "serve_penalty",
             "get_pomodoro", "add_small_task", "update_small_task", "set_small_task_done",
-            "undo_last_tick", "reorder_small_task", "delete_small_task", "start_timer", "pause_timer",
-            "reset_timer_phase",
+            "undo_last_tick", "reorder_small_task", "delete_small_task", "start_timer",
+            "select_timer_part", "pause_timer", "reset_timer_phase",
             "list_timetables", "get_timetable", "get_week", "create_timetable", "rename_timetable",
             "activate_timetable", "delete_timetable", "save_event", "delete_event", "list_categories",
             "save_category", "delete_category",
@@ -245,6 +245,8 @@ async fn pomodoro_tools() {
     let state = ok(&call(&server, "get_pomodoro", json!({})).await).clone();
     assert_eq!(state["small_tasks"]["done"], 1);
     assert!(state["timer"]["status"].is_string());
+    let prep = ok(&call(&server, "select_timer_part", json!({ "part": "prep" })).await).clone();
+    assert_eq!((&prep["status"], &prep["phase"]), (&json!("waiting"), &json!("prep")));
     ok(&call(&server, "start_timer", json!({})).await);
     ok(&call(&server, "pause_timer", json!({})).await);
     let after = ok(&call(&server, "delete_small_task", json!({ "id": id })).await).clone();

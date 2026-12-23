@@ -426,7 +426,15 @@ pub async fn update_settings(
 
     let (status, phase, total_ms, rem_ms) = timer_row;
     if (status == "paused" && total_ms == rem_ms) || status == "waiting" {
-        if let Some(p) = phase {
+        if phase.as_deref() == Some("prep") && current.prep_minutes == 0 {
+            // A preparation of no length must never run: go back to the work part.
+            sqlx::query(
+                "UPDATE timer_state SET run_id = NULL, status = 'idle', phase = NULL, cycle = 1,
+                 phase_total_ms = 0, phase_ends_at = NULL, remaining_ms = 0 WHERE id = 1",
+            )
+            .execute(&mut **tx)
+            .await?;
+        } else if let Some(p) = phase {
             let new_mins = match p.as_str() {
                 "prep" => current.prep_minutes,
                 "work" => current.work_minutes,

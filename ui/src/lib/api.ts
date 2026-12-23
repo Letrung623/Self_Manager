@@ -38,6 +38,7 @@ import type {
   TimetableEvent,
   TimetableImportResponse,
   Timer,
+  TimerPart,
   DayPart
 } from './types';
 
@@ -173,6 +174,7 @@ export const api = {
 
   timerGet: () => call<Timer>('timer.get'),
   timerStart: () => call<Timer>('timer.start'),
+  timerSelect: (part: TimerPart) => call<Timer>('timer.select', { part }),
   timerPause: () => call<Timer>('timer.pause'),
   timerResetPhase: () => call<Timer>('timer.resetPhase'),
 

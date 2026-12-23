@@ -6,7 +6,7 @@ use self_manager_core::error::ErrorCode;
 use self_manager_core::goals::GoalLevel;
 use self_manager_core::penalties::PenaltyState;
 use self_manager_core::platform::{FakeAlarm, FakeClock, FakeFiles, Platform};
-use self_manager_core::pomodoro::{SmallTaskPatch, TimerPhase, TimerStatus};
+use self_manager_core::pomodoro::{SmallTaskPatch, TimerPart, TimerPhase, TimerStatus};
 use self_manager_core::service::CoreService;
 use self_manager_core::settings::{SettingsPatch, TimerMode};
 use self_manager_core::tasks::{Quadrant, TaskPatch};
@@ -429,23 +429,28 @@ async fn ac_17_missed_midnights_each_closed_once() {
 }
 
 #[tokio::test]
-async fn ac_19_continuous_run_130_minutes() {
+async fn ac_19_continuous_run_120_minutes() {
     let (svc, clock, alarm, _files) = setup().await;
     svc.small_task_create("Do not tick me").await.unwrap();
-    svc.timer_start().await.unwrap();
+    let t = svc.timer_start().await.unwrap();
+    assert_eq!((t.phase, t.cycle, t.remaining_ms), (Some(TimerPhase::Work), 1, 25 * 60_000));
 
-    clock.advance_ms(130 * 60_000);
+    clock.advance_ms(120 * 60_000);
     let timer = svc.timer_get().await.unwrap();
     assert_eq!(timer.status, TimerStatus::Idle);
     assert_eq!(timer.sessions_today, 4);
     assert_eq!(timer.focus_minutes_today, 100);
-    assert_eq!(alarm.rings.lock().unwrap().len(), 9);
+    assert_eq!(alarm.rings.lock().unwrap().len(), 8);
     let list = svc.small_task_list().await.unwrap();
     assert_eq!(list.done, 0);
+
+    // The next run is work again, never preparation.
+    let t = svc.timer_start().await.unwrap();
+    assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Work), 1));
 }
 
 #[tokio::test]
-async fn ac_20_stepwise_stops_without_prep_repeat() {
+async fn ac_20_stepwise_stops_after_each_round() {
     let (svc, clock, _alarm, _files) = setup().await;
     svc.settings_update(SettingsPatch {
         timer_mode: Some(TimerMode::Stepwise),
@@ -455,7 +460,7 @@ async fn ac_20_stepwise_stops_without_prep_repeat() {
     .unwrap();
 
     svc.timer_start().await.unwrap();
-    clock.advance_ms((10 + 25 + 5) * 60_000);
+    clock.advance_ms((25 + 5) * 60_000);
     let t1 = svc.timer_get().await.unwrap();
     assert_eq!(t1.status, TimerStatus::Waiting);
     assert_eq!(t1.phase, Some(TimerPhase::Work));
@@ -467,9 +472,9 @@ async fn ac_20_stepwise_stops_without_prep_repeat() {
     assert_eq!(t2.cycle, 2);
 }
 
-/// A run abandoned on one day must not go on with its 25-minute phase the next morning.
+/// A run abandoned on one day must not go on where it stopped the next morning.
 #[tokio::test]
-async fn a_new_day_starts_with_preparation_again() {
+async fn a_new_day_starts_with_a_full_first_work_phase() {
     let (svc, clock, _alarm, _files) = setup().await;
 
     // Paused in the middle of a work phase.
@@ -482,23 +487,118 @@ async fn a_new_day_starts_with_preparation_again() {
     clock.set_local(2026, 12, 17, 0, 0, 0);
     assert_eq!(svc.timer_get().await.unwrap().status, TimerStatus::Idle);
     let t = svc.timer_start().await.unwrap();
-    assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Prep), 1));
-    assert_eq!(t.remaining_ms, 10 * 60_000);
+    assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Work), 1));
+    assert_eq!(t.remaining_ms, 25 * 60_000);
 
     // Waiting for the next cycle, app closed overnight: Start is the first call of the day.
     svc.settings_update(SettingsPatch { timer_mode: Some(TimerMode::Stepwise), ..Default::default() })
         .await
         .unwrap();
+    clock.set_local(2026, 12, 17, 9, 0, 0);
+    let t = svc.timer_get().await.unwrap();
+    assert_eq!((t.status, t.cycle), (TimerStatus::Waiting, 2));
     clock.set_local(2026, 12, 18, 9, 0, 0);
     let t = svc.timer_start().await.unwrap();
-    assert_eq!(t.phase, Some(TimerPhase::Prep));
+    assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Work), 1));
+
+    // Paused in the middle of a preparation.
+    svc.timer_select(TimerPart::Prep).await.unwrap();
+    svc.timer_start().await.unwrap();
+    clock.advance_ms(60_000);
+    assert_eq!(svc.timer_pause().await.unwrap().phase, Some(TimerPhase::Prep));
+    clock.set_local(2026, 12, 19, 9, 0, 0);
+    let t = svc.timer_get().await.unwrap();
+    assert_eq!((t.status, t.phase), (TimerStatus::Idle, None));
+    let t = svc.timer_start().await.unwrap();
+    assert_eq!(t.phase, Some(TimerPhase::Work));
+}
+
+#[tokio::test]
+async fn a_preparation_rings_once_and_stops() {
+    for mode in [TimerMode::Continuous, TimerMode::Stepwise] {
+        let (svc, clock, alarm, _files) = setup().await;
+        svc.settings_update(SettingsPatch { timer_mode: Some(mode), ..Default::default() })
+            .await
+            .unwrap();
+
+        let t = svc.timer_select(TimerPart::Prep).await.unwrap();
+        assert_eq!((t.status, t.phase, t.cycle), (TimerStatus::Waiting, Some(TimerPhase::Prep), 1));
+        assert_eq!((t.phase_total_ms, t.remaining_ms), (10 * 60_000, 10 * 60_000));
+        assert_eq!(t.phase_ends_at, None);
+
+        let t = svc.timer_start().await.unwrap();
+        assert_eq!((t.status, t.phase), (TimerStatus::Running, Some(TimerPhase::Prep)));
+        assert_eq!(*alarm.scheduled.lock().unwrap(), [t.phase_ends_at.unwrap()]);
+
+        // Long enough for a work phase to have ended too, had one followed.
+        clock.advance_ms(60 * 60_000);
+        let t = svc.timer_get().await.unwrap();
+        assert_eq!((t.status, t.phase, t.sessions_today), (TimerStatus::Idle, None, 0));
+        let rings = alarm.rings.lock().unwrap().clone();
+        assert_eq!(rings.len(), 1);
+        assert_eq!(rings[0].0, "Hết giờ chuẩn bị");
+
+        let t = svc.timer_start().await.unwrap();
+        assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Work), 1));
+    }
+}
+
+#[tokio::test]
+async fn switching_parts_drops_the_run_and_keeps_finished_sessions() {
+    let (svc, clock, alarm, _files) = setup().await;
+    svc.timer_start().await.unwrap();
+    // One finished session, then 10 minutes into the second work phase.
+    clock.advance_ms((25 + 5 + 10) * 60_000);
+    let running = svc.timer_get().await.unwrap();
+    assert_eq!((running.phase, running.cycle), (Some(TimerPhase::Work), 2));
+
+    // The selected part again: nothing moves, and the alarms stay.
+    let scheduled = alarm.scheduled.lock().unwrap().clone();
+    assert_eq!(svc.timer_select(TimerPart::Focus).await.unwrap(), running);
+    assert_eq!(*alarm.scheduled.lock().unwrap(), scheduled);
+
+    let t = svc.timer_select(TimerPart::Prep).await.unwrap();
+    assert_eq!((t.status, t.phase, t.cycle), (TimerStatus::Waiting, Some(TimerPhase::Prep), 1));
+    assert_eq!((t.sessions_today, t.focus_minutes_today), (1, 25));
+    assert!(alarm.scheduled.lock().unwrap().is_empty());
+
+    // Same for a running preparation, and leaving it.
+    let prep = svc.timer_start().await.unwrap();
+    assert_eq!(svc.timer_select(TimerPart::Prep).await.unwrap(), prep);
+    let t = svc.timer_select(TimerPart::Focus).await.unwrap();
+    assert_eq!((t.status, t.phase), (TimerStatus::Idle, None));
+    assert!(alarm.scheduled.lock().unwrap().is_empty());
+
+    clock.advance_ms(60 * 60_000);
+    assert_eq!(svc.timer_get().await.unwrap().sessions_today, 1);
+}
+
+#[tokio::test]
+async fn a_preparation_of_zero_minutes_cannot_run() {
+    let set_prep = |m| SettingsPatch { prep_minutes: Some(m), ..Default::default() };
+    let (svc, _clock, _alarm, _files) = setup().await;
+
+    // Set to 0 while picked, or back at its full length.
+    svc.timer_select(TimerPart::Prep).await.unwrap();
+    svc.settings_update(set_prep(0)).await.unwrap();
+    assert_eq!(svc.timer_get().await.unwrap().status, TimerStatus::Idle);
+
+    svc.settings_update(set_prep(3)).await.unwrap();
+    svc.timer_select(TimerPart::Prep).await.unwrap();
+    svc.timer_start().await.unwrap();
+    svc.timer_reset_phase().await.unwrap();
+    svc.settings_update(set_prep(0)).await.unwrap();
+    assert_eq!(svc.timer_get().await.unwrap().status, TimerStatus::Idle);
+
+    let err = svc.timer_select(TimerPart::Prep).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+    assert_eq!(svc.timer_start().await.unwrap().phase, Some(TimerPhase::Work));
 }
 
 #[tokio::test]
 async fn a_phase_running_over_midnight_goes_on() {
     let (svc, clock, _alarm, _files) = setup().await;
     svc.settings_update(SettingsPatch {
-        prep_minutes: Some(0),
         timer_mode: Some(TimerMode::Stepwise),
         ..Default::default()
     })
@@ -519,12 +619,6 @@ async fn a_phase_running_over_midnight_goes_on() {
 #[tokio::test]
 async fn ac_21_reset_phase_records_nothing() {
     let (svc, clock, _alarm, _files) = setup().await;
-    svc.settings_update(SettingsPatch {
-        prep_minutes: Some(0),
-        ..Default::default()
-    })
-    .await
-    .unwrap();
     svc.timer_start().await.unwrap();
     clock.advance_ms(1000);
     let t = svc.timer_reset_phase().await.unwrap();
@@ -543,7 +637,6 @@ async fn ac_23_and_ac_24_current_task_and_5_of_4() {
     assert_eq!(l2.current_id.as_deref(), Some(id_a.as_str()));
 
     svc.settings_update(SettingsPatch {
-        prep_minutes: Some(0),
         default_reward_pomodoro: Some(Some("Game 1h".into())),
         ..Default::default()
     })

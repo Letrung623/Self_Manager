@@ -5,7 +5,7 @@ related: [architecture.md, data-model.md]
 ---
 # Tra cứu command
 
-Có **85** command trong `invoke_handler` của [`lib.rs`](../../crates/app/src/lib.rs), tất cả định
+Có **101** command trong `invoke_handler` của [`lib.rs`](../../crates/app/src/lib.rs), tất cả định
 nghĩa trong [`commands.rs`](../../crates/app/src/commands.rs). Đây là bảng tra cứu; luật và lỗi chi
 tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 
@@ -49,7 +49,8 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 | `smallTask.reorder` | | `id`, `after_id` (null = lên đầu) | `SmallTaskList` | Đổi thứ tự | [pomodoro](features/pomodoro.md) |
 | `smallTask.delete` | | `id` | `SmallTaskList` | Xoá mềm | [pomodoro](features/pomodoro.md) |
 | `timer.get` | | — | `Timer` | Trạng thái đồng hồ (đối chiếu giờ, có thể phát `timer_phase_ended`) | [pomodoro](features/pomodoro.md) |
-| `timer.start` | | — | `Timer` | Bắt đầu / tiếp tục | [pomodoro](features/pomodoro.md) |
+| `timer.start` | | — | `Timer` | Bắt đầu / tiếp tục phần đang chọn; từ idle là pha làm | [pomodoro](features/pomodoro.md) |
+| `timer.select` | | `part` (`prep` / `focus`) | `Timer` | Chọn đồng hồ Chuẩn bị hoặc Làm + Nghỉ; đổi thì bỏ pha dở, không tính phiên | [pomodoro](features/pomodoro.md) |
 | `timer.pause` | | — | `Timer` | Tạm dừng | [pomodoro](features/pomodoro.md) |
 | `timer.resetPhase` | | — | `Timer` | Làm lại pha hiện tại | [pomodoro](features/pomodoro.md) |
 

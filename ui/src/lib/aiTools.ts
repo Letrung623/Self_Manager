@@ -14,6 +14,7 @@ const LABELS: Record<string, string> = {
   reorder_small_task: 'đã đổi thứ tự việc nhỏ',
   delete_small_task: 'đã xóa một việc nhỏ',
   start_timer: 'đã chạy Pomodoro',
+  select_timer_part: 'đã đổi phần Pomodoro',
   pause_timer: 'đã tạm dừng Pomodoro',
   reset_timer_phase: 'đã quay lại đầu phiên Pomodoro',
   create_timetable: 'đã tạo một thời khóa biểu',

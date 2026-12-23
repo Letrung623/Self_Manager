@@ -102,6 +102,8 @@ export interface SmallTaskList {
   reward_text: string | null;
 }
 
+export type TimerPart = 'prep' | 'focus';
+
 export interface Timer {
   status: 'idle' | 'running' | 'paused' | 'waiting';
   phase: 'prep' | 'work' | 'rest' | null;

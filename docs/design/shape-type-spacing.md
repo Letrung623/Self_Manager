@@ -28,7 +28,8 @@ Gốc: `body { font-size: 15px; line-height: 1.5 }`. Tiêu đề `line-height: 1
 | Số Pomodoro | 62px (50px ≤ 900px) | 800, `letter-spacing: -0.04em` | `.so-lon` |
 | Ngày trong nhật ký | 34px | 800 | `.trang-vo-ngay .so` |
 | Tiêu đề trang `h1` | 26px (22px ≤ 900px; 24px trên điện thoại) | 800, `letter-spacing: -0.02em` | `.tieu-de-trang h1`, `.tieu-de h1` |
-| Số PIN, ô số phiên | 22px | 700–800 | `.ban-phim button`, `.phien-so input` |
+| Số PIN | 22px | 700 | `.ban-phim button` |
+| Ô số phút Pomodoro | 30px (điện thoại 24px) | 800 | `.phien-so input` |
 | Tiêu đề thẻ/hộp thoại `h2` | 18px (sheet: 19px) | 700 (sheet: 800) | `.the-tieu-de h2`, `.o-bat-len-dau h2` |
 | Tên logo, mục tiêu năm | 17px | 800 | `.logo-chu`, `.muc-nam` |
 | Chữ thường, `h3` | 15px | 400 / `h3` 700 | `body`, `.o-ma-tran-dau h3` |

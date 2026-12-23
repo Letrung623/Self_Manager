@@ -49,9 +49,9 @@ cáo lỗi (chọn nơi lưu), nhập TKB từ file (chọn file). AI chỉ nh�
   Khác `WIRE_VERSION`: trả `{ok:false, error:"version"}` để bridge báo cập nhật.
 - **BR-MCP-03 Giới hạn.** Tối đa 8 bridge cùng lúc (thứ 9 nhận "bận"); dòng ≤ 1 MB (dài hơn: đóng kết nối); 20 yêu cầu/giây mỗi
   kết nối (vượt thì chậm lại); mỗi lệnh tối đa 10 s (lỗi `-32001`) ([`host.rs`](../../../crates/app/src/mcp/host.rs)).
-- **BR-MCP-04 Danh sách tool cố định** ([`tools.rs`](../../../crates/app/src/mcp/tools.rs)), 46 tool, mỗi tool gọi đúng một hàm
+- **BR-MCP-04 Danh sách tool cố định** ([`tools.rs`](../../../crates/app/src/mcp/tools.rs)), 47 tool, mỗi tool gọi đúng một hàm
   `CoreService` nên mọi quy tắc của app áp dụng y như trên UI. Đọc/thêm/sửa/xoá được: Actually Output (kể cả chịu phạt), Pomodoro
-  (kể cả đồng hồ), Thời khoá biểu và đầu việc, Lộ trình, Mục tiêu, cài đặt chung (trừ `first_launch_done`). Tên không có trong
+  (kể cả đồng hồ và chọn phần Chuẩn bị / Làm + Nghỉ), Thời khoá biểu và đầu việc, Lộ trình, Mục tiêu, cài đặt chung (trừ `first_launch_done`). Tên không có trong
   danh sách → lỗi JSON-RPC `-32602`. Tham số lạ bị từ chối (`deny_unknown_fields`).
 - **BR-MCP-05 Vùng cấm.** Không có tool nào cho: nhật ký (kể cả PIN, mã khôi phục), khoá API và AI trên máy, ghép máy/đồng bộ/đổi tên
   máy, kết nối app AI, mở link của việc, nhập TKB bằng ảnh. Test `no_tool_reaches_a_forbidden_area` giữ điều này.

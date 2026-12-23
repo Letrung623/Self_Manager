@@ -9,7 +9,7 @@ use self_manager_core::errlog::{self, ErrorEvent, ErrorLog, ErrorSource};
 use self_manager_core::error::{AppError, AppResult, ErrorCode};
 use self_manager_core::goals::{Goal, GoalLevel};
 use self_manager_core::penalties::Penalty;
-use self_manager_core::pomodoro::{SmallTaskList, SmallTaskPatch, Timer};
+use self_manager_core::pomodoro::{SmallTaskList, SmallTaskPatch, Timer, TimerPart};
 use self_manager_core::roadmap::{Placement, RoadmapListResponse, RoadmapSaveResponse};
 use self_manager_core::service::CoreService;
 use self_manager_core::settings::{AppState, Settings, SettingsPatch, SyncStatus};
@@ -117,6 +117,12 @@ pub struct SmallTaskSetDoneInput {
 pub struct SmallTaskReorderInput {
     pub id: String,
     pub after_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimerSelectInput {
+    pub part: TimerPart,
 }
 
 #[derive(Debug, Deserialize)]
@@ -350,6 +356,14 @@ pub async fn smallTask_delete(
 #[tauri::command]
 pub async fn timer_start(state: State<'_, AppCoreState>) -> Result<Timer, AppError> {
     state.svc.timer_start().await
+}
+
+#[tauri::command]
+pub async fn timer_select(
+    state: State<'_, AppCoreState>,
+    input: TimerSelectInput,
+) -> Result<Timer, AppError> {
+    state.svc.timer_select(input.part).await
 }
 
 #[tauri::command]
@@ -1116,6 +1130,10 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
         "timer.start" => {
             let _: EmptyInput = parse_input(input, "input")?;
             to_val(serde_json::to_value(svc.timer_start().await?))
+        }
+        "timer.select" => {
+            let inp: TimerSelectInput = parse_input(input, "part")?;
+            to_val(serde_json::to_value(svc.timer_select(inp.part).await?))
         }
         "timer.pause" => {
             let _: EmptyInput = parse_input(input, "input")?;
