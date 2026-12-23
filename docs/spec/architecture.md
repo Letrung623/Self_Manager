@@ -94,8 +94,8 @@ Nằm trong `crates/app/gen/android/app/src/main/java/app/selfmanager/android/`:
 
 | File | Vai trò |
 |---|---|
-| `MainActivity.kt` | `TauriActivity`, bật edge-to-edge |
-| `PhonePlugin.kt` | Plugin `phone`: `showWidget` (lưu snapshot JSON cho widget), `backgroundSync` (bật/tắt `SyncService`) |
+| `MainActivity.kt` | `TauriActivity`, bật edge-to-edge; `SystemBars` đặt màu biểu tượng thanh hệ thống theo giao diện |
+| `PhonePlugin.kt` | Plugin `phone`: `showWidget` (lưu snapshot JSON cho widget), `systemBars` (nền trang tối hay sáng), `backgroundSync` (bật/tắt `SyncService`) |
 | `SyncService.kt` | Foreground service giữ wake lock và Wi-Fi lock để vòng sync Rust sống khi tắt màn hình; không tự làm việc gì, `START_NOT_STICKY` |
 | `MatrixWidget.kt` | Hai widget màn hình chính (`MatrixWidgetLarge`, `MatrixWidgetSmall`) vẽ từ snapshot trong SharedPreferences |
 | `SelfUpdatePlugin.kt` | Plugin `self-update`: `canInstall`, `requestInstallPermission`, `unmetered`, `install` |

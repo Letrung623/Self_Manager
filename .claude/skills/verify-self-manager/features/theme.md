@@ -38,6 +38,11 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed, studi
   Result: only a preview. A theme with a wrong value shows `File giao diện không hợp lệ: …` and changes nothing.
 - **Proof.** Screenshots of the studio and of two pages, plus the DB rows, in `target/verify-evidence/theme/`.
 
+## On Android
+
+- The clock and battery icons turn light on a dark look and dark on a light one, whatever `adb shell cmd uimode night yes|no` says. Prove with `screencap`, also after `am force-stop` and a new start.
+- `playwright-cli` catches the file chooser. To see Android's own picker, `detach` and tap `Thêm ảnh`, `Nhập từ file` or `Xuất ra file` with `adb shell input tap` (centres from `uiautomator dump`). `Xuất ra file` can be driven this way.
+
 ## Gotchas
 
 - The `[data-id=cd-giao-dien-khoi-phuc]` button resets one device's look; Ctrl+Alt+0 works from any page.

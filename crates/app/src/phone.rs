@@ -3,6 +3,8 @@
 
 use self_manager_core::settings::SyncStatus;
 use self_manager_core::tasks::{Task, TaskListResponse};
+use self_manager_core::theme::color::Color;
+use self_manager_core::theme::Look;
 use serde::Serialize;
 
 pub const META_BACKGROUND_SYNC: &str = "background_sync";
@@ -52,12 +54,18 @@ pub fn snapshot(today: String, tasks: &TaskListResponse, sessions_today: i64, sy
     }
 }
 
+/// Whether the page behind the status bar is dark. The app's own look is light.
+pub fn dark_page(look: Option<&Look>) -> bool {
+    look.and_then(|l| Color::parse(&l.theme.colors.background)).is_some_and(Color::is_dark)
+}
+
 #[cfg(target_os = "android")]
 pub mod android {
     use std::sync::Arc;
     use std::time::Duration;
 
     use self_manager_core::service::CoreService;
+    use self_manager_core::theme::Device;
     use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
     use tauri::{AppHandle, Listener, Manager, Wry};
     use tokio::sync::Notify;
@@ -107,6 +115,27 @@ pub mod android {
                 changed.notified().await;
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 let _ = push_widget(&app, &svc).await;
+            }
+        });
+    }
+
+    /// Keeps the clock and battery icons readable on the phone's look, also when it arrives by sync.
+    pub fn watch_look(app: AppHandle, svc: Arc<CoreService>) {
+        let changed = Arc::new(Notify::new());
+        {
+            let changed = changed.clone();
+            app.listen_any("data_changed", move |_| changed.notify_one());
+        }
+        changed.notify_one();
+        tauri::async_runtime::spawn(async move {
+            let mut shown = None;
+            loop {
+                changed.notified().await;
+                let Ok(state) = svc.theme_get(Device::Phone).await else { continue };
+                let dark = dark_page(state.look.as_ref());
+                if shown != Some(dark) && ask(&app, "systemBars", serde_json::json!({ "dark_page": dark })).await.is_ok() {
+                    shown = Some(dark);
+                }
             }
         });
     }
@@ -189,6 +218,22 @@ mod tests {
             connected: false,
             last_synced_at,
         }
+    }
+
+    #[test]
+    fn a_dark_look_asks_for_light_system_icons() {
+        let look = |name: &str| {
+            let theme = self_manager_core::theme::presets::all()
+                .into_iter()
+                .find(|t| t["meta"]["name"] == name)
+                .and_then(|t| self_manager_core::theme::Theme::read(&t, self_manager_core::theme::Device::Phone, &[]).ok());
+            Look::from(theme.expect("a sample"))
+        };
+        assert!(!dark_page(None));
+        assert!(!dark_page(Some(&look("Mộng mơ"))));
+        assert!(!dark_page(Some(&look("Tối giản"))));
+        assert!(dark_page(Some(&look("Hacker"))));
+        assert!(dark_page(Some(&look("Đêm yên"))));
     }
 
     #[test]

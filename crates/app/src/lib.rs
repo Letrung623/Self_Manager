@@ -163,6 +163,8 @@ pub fn run() {
             #[cfg(target_os = "android")]
             crate::phone::android::watch_widget(handle.clone(), svc.clone());
             #[cfg(target_os = "android")]
+            crate::phone::android::watch_look(handle.clone(), svc.clone());
+            #[cfg(target_os = "android")]
             crate::phone::android::watch_pairing(handle.clone(), svc.clone());
 
             let svc_sync = svc.clone();

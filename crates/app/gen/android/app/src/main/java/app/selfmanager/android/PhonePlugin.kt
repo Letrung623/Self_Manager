@@ -20,6 +20,12 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun systemBars(invoke: Invoke) {
+    SystemBars.save(activity, invoke.getArgs().optBoolean("dark_page"))
+    invoke.resolve()
+  }
+
+  @Command
   fun backgroundSync(invoke: Invoke) {
     val context = activity.applicationContext
     val intent = Intent(context, SyncService::class.java)

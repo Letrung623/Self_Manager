@@ -38,7 +38,8 @@ nghiệp vụ của từng tính năng nằm ở file tính năng đó.
     `o-ten-chao`, "Bỏ qua" / "Bắt đầu" (xem [settings.md](settings.md)).
   - Toast nổi ở đáy, trên thanh tab.
 - Toàn màn hình tràn viền: `MainActivity` gọi `enableEdgeToEdge()`, UI thêm `viewport-fit=cover` và
-  đệm `env(safe-area-inset-*)`.
+  đệm `env(safe-area-inset-*)`. Giờ, pin và thanh điều hướng đổi trắng/đen theo màu nền của giao diện điện thoại
+  ([`watch_look`](../../../crates/app/src/phone.rs) → `PhonePlugin.systemBars`), không theo chế độ tối của máy.
 
 ### Tab Actually Output ([`TodayScreen.svelte`](../../../ui/src/mobile/TodayScreen.svelte))
 
@@ -155,7 +156,7 @@ bắt đầu theo dõi widget → bật sync engine nếu đã ghép.
 | `backgroundSync.set {enabled}` | Android: ghi meta + bật/tắt service |
 | `app.state` | `platform` (`windows`/`android`) quyết định bố cục |
 
-Lệnh plugin native (không gọi từ UI): `phone|showWidget`, `phone|backgroundSync`; plugin
+Lệnh plugin native (không gọi từ UI): `phone|showWidget`, `phone|systemBars`, `phone|backgroundSync`; plugin
 `self-update` xem [update-errlog.md](update-errlog.md).
 
 ## Giao diện
