@@ -35,7 +35,7 @@ Một app gom đủ thứ bạn cần để làm việc có kỷ luật:
 
 - Dữ liệu chỉ nằm trên máy của bạn (và các máy bạn tự ghép với nhau). Không có máy chủ, không cloud.
 - Không cần tài khoản, không đăng nhập, không quảng cáo, không thu thập thông tin sử dụng.
-- App chỉ dùng mạng khi bạn chủ động: đồng bộ giữa các máy cùng Wi-Fi, tự cập nhật (Android, nếu bạn bật),
+- App chỉ dùng mạng để tìm và tải bản mới từ GitHub (Windows bật sẵn, tắt được; Android tắt sẵn), đồng bộ giữa các máy cùng Wi-Fi,
   và đọc ảnh lịch bằng AI (nếu bạn cài đặt).
 - Nhật ký được mã hóa. AI không bao giờ đọc nhật ký.
 - Miễn phí.
@@ -311,12 +311,16 @@ File có đuôi `.smbackup` và được mã hóa bằng mật khẩu đó.
 Khôi phục là **gộp**: dữ liệu mới hơn trên máy không bị xóa. Trên máy mới, sau khi khôi phục, nhật ký cần mã khôi phục để mở lần đầu.
 Khóa API của AI không nằm trong bản sao lưu, phải nhập lại.
 
+**Trên Windows, app còn tự giữ một bản sao mỗi ngày** (7 bản mới nhất) ở `%LOCALAPPDATA%\Self Manager Backups`. Gỡ app không xóa thư mục này.
+Nếu mất dữ liệu: tắt app hẳn (chuột phải biểu tượng ở khay → "Thoát"), vào `%APPDATA%\app.selfmanager.desktop`, chuyển các file `selfmanager.db*`
+ra chỗ khác, chép bản sao mới nhất vào và đổi tên thành `selfmanager.db`. Các bản sao này không có mật khẩu (nhật ký bên trong vẫn được mã hóa).
+
 ### Cập nhật
 
 | Nền tảng | Cách lên bản mới |
 |---|---|
 | **Android** | "Cài đặt" → "Cập nhật ứng dụng" → bật "Tự cập nhật phiên bản mới" (mặc định tắt). Cho phép "Cài ứng dụng không rõ nguồn gốc" khi được hỏi. Mỗi ngày một lần, khi mở app và đang dùng Wi-Fi, app tự tìm và cài bản mới |
-| **Windows** | **Chưa có tự cập nhật.** Thỉnh thoảng vào trang phát hành, tải bộ cài mới và chạy đè lên. Dữ liệu được giữ nguyên |
+| **Windows** | Từ bản 0.4.2, app tự tải bản mới rồi báo ở góc màn hình. Bấm "Cập nhật" là app cài và tự mở lại, dữ liệu giữ nguyên. Bản cũ hơn: tải bộ cài mới một lần và chạy đè lên. Tắt hoặc kiểm tra ngay ở "Cài đặt" → "Cập nhật ứng dụng" |
 
 Khi đã ghép máy, nên cập nhật tất cả máy lên cùng phiên bản.
 
@@ -363,7 +367,6 @@ App gộp theo từng phần: phần nào sửa sau thì giữ phần đó. Nh�
 
 ### Hạn chế đã biết của bản 0.3.0
 
-- Windows chưa tự cập nhật.
 - Trên Android, sao lưu/khôi phục và đọc ảnh bằng AI có thể chưa chạy ổn. Nếu gặp lỗi, hãy làm trên máy tính.
 - Nút Back của Android chưa đóng được hộp thoại; dùng nút ✕ hoặc "Hủy".
 - Hình phạt Pomodoro phát sinh lúc nửa đêm chỉ hiện khi bạn mở trang Actually Output.

@@ -9,6 +9,7 @@
   import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
 
   import AreaIcon from './components/AreaIcon.svelte';
+  import UpdateNotice from './components/UpdateNotice.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import ActuallyOutputPage from './pages/ActuallyOutputPage.svelte';
   import PomodoroPage from './pages/PomodoroPage.svelte';
@@ -58,6 +59,7 @@
   let sessionsToday = $state(0);
 
   let welcomeOpen = $state(false);
+  let timerRunning = $state(true);
   let welcomeName = $state('');
 
   let diaryRef = $state<DiaryPage | undefined>(undefined);
@@ -79,6 +81,7 @@
       settings = s;
       sync = sy;
       sessionsToday = tm.sessions_today;
+      timerRunning = tm.status === 'running';
       if (!s.first_launch_done && !welcomeOpen) {
         welcomeName = s.owner_name ?? '';
         welcomeOpen = true;
@@ -342,6 +345,8 @@
     </div>
   </div>
 {/if}
+
+<UpdateNotice hold={timerRunning || welcomeOpen} beforeInstall={async () => { await diaryRef?.flushAndLock(); }} />
 
 {#if toastState.visible}
   <div class="thong-bao-nho" role="status">{toastState.message}</div>

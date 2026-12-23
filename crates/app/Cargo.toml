@@ -36,6 +36,7 @@ self_manager_mcp = { path = "../mcp" }
 tauri-plugin-single-instance = "2.5.5"
 keyring = { version = "4.2.0", features = ["windows-native-keyring-store"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Media_Audio", "Win32_Foundation", "Win32_System_SystemInformation", "Wdk_System_SystemServices"] }
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # Secrets: keyring-core entries kept in app-private SharedPreferences, encrypted with an

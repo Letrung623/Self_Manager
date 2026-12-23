@@ -123,7 +123,7 @@ Chỉ mục: mỗi bảng có chỉ mục `local_seq`; thêm `goal(parent_id, po
 | `hlc_wall` | `make_stamp`, `observe_stamp_wall` | Phần wall lớn nhất đã thấy |
 | `sync_port` | `sync/engine.rs` | Cổng TCP lần trước, để giữ cổng ổn định |
 | `ai_agent` | `ai.chooseAgent` | AI cài sẵn đã chọn (mỗi máy khác nhau nên không sync) |
-| `auto_update`, `auto_update_checked_at`, `auto_update_last` | `update.rs` (Android) | Công tắc tự cập nhật, lần kiểm tra cuối, kết quả cuối |
+| `auto_update`, `auto_update_checked_at`, `auto_update_last` | `update.rs`, `update/windows.rs` | Công tắc tự cập nhật; lần kiểm tra cuối và kết quả cuối (chỉ Android) |
 | `background_sync` | `phone.rs` (Android) | Công tắc đồng bộ nền `on`/`off` |
 | `mcp_link:<app>` | tự kết nối (Windows) | `1` = đã từng kết nối, không báo lại |
 

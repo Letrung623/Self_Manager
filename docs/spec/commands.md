@@ -154,8 +154,10 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 |---|---|---|---|---|---|
 | `backgroundSync.status` | | — | `BackgroundSyncStatus` `{ available, enabled }` | Công tắc đồng bộ nền. Windows: `available: false` | [mobile-android](features/mobile-android.md) |
 | `backgroundSync.set` | | `enabled` | `BackgroundSyncStatus` | Bật/tắt `SyncService`. Windows: không làm gì | [mobile-android](features/mobile-android.md) |
-| `update.status` | | — | `UpdateStatus` `{ available, enabled, version }` | Tự cập nhật. Windows: `available: false` | [update-errlog](features/update-errlog.md) |
-| `update.set` | | `enabled` | `UpdateStatus` | Bật/tắt tự cập nhật (Android xin quyền cài APK). Windows: không làm gì | [update-errlog](features/update-errlog.md) |
+| `update.status` | | — | `UpdateStatus` `{ available, enabled, version, can_check, ready_version }` | Trạng thái tự cập nhật | [update-errlog](features/update-errlog.md) |
+| `update.set` | | `enabled` | `UpdateStatus` | Bật/tắt tự cập nhật (Android xin quyền cài APK) | [update-errlog](features/update-errlog.md) |
+| `update.check` | | — | `UpdateStatus` | Windows: kiểm và tải bản mới ngay | [update-errlog](features/update-errlog.md) |
+| `update.install` | | — | — | Windows: sao dữ liệu, chạy bộ cài, thoát app. Android: `UNSUPPORTED` | [update-errlog](features/update-errlog.md) |
 | `errors.record` | | `source` (`command`/`ui`), `command?`, `code?`, `reason?`, `location?` | `{}` | Ghi một dòng nhật ký lỗi; trường sai mẫu bị bỏ, trường lạ làm từ chối cả bản ghi | [update-errlog](features/update-errlog.md) |
 | `errors.export` | | `destination` (đường dẫn hoặc URI `content://`) | `{}` | Ghi báo cáo lỗi dạng chữ | [update-errlog](features/update-errlog.md) |
 
@@ -192,7 +194,8 @@ Chỉ trang gọi được; không có tool MCP nào tới các lệnh này (BR-
 
 | Lệnh | Windows | Android |
 |---|---|---|
-| `update.*`, `backgroundSync.*` | Trả `available: false`, không làm gì | Hoạt động |
+| `backgroundSync.*` | Trả `available: false`, không làm gì | Hoạt động |
+| `update.*` | Tải sẵn, cài khi người dùng bấm | Tự cài; `update.check` không làm gì, `update.install` `UNSUPPORTED` |
 | `ai.agents`, `ai.chooseAgent`, `timetable.importAgent` | Hoạt động | Không có AI cài sẵn: `supported_here: false`; chọn/chạy thì `UNSUPPORTED` `agents_unavailable` |
 | `system.openSettings` | 3 loại | Luôn `UNSUPPORTED` |
 | `timetable.import` PDF | Dùng `pdfium.dll` đi kèm | Không đóng gói pdfium (`tauri.android.conf.json` đặt `resources: []`), đọc PDF lỗi `UNSUPPORTED` `reading_library_missing` |
@@ -222,6 +225,7 @@ Ngoài command của app, UI còn gọi plugin Tauri: `dialog` (`open`, `save` q
 | `day_changed` | `{ today: "YYYY-MM-DD" }` | Đóng sổ ngày cũ (scheduler, `smallTask.list`) | Vỏ desktop, TKB, Lịch (mobile); widget Android |
 | `diary_locked` | `{ reason: "user" \| "background" \| "keys_changed" }` | Nhật ký đang mở bị khoá | Trang Nhật ký |
 | `sync_status_changed` | `{ status: SyncStatus }` | Trạng thái sync đổi | Vỏ desktop (chip đồng bộ), Cài đặt |
+| `update_ready` | `{ version }` | Đã tải xong bản mới (Windows) | Vỏ desktop, Cài đặt |
 | `ai_activity` | `{ client, tool, ok }` | App AI vừa gọi một tool ghi/xoá/hộp thoại qua MCP (Windows) | Vỏ desktop (toast) |
 | `ai_dialog_request` | `{ dialog: "backup_export" \| "backup_restore" \| "error_report" \| "timetable_import", client }` | Tool `ask_user_to_*` (Windows), sau khi đưa cửa sổ lên trước | Vỏ desktop → Cài đặt / Thời khoá biểu |
 | `ai_app_linked` | `{ linked, restart }` (danh sách tên app) | App vừa tự kết nối với app AI ([mcp](features/mcp.md) BR-MCP-11) | `App.svelte` (toast) |

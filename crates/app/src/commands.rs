@@ -762,14 +762,30 @@ pub async fn update_status(
 ) -> Result<crate::update::UpdateStatus, AppError> {
     #[cfg(target_os = "android")]
     return Ok(crate::update::android::status(&app, &state.svc).await);
-    #[cfg(not(target_os = "android"))]
+    #[cfg(windows)]
+    crate::update::windows::status(&app, &state.svc).await
+}
+
+/// Looks for a new version now and downloads it. Android checks by itself.
+#[tauri::command]
+pub async fn update_check(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+) -> Result<crate::update::UpdateStatus, AppError> {
+    #[cfg(windows)]
+    crate::update::windows::check(&app).await?;
+    update_status(app, state).await
+}
+
+/// On success the app ends and the installer opens the new version.
+#[tauri::command]
+pub async fn update_install(app: tauri::AppHandle, state: State<'_, AppCoreState>) -> Result<(), AppError> {
+    #[cfg(windows)]
+    return crate::update::windows::install(&app, &state.svc).await;
+    #[cfg(not(windows))]
     {
-        let _ = &state;
-        Ok(crate::update::UpdateStatus {
-            available: false,
-            enabled: false,
-            version: app.package_info().version.to_string(),
-        })
+        let _ = (app, state);
+        Err(AppError::unsupported("Máy này không cài bản mới từ đây", "update_install_unsupported"))
     }
 }
 
@@ -786,11 +802,8 @@ pub async fn update_set(
 ) -> Result<crate::update::UpdateStatus, AppError> {
     #[cfg(target_os = "android")]
     return Ok(crate::update::android::set_enabled(&app, &state.svc, input.enabled).await);
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = input.enabled;
-        update_status(app, state).await
-    }
+    #[cfg(windows)]
+    crate::update::windows::set_enabled(&app, &state.svc, input.enabled).await
 }
 
 #[tauri::command]

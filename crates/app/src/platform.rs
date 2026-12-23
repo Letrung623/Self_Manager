@@ -31,9 +31,9 @@ pub fn init_secret_store() -> Result<(), String> {
 }
 
 fn keyring_service() -> String {
-    match std::env::var("SELF_MANAGER_TEST_DIR") {
-        Ok(dir) if cfg!(debug_assertions) => format!("{KEYRING_SERVICE}.test.{dir}"),
-        _ => KEYRING_SERVICE.to_string(),
+    match crate::test_data_dir() {
+        Some(dir) => format!("{KEYRING_SERVICE}.test.{}", dir.display()),
+        None => KEYRING_SERVICE.to_string(),
     }
 }
 

@@ -77,6 +77,52 @@ fn backup_before_migration(db_path: &Path) -> AppResult<()> {
     Ok(())
 }
 
+const DAILY_COPIES_KEPT: usize = 7;
+
+/// Keeps a copy of the database per day in `dir`, the newest seven. An empty database is not
+/// copied, so after a loss it cannot push the good copies out. Returns whether a copy was made.
+pub async fn daily_copy(pool: &SqlitePool, dir: &Path, today: &str, again: bool) -> AppResult<bool> {
+    let failed = |e: std::io::Error| {
+        crate::error::AppError::io(format!("Không lưu được bản sao hằng ngày: {e}"), "daily_copy_failed")
+    };
+    let copy = dir.join(format!("selfmanager-{today}.db"));
+    if copy.exists() && !again {
+        return Ok(false);
+    }
+    let (has_data,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM task) OR EXISTS (SELECT 1 FROM small_task) OR EXISTS (SELECT 1 FROM event)
+             OR EXISTS (SELECT 1 FROM goal) OR EXISTS (SELECT 1 FROM roadmap_item) OR EXISTS (SELECT 1 FROM diary_entry)",
+    )
+    .fetch_one(pool)
+    .await?;
+    if !has_data {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(dir).map_err(failed)?;
+    // VACUUM INTO writes a consistent copy of a live database, but only to a new file.
+    let part = copy.with_extension("part");
+    if part.exists() {
+        std::fs::remove_file(&part).map_err(failed)?;
+    }
+    sqlx::query("VACUUM INTO ?").bind(part.to_string_lossy().into_owned()).execute(pool).await?;
+    std::fs::rename(&part, &copy).map_err(failed)?;
+
+    let mut copies: Vec<_> = std::fs::read_dir(dir)
+        .map_err(failed)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            name.starts_with("selfmanager-") && name.ends_with(".db")
+        })
+        .collect();
+    copies.sort();
+    for old in copies.iter().rev().skip(DAILY_COPIES_KEPT) {
+        let _ = std::fs::remove_file(old);
+    }
+    Ok(true)
+}
+
 /// Git may check a migration out with LF or CRLF, and sqlx hashes the raw bytes. A database made
 /// by a build with the other line endings would be refused as "modified", so its recorded checksum
 /// is updated. A migration whose text really changed is still refused.

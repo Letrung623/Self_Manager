@@ -46,7 +46,14 @@ export type TransportFn = <T>(cmd: string, args?: Record<string, unknown>) => Pr
 
 let customTransport: TransportFn | null = null;
 
-export type UpdateStatus = { available: boolean; enabled: boolean; version: string };
+export type UpdateStatus = {
+  available: boolean;
+  enabled: boolean;
+  version: string;
+  /** Windows: the page may check now, and installs when the user says so. */
+  can_check: boolean;
+  ready_version: string | null;
+};
 export type BackgroundSyncStatus = { available: boolean; enabled: boolean };
 
 export function setApiTransport(fn: TransportFn | null) {
@@ -282,6 +289,9 @@ export const api = {
 
   updateStatus: () => call<UpdateStatus>('update.status'),
   updateSet: (enabled: boolean) => call<UpdateStatus>('update.set', { enabled }),
+  updateCheck: () => call<UpdateStatus>('update.check'),
+  /** On success the app closes, so this does not return. */
+  updateInstall: () => call<void>('update.install'),
 
   backgroundSyncStatus: () => call<BackgroundSyncStatus>('backgroundSync.status'),
   backgroundSyncSet: (enabled: boolean) => call<BackgroundSyncStatus>('backgroundSync.set', { enabled }),

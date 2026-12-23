@@ -1,6 +1,6 @@
 ---
-summary: Tự cập nhật bản Android từ GitHub Releases (kiểm SHA-256, chỉ host GitHub, chỉ trên Wi-Fi) và nhật ký lỗi trên máy chỉ chứa mã máy, xuất ra file báo cáo khi người dùng muốn.
-code: [crates/app/src/update.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/SelfUpdatePlugin.kt, ui/src/components/UpdateSettings.svelte, crates/core/src/errlog.rs, crates/app/src/errors.rs, crates/app/src/commands.rs, ui/src/lib/api.ts, ui/src/main.ts, ui/src/pages/SettingsPage.svelte, scripts/release-android.ps1]
+summary: Tự cập nhật từ GitHub Releases — Windows tải sẵn rồi hỏi (kiểm chữ ký), Android tự cài trên Wi-Fi (kiểm SHA-256) — bản sao dữ liệu hằng ngày trên Windows, và nhật ký lỗi trên máy chỉ chứa mã máy, xuất ra file báo cáo khi người dùng muốn.
+code: [crates/app/src/update.rs, crates/app/src/update/windows.rs, crates/app/windows/hooks.nsh, crates/core/src/db.rs, ui/src/components/UpdateNotice.svelte, scripts/release-windows.ps1, crates/app/gen/android/app/src/main/java/app/selfmanager/android/SelfUpdatePlugin.kt, ui/src/components/UpdateSettings.svelte, crates/core/src/errlog.rs, crates/app/src/errors.rs, crates/app/src/commands.rs, ui/src/lib/api.ts, ui/src/main.ts, ui/src/pages/SettingsPage.svelte, scripts/release-android.ps1]
 tables: [app_meta]
 related: [mobile-android.md, settings.md, ../build-release-test.md, ../architecture.md]
 ---
@@ -15,7 +15,7 @@ related: [mobile-android.md, settings.md, ../build-release-test.md, ../architect
 
 ## Hành vi
 
-### Tự cập nhật (chỉ Android)
+### Android
 
 1. Cài đặt (điện thoại: Thêm → Cài đặt) → mục `[data-id=cd-cap-nhat]` "Cập nhật ứng dụng", chỉ hiện khi
    `update.status` trả `available: true` (Android). Công tắc `cd-cong-tac-cap-nhat` "Tự cập nhật phiên
@@ -46,9 +46,19 @@ related: [mobile-android.md, settings.md, ../build-release-test.md, ../architect
 
 ### Windows
 
-Bản Windows 0.3.0 **không** tự cập nhật: `update.status` trả `available: false`, `update.set` bỏ qua
-yêu cầu, mục "Cập nhật ứng dụng" bị ẩn. Muốn lên bản mới thì cài installer mới (xem
-[../build-release-test.md](../build-release-test.md)).
+Có từ bản 0.4.2, **mặc định bật**. Code: [`update/windows.rs`](../../../crates/app/src/update/windows.rs) trên `tauri-plugin-updater`.
+
+1. Mỗi lần mở app, rồi mỗi 24 giờ khi app còn chạy (lỗi mạng thì thử lại sau 1 giờ), app hỏi
+   `releases/latest/download/windows-latest.json`. Có bản mới thì tải ngầm bộ cài về
+   `<cache app>/updates/update-<v>.exe`; file đã có và đúng chữ ký thì không tải lại.
+2. Tải xong → event `update_ready` → vỏ desktop hiện dòng `[data-id=bao-ban-moi]` ở góc dưới phải: "Đã có bản
+   **x.y.z**", "Cập nhật" `nut-cap-nhat`, "Để sau" `nut-de-sau`
+   ([`UpdateNotice.svelte`](../../../ui/src/components/UpdateNotice.svelte)). Tự ẩn sau 15 giây; ngừng đếm khi chuột hoặc
+   focus ở trên đó. Chưa hiện khi đồng hồ Pomodoro đang chạy hoặc hộp chào mừng đang mở. Đã ẩn thì lần mở app sau mới hiện lại.
+3. "Cập nhật" → lưu và khoá nhật ký đang mở → `update.install`: đồng hồ đang chạy thì từ chối; làm mới bản sao hôm nay
+   (BR-UPD-12); chạy bộ cài với `/P /UPDATE /R`; app thoát, bộ cài cài đè rồi mở bản mới.
+4. Cài đặt → "Cập nhật ứng dụng": công tắc (tắt thì không tự kiểm và không báo), "Kiểm tra ngay" `cd-kiem-tra-ban-moi`,
+   và "Cập nhật" `cd-cai-ban-moi` khi đã có bản tải sẵn.
 
 ### Ghi lỗi
 
@@ -112,6 +122,17 @@ App AI không nhận nội dung hay đường dẫn file. Xem [mcp.md](mcp.md) B
   byte thực nhận). Kết nối: TLS với gốc tin cậy `webpki-roots`, chờ nối 15 giây, cả lượt tối đa 600 giây.
 - **BR-UPD-05** Kiểm tối đa một lần mỗi 24 giờ, chỉ lúc khởi động, chỉ trên mạng không tính cước, chỉ khi
   người dùng đã bật và app vẫn còn quyền cài.
+- **BR-UPD-10 Chữ ký (Windows).** Chỉ cài bộ cài ký bằng khoá cập nhật của chủ dự án; khoá công khai nằm trong
+  `tauri.conf.json`. `requireSignedVersion`: chữ ký phải mang đúng số phiên bản manifest đưa ra, nên không ai ép được máy
+  về một bản cũ. Bản debug chỉ cập nhật từ `http://127.0.0.1`, không bao giờ từ GitHub.
+- **BR-UPD-11 Nâng cấp không đụng dữ liệu.** Tự cập nhật chạy với `/UPDATE`, chế độ không gỡ bản cũ. Cài tay một bản khác
+  phiên bản đang có: hook `KeepDataOnUpgrade` ([`hooks.nsh`](../../../crates/app/windows/hooks.nsh)) bật cùng chế độ đó, nên chọn
+  gì ở trang "Already Installed" cũng là cài đè. Lý do: trình gỡ có ô "Delete the application data", từng làm mất dữ liệu
+  thật ngày 24/12/2026. Gỡ app từ Windows Settings thì ô đó vẫn có hiệu lực.
+- **BR-UPD-12 Bản sao hằng ngày (Windows).** Lúc mở app và mỗi giờ, [`daily_copy`](../../../crates/core/src/db.rs) ghi
+  `%LOCALAPPDATA%\Self Manager Backups\selfmanager-<YYYY-MM-DD>.db` nếu hôm nay chưa có; giữ 7 bản mới nhất. Database chưa có
+  dữ liệu thì không chép. Thư mục nằm ngoài thư mục dữ liệu nên gỡ app không xoá. File là SQLite không mã hoá như file gốc
+  (nhật ký bên trong vẫn mã hoá).
 - **BR-UPD-06 (gốc AC-61)** Nhật ký lỗi chỉ giữ token máy: `command` khớp `[a-z_.]{1,64}`, `reason` khớp
   `[a-z0-9_]{1,64}`, `location` = tên file (`[A-Za-z0-9_.-]{1,64}`) + 1–2 số (mỗi số 1–9 chữ số),
   `code` thuộc danh sách `ErrorCode`. Trường sai mẫu bị bỏ (kể cả khi đọc lại file và khi xuất báo cáo).
@@ -128,11 +149,14 @@ App AI không nhận nội dung hay đường dẫn file. Xem [mcp.md](mcp.md) B
 
 | Khoá `app_meta` | Giá trị |
 |---|---|
-| `auto_update` | `on` / `off` (chưa có = tắt) |
+| `auto_update` | `on` / `off` (chưa có = tắt trên Android, bật trên Windows) |
 | `auto_update_checked_at` | ms UTC lần tải manifest thành công gần nhất |
 | `auto_update_last` | `installing <v>`, `up to date (<v>)`, `error: <lý do>` (ví dụ `HTTP 404`, `file too large`, `downloaded APK does not match its SHA-256`, `APK address is not on GitHub`) |
 
-Lỗi tự cập nhật không hiện cho người dùng và **không** vào nhật ký lỗi; chỉ nằm ở `auto_update_last`.
+Hai khoá sau chỉ Android dùng. Windows: lỗi khi tự kiểm im lặng; khi bấm nút thì hiện toast — `IO` `update_check_failed`,
+`update_save_failed`, `update_read_failed`, `update_install_failed`; `CONFLICT` `timer_running`, `no_update_ready`.
+
+Lỗi tự cập nhật trên Android không hiện cho người dùng và **không** vào nhật ký lỗi; chỉ nằm ở `auto_update_last`.
 Lỗi xuất báo cáo: `IO` `error_report_write_failed`.
 
 ## Dữ liệu
@@ -146,8 +170,10 @@ Lỗi xuất báo cáo: `IO` `error_report_write_failed`.
 
 | Command | Input | Output |
 |---|---|---|
-| `update.status` | – | `{available, enabled, version}` |
-| `update.set` | `{enabled}` | `{available, enabled, version}` |
+| `update.status` | – | `{available, enabled, version, can_check, ready_version}` |
+| `update.set` | `{enabled}` | như trên |
+| `update.check` | – | như trên; Windows kiểm và tải ngay |
+| `update.install` | – | không trả về khi thành công (app thoát); Android `UNSUPPORTED` |
 | `errors.record` | `{source, command?, code?, reason?, location?}` | `{}` (gọi thẳng `errors_record`, không qua `call`) |
 | `errors.export` | `{destination}` | `{}` |
 
@@ -157,7 +183,7 @@ Lệnh plugin Kotlin `self-update`: `canInstall`, `requestInstallPermission`, `u
 ## Giao diện
 
 - [`UpdateSettings.svelte`](../../../ui/src/components/UpdateSettings.svelte): ẩn hoàn toàn khi
-  `available: false` (Windows). Sau khi bật/tắt, công tắc luôn đặt lại theo `enabled` core trả.
+  `available: false` (bản debug Windows). Sau khi bật/tắt, công tắc luôn đặt lại theo `enabled` core trả.
 - Mục "Báo lỗi" có trên cả desktop và điện thoại, trong [`SettingsPage.svelte`](../../../ui/src/pages/SettingsPage.svelte).
 
 ## Kiểm thử
@@ -171,7 +197,9 @@ Lệnh plugin Kotlin `self-update`: `canInstall`, `requestInstallPermission`, `u
   message, trang không ghi được panic, panic không lộ payload/tên máy).
 - UI: [`ui/src/tests/errorLog.test.ts`](../../../ui/src/tests/errorLog.test.ts) ("Error log",
   "Settings error report"); "Self-update switch" trong
-  [`ui/src/tests/mobile.test.ts`](../../../ui/src/tests/mobile.test.ts).
+  [`ui/src/tests/mobile.test.ts`](../../../ui/src/tests/mobile.test.ts);
+  [`updateNotice.test.ts`](../../../ui/src/tests/updateNotice.test.ts) (dòng báo bản mới, mục cài đặt Windows).
+- Rust: [`daily_copy.rs`](../../../crates/core/tests/daily_copy.rs) (BR-UPD-12).
 - App thật: tự cập nhật trên emulator — mục Gotchas của
   [verify phone-shell.md](../../../.claude/skills/verify-self-manager/features/phone-shell.md).
 - Phát hành: [`scripts/release-android.ps1`](../../../scripts/release-android.ps1) dựng APK ký và
