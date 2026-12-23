@@ -14,6 +14,7 @@ background for about a minute, and whenever the user leaves the Diary page.
 - `diary-at-rest` keeps the stored page unreadable in the database.
 - `diary-wrong-pin` refuses a wrong PIN with `Sai mã PIN` and counts it in `pin_attempt`.
 - `diary-recover` unlocks with the recovery code and sets a new PIN (`Quên PIN? Dùng mã khôi phục`).
+- `diary-past` lists earlier pages (`[data-id=xem-lai-nay]`) and edits one (`nut-chinh-sua-ngay-cu`, `o-sua-ngay-cu`, `nut-luu-sua-cu`). It needs a page from an earlier day, which a fresh instance does not have.
 - `diary-leave-locks` locks the diary when another page is opened from the sidebar.
 
 ## How to get to it (user POV)
@@ -57,6 +58,8 @@ Preconditions:
 - The first 4 wrong PINs cost nothing. The 5th starts a 30-second wait, and each later one doubles it, up to 1 hour (`Vui lòng đợi … giây trước khi thử lại.`). It survives a restart (`pin_attempt`, kind `pin`; recovery codes count separately under kind `recovery`). Use a fresh instance rather than waiting it out.
 - Two lock timers exist: the core locks after 60 seconds without window focus, and the page itself saves and locks 55 seconds after a window `blur` event. A window that never had focus gets no `blur`, so only the core rule applies to it.
 - Settings › `Bảo mật Nhật ký` holds `Đổi mã PIN` (`[data-id=cd-doi-pin]`) and a new recovery code (`[data-id=cd-tao-ma-khoi-phuc]`). Opening Settings from the Diary locks the diary first.
+- Reloading the page does not lock an open diary. Click `nut-khoa-lai` before a reload when the next step needs the lock screen.
+- Setup, recovery and the phone's sixth digit fit in one 60-second window only when the clicks are batched in one `playwright-cli run-code --filename=<js inside the repo>` call; one call per click takes over a minute.
 - `ciphertext` is a BLOB. Test for plain text with `instr(cast(ciphertext as text), '…')`.
 - The device secret sits in Windows Credential Manager under the debug test service name. A fresh data folder makes a new secret each run.
   Old test entries are not removed by `verify.ps1 stop`. Delete them by hand in Credential Manager if they pile up.

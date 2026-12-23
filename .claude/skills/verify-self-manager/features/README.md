@@ -35,14 +35,15 @@ Keep implementation details out. Name only user paths, handles, state, commands 
 
 | Feature | Covers | Last proven end to end |
 | --- | --- | --- |
-| [Actually Output](./actually-output.md) | quick add, drag to a quadrant with due date, cancel, detail, note on hover, done, restore | 2026-12-22 (all sub-features) |
-| [Pomodoro](./pomodoro.md) | small tasks, run, pause and resume, back to phase start, durations, tick and undo, mode | 2026-12-22 (all sub-features; `waiting` and `focus_session` need a real phase end, not driven) |
-| [Diary](./diary.md) | PIN setup, write today's page, lock, wrong PIN, unlock, lock on leaving the page, recovery code, encrypted at rest | 2026-12-22 (all sub-features; one pass with `focus`, one inside the first 60 seconds after `start`, see the Diary gotchas) |
-| [Device pairing](./device-pairing.md) | rename, QR pairing between two instances, live sync, one-sided revoke | 2026-12-22 (all sub-features) |
-| [AI picture reading setup](./ai-reading.md) | API key save, wrong PIN, delete; scan and choose installed AI | 2026-12-22 (offline paths; real AI reads not driven) |
-| [Timetable import](./timetable-import.md) | drop a file, review, activate the week, route back to import | 2026-12-22 (`tkb-drop-file`, `tkb-review`, `tkb-activate`; `tkb-manual` not driven) |
-| [Phone shell](./phone-shell.md) | phone layout, quick add, move sheet, swipe boards, drag to a board, tabs, diary on the sixth digit; Android widgets, background sync, self-update | 2026-12-22 (desktop override: layout, quick add, move sheet, tabs); 2026-12-21 (swipe, drag, sixth digit, Android-only parts on the emulator) |
-| [AI apps (MCP)](./ai-apps.md) | tools through the real bridge, refusals, timetable undo, dialog requests | 2026-12-22 (all sub-features; native pickers after a dialog request not driven) |
+| [Actually Output](./actually-output.md) | quick add, drag to a quadrant with due date, cancel, detail, note on hover, done, restore | 2026-12-23 (all sub-features) |
+| [Pomodoro](./pomodoro.md) | small tasks, run, pause and resume, back to phase start, durations, reorder, tick and undo, mode, new day | 2026-12-23 (all sub-features, the new day by editing the test database; `waiting` and `focus_session` need a real phase end, not driven) |
+| [Diary](./diary.md) | PIN setup, write today's page, lock, wrong PIN, unlock, lock on leaving the page, recovery code, encrypted at rest, past pages | 2026-12-23 (all but `diary-past`, inside the first 60 seconds after `start`, see the Diary gotchas) |
+| [Device pairing](./device-pairing.md) | rename, QR pairing between two instances, live sync, one-sided revoke | 2026-12-23 (all sub-features) |
+| [AI picture reading setup](./ai-reading.md) | API key save, model, wrong PIN, delete; scan and choose installed AI | 2026-12-23 (offline paths; real AI reads not driven) |
+| [Timetable import](./timetable-import.md) | drop a file, review, activate the week, route back to import | 2026-12-23 (`tkb-drop-file`, `tkb-review`, `tkb-activate`; `tkb-manual` not driven) |
+| [Phone shell](./phone-shell.md) | phone layout, quick add, move sheet, swipe boards, drag to a board, tabs, diary on the sixth digit; Android widgets, background sync, self-update | 2026-12-23 (desktop override: layout, quick add, move sheet, swipe, drag, tabs, sixth digit; `ph-task` not driven); 2026-12-21 (Android-only parts on the emulator) |
+| [AI apps (MCP)](./ai-apps.md) | tools through the real bridge, refusals, timetable undo, auto-connect, dialog requests | 2026-12-23 (all sub-features; native pickers after a dialog request not driven) |
+| [Own look](./theme.md) | samples, AI design, manual pickers, pictures, versions, import, reset | 2026-12-23 (all but the native export dialog; phone look on the desktop override, not on Android) |
 
 Not mapped yet: Roadmap (Lộ trình dài hạn, `menu-lo-trinh`), Goals (Mục tiêu,
 `menu-muc-tieu`), and the other Settings sections (Thưởng – Phạt, Thời gian làm

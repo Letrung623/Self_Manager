@@ -9,6 +9,8 @@ hides it to the tray and the timer keeps going; closing it while paused or idle 
 - `pomo-add-small` adds a small task to the list.
 - `pomo-run` starts the timer, and the ring counts down.
 - `pomo-pause` pauses the timer; `Chạy` resumes it.
+- `pomo-reorder` changes the order of the small tasks; the first open one is the current task (`[data-id=viec-dang-lam]`).
+- `pomo-new-day` puts a paused or waiting timer from an earlier day back to `idle`, so the next run starts with prep.
 - `pomo-tick` ticks a small task done; `nut-undo` brings it back.
 - `pomo-mode` switches between continuous (`Liền mạch`) and stepwise (`Ngắt quãng`) mode.
 - `pomo-durations` edits the phase lengths in minutes and rejects values out of range.
@@ -28,6 +30,8 @@ Preconditions:
 - **Add a small task.** Run `playwright-cli -s=a fill '[data-id=o-them-viec-nho]' 'Viết mục 3.3'`, then `playwright-cli -s=a press Enter`.
   Result: `[data-id=danh-sach-viec-nho]` holds a `group` with the text `Viết mục 3.3`.
   `verify.ps1 db "select title, repeats_daily from small_task where deleted_at is null"` returns that row.
+- **Reorder.** Add a second small task `B1`, then `playwright-cli -s=a drag '[data-id=danh-sach-viec-nho] [role=group]:has-text("B1")' '[data-id=danh-sach-viec-nho] [role=group]:has-text("Viết mục")'`.
+  Result: `[data-id=viec-dang-lam]` reads `Đang làm B1`.
 - **Run.** Run `playwright-cli -s=a click '[data-id=nut-chay]'`.
   Result: `[data-id=nut-chay]` becomes disabled and `[data-id=nut-tam-dung]` enabled.
   `verify.ps1 db "select status, phase, cycle from timer_state"` returns `running`, `prep`, `1` (the prep phase is 10 minutes by default).
@@ -54,8 +58,10 @@ Preconditions:
 - Done is stored in `daily_completion` (one row per task per day), not in `small_task`.
 - Phase lengths are in minutes (`tl-chuan-bi`, `tl-lam`, `tl-nghi`). Do not wait for a real phase to end. Prove the state change, not the full countdown.
 - A phase end plays the app's own bell sound through Windows and shows a notification. It is audible on the test machine.
-- `timer_state` is a single row (`id = 1`). Read it again after each action. Do not cache it.
+- `timer_state` is a single row (`id = 1`). Its `day` is the local date the timer last belonged to; the new-day reset compares it with today. Read it again after each action. Do not cache it.
 - `Quay lại` (`nut-quay-lai`) leaves the timer `paused` and is disabled while the timer is `idle`.
 - Stepwise mode stops in `waiting` after each rest (ring label `chờ bấm Chạy`); `Chạy` resumes it. After the fourth rest the timer returns to `idle`. Reaching these needs a real phase end.
+- The `↑` `↓` buttons of a small task show only in a window of 900 px or less. On a wide window drag the row.
+- The new-day reset cannot be reached by clicking alone. It needs a real midnight or an older `timer_state.day` in the test database; the core test `a_new_day_starts_with_preparation_again` covers the rule.
 - The small-task rows and their checkboxes have no accessible names. Use the CSS selectors above.
 - A small task's `…` button opens its options dialog `[data-id=o-viec-nho]` (rename, `vn-cong-tac-lap` repeat daily, reward, penalty, `vn-xoa` delete).

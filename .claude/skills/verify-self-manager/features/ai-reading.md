@@ -3,20 +3,22 @@
 Two Settings sections that let the Timetable page read a photo of a timetable.
 `Đọc ảnh bằng AI` stores the owner's API key, encrypted under a separate 6-digit
 AI PIN. `AI có sẵn trên máy` (laptop only) finds AI programs already installed,
-such as Claude Code, and uses one of them instead of a key.
+such as Claude Code, and uses one of them instead of a key. Whichever is set also
+designs the app's look ([theme.md](./theme.md)).
 
 ## Sub-features
 
 - `ai-key-save` saves a provider, key and AI PIN; only the last 4 characters stay readable.
+- `ai-key-model` changes the model (`[data-id=cd-ai-model]`, `[data-id=cd-ai-luu-model]`) without asking for the PIN.
 - `ai-key-wrong-pin` counts a wrong PIN in `Kiểm tra kết nối` without any network call.
 - `ai-key-delete` deletes the key (`Quên PIN / Xóa khóa`) and resets the counter.
 - `ai-local-scan` lists installed AI programs (`Tìm thấy: …`) and the supported ones not installed.
-- `ai-local-choose` picks one (`Dùng để đọc ảnh`) and stops using it (`Thôi dùng, quay lại khóa API`).
+- `ai-local-choose` picks one (`Dùng AI này`) and stops using it (`Thôi dùng, quay lại khóa API`).
 
 ## How to get to it (user POV)
 
 - Choose `Cài đặt` (`[data-id=menu-cai-dat]`), then the section `Đọc ảnh bằng AI` (`[data-id=cd-doc-anh-ai]`) or `AI có sẵn trên máy` (`[data-id=cd-ai-tren-may]`).
-- The Timetable page's `Nhập từ ảnh (AI)` card links back with `Mở Cài đặt` when neither is set.
+- The Timetable page's `Nhập từ ảnh (AI)` card links back with `Mở Cài đặt` when neither is set, or when the key has not reached this device yet.
 
 ## Driving it with playwright-cli
 
@@ -28,6 +30,7 @@ Preconditions:
   Fill `[data-id=ai-khoa]` with `sk-test-ABCD1234`, and both `[data-id=ai-pin]` and `[data-id=ai-pin-2]` with `123456`. Then click `[data-id=ai-luu-khoa]`.
   Result: `find "••••1234"` matches.
   `verify.ps1 db "select provider, key_hint, length(wrap) as wl, instr(cast(wrap as text),'ABCD1234')>0 as plain, deleted_at from ai_key"` returns `openai`, `1234`, `wl` > 0, `plain: 0`, `deleted_at: null`.
+- **Model.** Fill `[data-id=cd-ai-model]` with `gpt-test-model` and click `[data-id=cd-ai-luu-model]`. `select model from ai_key` returns it.
 - **Wrong PIN.** Click `[data-id=cd-ai-thu]`, fill `[data-id=o-thu-ai-pin]` with `000000`, and click `[data-id=o-thu-ai-gui]`.
   Result: the dialog says `Sai mã PIN AI. Còn 9 lần thử, …`, and `verify.ps1 db "select failures from ai_attempt"` returns `1`.
   Close it with `playwright-cli -s=a click 'role=dialog[name="Kiểm tra kết nối AI"] >> role=button[name="Đóng"]'`.
@@ -38,7 +41,7 @@ Preconditions:
 - **Choose.** Click `[data-id=cd-ai-chon-claude]`.
   Result: `Đang dùng: Claude Code`, and `verify.ps1 db "select value from app_meta where key='ai_agent'"` returns `claude`.
   On the Timetable import screen (route in [timetable-import.md](./timetable-import.md)), `[data-id=nhap-anh-ai-may]` reads `Đọc bằng Claude Code trên máy này`.
-- **Stop using.** Back in Settings, click `[data-id=cd-ai-bo-chon]`. The same query returns an empty string and `Chưa chọn AI trên máy` shows. The `cd-ai-chon-*` buttons are gone until the next `Quét AI trên máy`.
+- **Stop using.** Back in Settings, click `[data-id=cd-ai-bo-chon]`. The same query returns an empty string and `Chưa chọn AI trên máy` shows. The `cd-ai-chon-*` buttons are back at once if the scan is still on screen; after leaving Settings they need a new `Quét AI trên máy`.
 - **Proof.** Snapshot both sections into `target/verify-evidence/ai-reading/` and save the `ai_key`, `ai_attempt` and `app_meta` rows.
 
 ## Gotchas
