@@ -93,6 +93,10 @@ kèm chip "<done>/<total> việc".
     trong khoảng 1 giây cả khi không mở trang Pomodoro.
 - **BR-POM-12 Giới hạn chữ.** Tên việc nhỏ 1–200 ký tự; thưởng, phạt ≤ 300.
 
+- **BR-POM-13 Ngày mới bắt đầu lại từ Chuẩn bị.** `timer_state.day` ghi ngày của lần Chạy, Tạm dừng, Quay lại hoặc hết pha gần nhất. Đồng hồ đang
+  `paused` hoặc `waiting` mà `day` cũ hơn hôm nay (hoặc trống, từ bản cũ) → về `idle`, lần Chạy tới bắt đầu bằng pha Chuẩn bị. Pha đang
+  `running` vắt qua 00:00 thì chạy tiếp. Kiểm tra trong `reconcile_timer`; có đổi thì phát `data_changed ["timer"]`.
+
 ## Trạng thái & lỗi
 
 Đồng hồ: `idle` → `running` ⇄ `paused`; `running` → `waiting` (stepwise) → `running`; `running` → `idle`
@@ -118,7 +122,7 @@ sau vòng 4. Pha: `prep` → `work` → `rest` → `work` …
 - `focus_session` (đồng bộ): `ended_at`, `date`, `minutes`, `small_task_id`, `small_task_title`.
 - `tick_undo` (chỉ trên máy): `seq`, `small_task_id`, `date`, `was_done`.
 - `timer_state` (chỉ trên máy, một dòng `id = 1`): `run_id`, `status`, `phase`, `cycle`, `mode`,
-  `phase_total_ms`, `phase_ends_at`, `remaining_ms`. Mỗi máy chạy đồng hồ riêng.
+  `phase_total_ms`, `phase_ends_at`, `remaining_ms`, `day` (0004). Mỗi máy chạy đồng hồ riêng.
 - `setting`: `prep_minutes` (10), `work_minutes` (25), `rest_minutes` (5), `timer_mode` (`continuous`),
   `default_reward_pomodoro`, `default_penalty_pomodoro`. `meta.last_closed_date`.
 
@@ -152,14 +156,14 @@ Event: `timer_phase_ended { phase, timer }` mỗi pha kết thúc; `day_changed 
 - Rust [core_rules.rs](../../../crates/core/tests/core_rules.rs): `ac_15_rollover_list_state`,
   `ac_16_daily_penalty_only_if_open`, `ac_17_missed_midnights_each_closed_once`,
   `ac_19_continuous_run_130_minutes`, `ac_20_stepwise_stops_without_prep_repeat`,
-  `ac_21_reset_phase_records_nothing`, `ac_23_and_ac_24_current_task_and_5_of_4`.
+  `ac_21_reset_phase_records_nothing`, `a_new_day_starts_with_preparation_again`, `a_phase_running_over_midnight_goes_on`, `ac_23_and_ac_24_current_task_and_5_of_4`.
 - UI [pages.test.ts](../../../ui/src/tests/pages.test.ts): "Pomodoro — drops a dragged row at the place of the target row".
 - Chưa có test tự động cho Undo (gốc AC-18) và cho chuông Android (gốc AC-22).
 - App thật: [verify feature pomodoro](../../../.claude/skills/verify-self-manager/features/pomodoro.md).
 
 ## Ghi chú
 
-- Không có nút "Dừng hẳn": chỉ về `idle` khi chạy hết vòng 4. Quay lại chỉ đặt lại pha hiện tại.
+- Không có nút "Dừng hẳn": chỉ về `idle` khi chạy hết vòng 4 hoặc sang ngày mới (BR-POM-13). Quay lại chỉ đặt lại pha hiện tại.
 - Đổi chế độ khi đang chạy không hẹn lại thông báo Android (chỉ hẹn lại khi Chạy hoặc khi một pha kết thúc).
 - `alarm_ready` luôn `true`; app không kiểm hay giải thích khi quyền thông báo bị từ chối.
 - Phiên ghi ngày theo lúc kết thúc pha, nên pha làm vắt qua 00:00 tính cho ngày mới.

@@ -781,11 +781,13 @@ type TimerDbRow = (
     i64,
     Option<i64>,
     i64,
+    // Local day of the last touch: a start, pause, reset or phase end.
+    Option<String>,
 );
 
 async fn load_timer_row(tx: &mut Transaction<'_, Sqlite>) -> AppResult<TimerDbRow> {
     let row: TimerDbRow = sqlx::query_as(
-        "SELECT run_id, status, phase, cycle, mode, phase_total_ms, phase_ends_at, remaining_ms
+        "SELECT run_id, status, phase, cycle, mode, phase_total_ms, phase_ends_at, remaining_ms, day
          FROM timer_state WHERE id = 1",
     )
     .fetch_one(&mut **tx)
@@ -795,7 +797,7 @@ async fn load_timer_row(tx: &mut Transaction<'_, Sqlite>) -> AppResult<TimerDbRo
 
 async fn save_timer_row(tx: &mut Transaction<'_, Sqlite>, row: &TimerDbRow) -> AppResult<()> {
     sqlx::query(
-        "UPDATE timer_state SET run_id = ?, status = ?, phase = ?, cycle = ?, mode = ?, phase_total_ms = ?, phase_ends_at = ?, remaining_ms = ? WHERE id = 1",
+        "UPDATE timer_state SET run_id = ?, status = ?, phase = ?, cycle = ?, mode = ?, phase_total_ms = ?, phase_ends_at = ?, remaining_ms = ?, day = ? WHERE id = 1",
     )
     .bind(&row.0)
     .bind(&row.1)
@@ -805,6 +807,7 @@ async fn save_timer_row(tx: &mut Transaction<'_, Sqlite>, row: &TimerDbRow) -> A
     .bind(row.5)
     .bind(row.6)
     .bind(row.7)
+    .bind(&row.8)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -979,10 +982,27 @@ fn build_timer_dto(
     }
 }
 
+fn make_idle(row: &mut TimerDbRow) {
+    row.0 = None;
+    row.1 = "idle".to_string();
+    row.2 = None;
+    row.3 = 1;
+    row.5 = 0;
+    row.6 = None;
+    row.7 = 0;
+}
+
+pub struct Reconciled {
+    pub timer: Timer,
+    pub ended: Vec<TimerPhase>,
+    /// A timer left paused or waiting on an earlier day went back to idle.
+    pub new_day: bool,
+}
+
 pub async fn reconcile_timer(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
-) -> AppResult<(Timer, Vec<TimerPhase>)> {
+) -> AppResult<Reconciled> {
     let mut row = load_timer_row(tx).await?;
     let s = settings::load_settings(tx).await?;
     let now_ms = plat.clock.now_ms();
@@ -1014,6 +1034,7 @@ pub async fn reconcile_timer(
         };
         plat.alarm.ring_and_notify(notif_title, notif_body);
         ended_phases.push(phase);
+        row.8 = Some(plat.clock.date_str_of_ms(end_ms));
 
         match phase {
             TimerPhase::Prep => {
@@ -1032,13 +1053,7 @@ pub async fn reconcile_timer(
             }
             TimerPhase::Rest => {
                 if row.3 >= 4 {
-                    row.0 = None;
-                    row.1 = "idle".to_string();
-                    row.2 = None;
-                    row.3 = 1;
-                    row.5 = 0;
-                    row.6 = None;
-                    row.7 = 0;
+                    make_idle(&mut row);
                     break;
                 } else if row.4 == "stepwise" {
                     let dur = s.work_minutes * 60_000;
@@ -1067,15 +1082,24 @@ pub async fn reconcile_timer(
     }
 
     let today_str = plat.clock.today_str();
+    // A phase still running over midnight is left alone; only an abandoned run is dropped.
+    let new_day = matches!(row.1.as_str(), "paused" | "waiting")
+        && row.8.as_deref().is_none_or(|day| day < today_str.as_str());
+    if new_day {
+        make_idle(&mut row);
+        row.4 = s.timer_mode.as_str().to_string();
+        save_timer_row(tx, &row).await?;
+    }
+
     let (sessions_today, focus_minutes_today) = today_counters(tx, &today_str).await?;
     let dto = build_timer_dto(&row, now_ms, sessions_today, focus_minutes_today, plat);
-    Ok((dto, ended_phases))
+    Ok(Reconciled { timer: dto, ended: ended_phases, new_day })
 }
 
 pub async fn timer_get(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
-) -> AppResult<(Timer, Vec<TimerPhase>)> {
+) -> AppResult<Reconciled> {
     reconcile_timer(tx, plat).await
 }
 
@@ -1083,7 +1107,7 @@ pub async fn timer_start(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
 ) -> AppResult<Timer> {
-    let (_, _) = reconcile_timer(tx, plat).await?;
+    reconcile_timer(tx, plat).await?;
     let mut row = load_timer_row(tx).await?;
     let s = settings::load_settings(tx).await?;
     let now_ms = plat.clock.now_ms();
@@ -1118,6 +1142,7 @@ pub async fn timer_start(
         }
     }
 
+    row.8 = Some(plat.clock.today_str());
     save_timer_row(tx, &row).await?;
     schedule_remaining_alarms(&row, &s, plat);
 
@@ -1130,7 +1155,7 @@ pub async fn timer_pause(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
 ) -> AppResult<Timer> {
-    let (_, _) = reconcile_timer(tx, plat).await?;
+    reconcile_timer(tx, plat).await?;
     let mut row = load_timer_row(tx).await?;
     let now_ms = plat.clock.now_ms();
 
@@ -1146,6 +1171,7 @@ pub async fn timer_pause(
     row.6 = None;
     row.7 = rem;
 
+    row.8 = Some(plat.clock.today_str());
     save_timer_row(tx, &row).await?;
     plat.alarm.cancel_all();
 
@@ -1158,7 +1184,7 @@ pub async fn timer_reset_phase(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
 ) -> AppResult<Timer> {
-    let (_, _) = reconcile_timer(tx, plat).await?;
+    reconcile_timer(tx, plat).await?;
     let mut row = load_timer_row(tx).await?;
     let now_ms = plat.clock.now_ms();
 
@@ -1173,6 +1199,7 @@ pub async fn timer_reset_phase(
     row.6 = None;
     row.7 = row.5;
 
+    row.8 = Some(plat.clock.today_str());
     save_timer_row(tx, &row).await?;
     plat.alarm.cancel_all();
 

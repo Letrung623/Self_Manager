@@ -102,11 +102,23 @@ impl CoreService {
         }
     }
 
+    fn emit_timer(&self, res: &pomodoro::Reconciled) {
+        for phase in &res.ended {
+            self.plat.events.emit(
+                "timer_phase_ended",
+                serde_json::json!({ "phase": phase, "timer": res.timer }),
+            );
+        }
+        if res.new_day {
+            self.emit_data_changed(&["timer"]);
+        }
+    }
+
     pub async fn run_scheduler(&self) -> AppResult<Vec<Penalty>> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
         let before = db::change_counter(&mut tx).await?;
-        let (timer_dto, ended_phases) = pomodoro::reconcile_timer(&mut tx, &self.plat).await?;
+        let timer = pomodoro::reconcile_timer(&mut tx, &self.plat).await?;
         let task_penalties = tasks::evaluate_rules(&mut tx, &self.plat).await?;
         let (day_changed, pomo_penalties) = pomodoro::close_missed_days(&mut tx, &self.plat).await?;
         crate::ai_undo::purge_expired(&mut tx, self.plat.clock.now_ms()).await?;
@@ -116,12 +128,7 @@ impl CoreService {
             self.emit_data_changed(&["tasks", "pomodoro"]);
         }
 
-        for phase in ended_phases {
-            self.plat.events.emit(
-                "timer_phase_ended",
-                serde_json::json!({ "phase": phase, "timer": timer_dto }),
-            );
-        }
+        self.emit_timer(&timer);
         if day_changed {
             self.plat.events.emit(
                 "day_changed",
@@ -304,15 +311,10 @@ impl CoreService {
     pub async fn timer_get(&self) -> AppResult<Timer> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
-        let (res, ended) = pomodoro::timer_get(&mut tx, &self.plat).await?;
+        let res = pomodoro::timer_get(&mut tx, &self.plat).await?;
         tx.commit().await?;
-        for phase in ended {
-            self.plat.events.emit(
-                "timer_phase_ended",
-                serde_json::json!({ "phase": phase, "timer": res }),
-            );
-        }
-        Ok(res)
+        self.emit_timer(&res);
+        Ok(res.timer)
     }
 
     pub async fn timer_start(&self) -> AppResult<Timer> {

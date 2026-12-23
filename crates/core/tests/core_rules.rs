@@ -467,6 +467,55 @@ async fn ac_20_stepwise_stops_without_prep_repeat() {
     assert_eq!(t2.cycle, 2);
 }
 
+/// A run abandoned on one day must not go on with its 25-minute phase the next morning.
+#[tokio::test]
+async fn a_new_day_starts_with_preparation_again() {
+    let (svc, clock, _alarm, _files) = setup().await;
+
+    // Paused in the middle of a work phase.
+    svc.timer_start().await.unwrap();
+    clock.advance_ms(20 * 60_000);
+    let t = svc.timer_pause().await.unwrap();
+    assert_eq!(t.phase, Some(TimerPhase::Work));
+    clock.set_local(2026, 12, 16, 23, 59, 59);
+    assert_eq!(svc.timer_get().await.unwrap().status, TimerStatus::Paused);
+    clock.set_local(2026, 12, 17, 0, 0, 0);
+    assert_eq!(svc.timer_get().await.unwrap().status, TimerStatus::Idle);
+    let t = svc.timer_start().await.unwrap();
+    assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Prep), 1));
+    assert_eq!(t.remaining_ms, 10 * 60_000);
+
+    // Waiting for the next cycle, app closed overnight: Start is the first call of the day.
+    svc.settings_update(SettingsPatch { timer_mode: Some(TimerMode::Stepwise), ..Default::default() })
+        .await
+        .unwrap();
+    clock.set_local(2026, 12, 18, 9, 0, 0);
+    let t = svc.timer_start().await.unwrap();
+    assert_eq!(t.phase, Some(TimerPhase::Prep));
+}
+
+#[tokio::test]
+async fn a_phase_running_over_midnight_goes_on() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    svc.settings_update(SettingsPatch {
+        prep_minutes: Some(0),
+        timer_mode: Some(TimerMode::Stepwise),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    clock.set_local(2026, 12, 16, 23, 50, 0);
+    svc.timer_start().await.unwrap();
+    clock.set_local(2026, 12, 17, 0, 5, 0);
+    let t = svc.timer_get().await.unwrap();
+    assert_eq!((t.status, t.remaining_ms), (TimerStatus::Running, 10 * 60_000));
+    // It ended today, so waiting for cycle 2 is today's run and stays.
+    clock.set_local(2026, 12, 17, 0, 30, 0);
+    let t = svc.timer_get().await.unwrap();
+    assert_eq!((t.status, t.cycle), (TimerStatus::Waiting, 2));
+    assert_eq!(t.sessions_today, 1);
+}
+
 #[tokio::test]
 async fn ac_21_reset_phase_records_nothing() {
     let (svc, clock, _alarm, _files) = setup().await;
