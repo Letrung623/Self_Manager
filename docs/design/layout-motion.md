@@ -129,9 +129,10 @@ Chuyển động ít, ngắn (≤ 0.22s), chỉ để chỉ hướng hoặc ph�
 | Đổi bảng ma trận điện thoại | Svelte `fly` ngang 40px theo hướng vuốt | 160ms (0 khi không có hướng) |
 | Bảng ma trận khi kéo | Chuyển `box-shadow`/viền | 0.2s |
 | `BottomSheet` | Lớp phủ mờ dần (`hien`) + tấm trượt lên (`len`, ease-out) | 0.18s / 0.22s |
-| Vòng Pomodoro | Cập nhật `stroke-dashoffset` mỗi nhịp, không animation CSS | — |
+| Vòng Pomodoro `.vong-chay` | Chuyển `stroke-dashoffset`, ease-out | 0.22s |
+| Đổi phần Pomodoro (Chuẩn bị ⇄ Làm + Nghỉ) | Khung chọn `.cac-phien::after` trượt; số trong vòng và hàng chế độ hiện dần (`hien-em`), chỉ sau lần đổi đầu tiên. Desktop có reduced-motion: không trượt, chỉ mờ dần | 0.22s |
 
 - `prefers-reduced-motion: reduce` **chỉ được tôn trọng trong vỏ điện thoại** (`mobile.css` tắt mọi
-  animation/transition dưới `.dt-app`). Vỏ desktop chưa có luật này.
+  animation/transition dưới `.dt-app`). Trên desktop chỉ trang Pomodoro và con trỏ tiêu đề có luật này.
 - Không dùng animation lặp, nhấp nháy, hay chuyển trang có hiệu ứng. Đổi trang là thay ngay.
 - Chuyển động mới: ≤ 0.22s, dùng `ease-out`, và phải tắt được bởi reduced-motion.

@@ -1,5 +1,5 @@
 ---
-summary: Pomodoro — danh sách việc nhỏ hằng ngày (lặp, undo, sắp xếp), qua ngày lúc 00:00, đồng hồ chuẩn bị/làm/nghỉ hai chế độ, chuông và thông báo, bộ đếm phiên trong ngày.
+summary: Pomodoro — danh sách việc nhỏ hằng ngày (lặp, undo, sắp xếp), qua ngày lúc 00:00, đồng hồ chuẩn bị riêng, đồng hồ làm/nghỉ hai chế độ, chuông và thông báo, bộ đếm phiên trong ngày.
 code: [crates/core/src/pomodoro/mod.rs, crates/core/src/settings/mod.rs, crates/core/src/service.rs, crates/app/src/platform.rs, crates/app/src/lib.rs, crates/app/src/commands.rs, ui/src/pages/PomodoroPage.svelte, ui/src/App.svelte, ui/src/mobile/MobileApp.svelte]
 tables: [small_task, daily_completion, tick_undo, focus_session, timer_state, penalty_event, setting, meta]
 related: [penalties.md, settings.md, mobile-android.md, ../data-model.md, ../commands.md]
@@ -8,8 +8,8 @@ related: [penalties.md, settings.md, mobile-android.md, ../data-model.md, ../com
 
 ## Mục đích
 
-Đồng hồ tập trung (mặc định 10 phút chuẩn bị + 4 × (25 làm + 5 nghỉ)) đi kèm danh sách **việc nhỏ
-hôm nay** để chia nhỏ công việc. Đồng hồ **không bao giờ tự tick** việc nhỏ; chỉ người dùng tick.
+Đồng hồ tập trung (mặc định 4 × (25 làm + 5 nghỉ)) và một đồng hồ chuẩn bị riêng (mặc định 10 phút, chỉ
+chạy khi người dùng chọn), đi kèm danh sách **việc nhỏ hôm nay** để chia nhỏ công việc. Đồng hồ **không bao giờ tự tick** việc nhỏ; chỉ người dùng tick.
 Hết ngày còn việc chưa tick thì có thể bị phạt ([penalties.md](penalties.md)).
 
 ## Hành vi
@@ -37,17 +37,24 @@ kèm chip "<done>/<total> việc".
 **Đồng hồ** `[data-id=khu-dong-ho]`: vòng tròn `dong-ho-tron` với chip pha ("Chuẩn bị", "Làm · phiên i/4",
 "Nghỉ"), số mm:ss, dòng trạng thái ("còn lại" / "đang tạm dừng" / "chờ bấm Chạy"), khối "Đang làm"
 `viec-dang-lam` (tên việc hiện tại hoặc "Chưa có việc nào").
-- Ô thời lượng (phút) "Chuẩn bị" `tl-chuan-bi`, "Làm" `tl-lam`, "Nghỉ" `tl-nghi`: lưu khi blur/Enter qua
+- Chọn đồng hồ `[data-id=chon-phan]` (radiogroup trong `[data-id=chinh-thoi-luong]`): hai ô, bấm vào đâu trong ô
+  cũng chọn ô đó, trừ con số. Ô "Chuẩn bị" (`phan-chuan-bi`) và ô "Làm + Nghỉ" (`phan-lam-nghi`, mặc định). Chạy, Tạm dừng, Quay lại
+  dùng chung cho đồng hồ đang chọn.
+  - Chưa có gì để mất (idle, hoặc không chạy mà còn đủ độ dài ở phiên 1 và không phải pha nghỉ) → chuyển ngay qua `timer_select`.
+  - Đang dở → hỏi "Bỏ phần đang chạy?" / "Phần đang chạy dở sẽ bị bỏ và không được tính. Các phiên đã xong vẫn
+    giữ nguyên." / nút "Bỏ và chuyển". Bấm Hủy thì ô đang chọn giữ nguyên, đồng hồ không đổi.
+- Số phút nằm trong hai ô đó: `tl-chuan-bi`; "Làm" `tl-lam`, "Nghỉ" `tl-nghi`. Lưu khi blur/Enter qua
   `settings_update`; lỗi → toast và trả về giá trị cũ.
-- Chế độ `[data-id=chon-che-do]`: radio "Liền mạch" (`che-do-lien-mach`, gợi ý "Tự chạy 4 phiên theo thứ
+- Chọn "Chuẩn bị": thay phần chế độ bằng câu "Hết giờ thì đổ chuông rồi dừng. Bấm Chạy để vào phiên làm.".
+- Chọn "Làm + Nghỉ": chế độ `[data-id=chon-che-do]`: radio "Liền mạch" (`che-do-lien-mach`, gợi ý "Tự chạy 4 phiên theo thứ
   tự danh sách, tự đổ chuông.") / "Ngắt quãng" (`che-do-ngat-quang`, "Hết mỗi vòng thì dừng, chọn việc tiếp
   rồi bấm Chạy.").
-- Nút "↺ Quay lại" `nut-quay-lai` (tắt khi idle; toast "Đã quay lại đầu phiên"), "▶ Chạy" `nut-chay`
+- Nút "↺ Quay lại" `nut-quay-lai` (tắt khi chưa chạy gì: idle, hoặc vừa chọn Chuẩn bị; toast "Đã quay lại đầu phiên"), "▶ Chạy" `nut-chay`
   (tắt khi đang chạy), "⏸ Tạm dừng" `nut-tam-dung` (chỉ bật khi đang chạy).
 - Bộ đếm `[data-id=bo-dem-phien]`: 4 chấm + "Hôm nay: x/4 phiên · y phút tập trung". Header có chip
   `[data-id=chip-dem-pomo]` "⏱ x/4 phiên" (bấm để mở trang Pomodoro), desktop và điện thoại.
 - UI đếm lùi cục bộ mỗi 250 ms từ `phase_ends_at`; tới 0 thì gọi lại core. Khi idle, số hiển thị là độ dài
-  pha đầu (chuẩn bị, hoặc làm nếu chuẩn bị = 0).
+  pha làm, chip "Làm · phiên 1/4".
 
 ## Quy tắc
 
@@ -65,13 +72,14 @@ kèm chip "<done>/<total> việc".
   có trên máy, không đồng bộ.
 - **BR-POM-04 (gốc BR-09) Việc đang làm** = việc chưa tick đầu tiên từ trên xuống trong danh sách hôm nay.
   Khi một pha làm kết thúc, phiên được gắn với việc đang làm lúc đó (`small_task_id`, `small_task_title`).
-- **BR-POM-05 (gốc BR-08) Trình tự pha.** Chạy từ idle: `prep` (bỏ qua nếu chuẩn bị = 0) rồi tới 4 vòng
-  `work` + `rest`, `cycle` 1..4. Hết `rest` của vòng 4 → về `idle` (cycle = 1). Chế độ lấy từ cài đặt lúc bấm
+- **BR-POM-05 (gốc BR-08) Trình tự pha.** Có hai phần, chọn bằng BR-POM-14. **Chuẩn bị**: một pha `prep`, hết giờ thì đổ
+  chuông, về `idle` và dừng, ở cả hai chế độ. **Làm + Nghỉ**: Chạy từ idle luôn bắt đầu bằng `work` vòng 1, qua 4 vòng
+  `work` + `rest`, `cycle` 1..4. Hết `rest` của vòng 4 → về `idle` (cycle = 1). Chạy không bao giờ tự thêm `prep`. Chế độ lấy từ cài đặt lúc bấm
   Chạy, nhưng đổi chế độ giữa chừng cũng ghi ngay vào `timer_state.mode`.
   - `continuous`: các pha nối tiếp tự động; mỗi pha mới bắt đầu đúng lúc pha trước kết thúc (không trôi).
-  - `stepwise`: prep → work → rest tự nối; hết `rest` (vòng < 4) → trạng thái `waiting`, pha `work`, `cycle + 1`;
-    bấm Chạy để tiếp. Không lặp lại prep.
-  - Mặc định: 10 + 4 × (25 + 5) = 130 phút, 9 lần chuông, 4 phiên, 100 phút tập trung.
+  - `stepwise`: work → rest tự nối; hết `rest` (vòng < 4) → trạng thái `waiting`, pha `work`, `cycle + 1`;
+    bấm Chạy để tiếp.
+  - Mặc định: 4 × (25 + 5) = 120 phút, 8 lần chuông, 4 phiên, 100 phút tập trung. Chuẩn bị: 10 phút, 1 lần chuông, 0 phiên.
 - **BR-POM-06 Tạm dừng / chạy tiếp.** Tạm dừng lưu `remaining_ms`; Chạy từ `paused`/`waiting` đặt
   `phase_ends_at = now + remaining_ms`.
 - **BR-POM-07 Quay lại.** Pha hiện tại về đủ độ dài và **tạm dừng**; không ghi phiên. Không áp dụng khi idle.
@@ -82,25 +90,31 @@ kèm chip "<done>/<total> việc".
   "Hôm nay: x/4" đếm phiên có `date` = hôm nay; mục tiêu cố định 4, x có thể vượt (5/4, chấm vẫn 4).
 - **BR-POM-10 Thời lượng.** Chuẩn bị 0–60, làm 1–180, nghỉ 1–60 phút. Đổi khi đồng hồ đang `waiting` hoặc
   `paused` mà chưa chạy (còn đủ độ dài) → áp ngay cho pha hiện tại; còn lại áp từ pha sau cùng loại.
+  Đặt chuẩn bị = 0 khi `prep` đang như vậy → về `idle`; chuẩn bị = 0 thì cũng không chọn được (BR-POM-14).
 - **BR-POM-11 Chuông và thông báo** ([`NotifyAlarm`](../../../crates/app/src/platform.rs)):
   - Windows: mỗi pha kết thúc, phát tiếng chuông WAV tự sinh (3 giây, qua Windows, kêu cả khi cửa sổ ẩn
-    xuống khay) và một thông báo: prep "Hết giờ chuẩn bị" / "Bắt đầu phiên làm việc Pomodoro!"; work
+    xuống khay) và một thông báo: prep "Hết giờ chuẩn bị" / "Bấm Chạy để bắt đầu phiên làm việc."; work
     "Xong phiên làm việc!" / "Nghỉ ngắn một chút nhé."; rest "Hết giờ nghỉ" / "Sẵn sàng cho vòng tiếp theo.".
-  - Android: khi chạy, core tính trước mọi mốc kết thúc pha còn lại (continuous: tới hết vòng 4; stepwise:
-    tới hết `rest` hiện tại) và hẹn thông báo hệ thống `allow_while_idle` cho từng mốc: "⏱ Hết giờ Pomodoro"
-    / "Mở Self Manager để sang vòng tiếp theo.". Tạm dừng/Quay lại huỷ các mốc chưa tới. Không phát chuông riêng.
+  - Android: khi chạy, core tính trước mọi mốc kết thúc pha còn lại (chuẩn bị: chỉ mốc của nó; continuous: tới hết vòng 4;
+    stepwise: tới hết `rest` hiện tại) và hẹn thông báo hệ thống `allow_while_idle` cho từng mốc: "⏱ Hết giờ Pomodoro"
+    / "Mở Self Manager để sang vòng tiếp theo.". Tạm dừng/Quay lại/đổi phần huỷ các mốc chưa tới. Không phát chuông riêng.
   - Vòng nền 1 giây trong [lib.rs](../../../crates/app/src/lib.rs) gọi `timer_get` nên pha kết thúc
     trong khoảng 1 giây cả khi không mở trang Pomodoro.
 - **BR-POM-12 Giới hạn chữ.** Tên việc nhỏ 1–200 ký tự; thưởng, phạt ≤ 300.
 
-- **BR-POM-13 Ngày mới bắt đầu lại từ Chuẩn bị.** `timer_state.day` ghi ngày của lần Chạy, Tạm dừng, Quay lại hoặc hết pha gần nhất. Đồng hồ đang
-  `paused` hoặc `waiting` mà `day` cũ hơn hôm nay (hoặc trống, từ bản cũ) → về `idle`, lần Chạy tới bắt đầu bằng pha Chuẩn bị. Pha đang
+- **BR-POM-13 Ngày mới bắt đầu lại từ phiên làm đầu tiên.** `timer_state.day` ghi ngày của lần Chạy, Tạm dừng, Quay lại, chọn Chuẩn bị hoặc hết pha gần nhất. Đồng hồ đang
+  `paused` hoặc `waiting` mà `day` cũ hơn hôm nay (hoặc trống, từ bản cũ) → về `idle` (phần Làm + Nghỉ), lần Chạy tới bắt đầu bằng `work` vòng 1. Pha đang
   `running` vắt qua 00:00 thì chạy tiếp. Kiểm tra trong `reconcile_timer`; có đổi thì phát `data_changed ["timer"]`.
+- **BR-POM-14 Chọn phần.** Phần đang chọn không lưu riêng mà suy từ `timer_state`: `phase = prep` là Chuẩn bị, còn lại
+  (kể cả `idle`) là Làm + Nghỉ. `timer_select`: phần đang chọn rồi → không đổi gì; khác → bỏ lượt hiện tại, không ghi phiên cho pha dở,
+  giữ phiên đã xong, huỷ chuông đã hẹn, rồi về `waiting` + `prep` đủ độ dài (Chuẩn bị) hoặc `idle` (Làm + Nghỉ). Không tự chạy.
+  Chuẩn bị = 0 phút → lỗi `prep_is_zero`. Việc hỏi trước khi bỏ là của UI, core không hỏi.
 
 ## Trạng thái & lỗi
 
 Đồng hồ: `idle` → `running` ⇄ `paused`; `running` → `waiting` (stepwise) → `running`; `running` → `idle`
-sau vòng 4. Pha: `prep` → `work` → `rest` → `work` …
+sau vòng 4 hoặc khi hết `prep`. Chọn Chuẩn bị: bất kỳ → `waiting` + `prep`; chọn Làm + Nghỉ khi đang ở `prep` → `idle`.
+Pha: `work` → `rest` → `work` …; `prep` đứng riêng.
 
 | Reason | Code | Thông báo |
 |---|---|---|
@@ -110,6 +124,7 @@ sau vòng 4. Pha: `prep` → `work` → `rest` → `work` …
 | `timer_already_running` | CONFLICT | "Đồng hồ đang chạy" |
 | `timer_not_running` | CONFLICT | "Đồng hồ không đang chạy" |
 | `timer_idle` | CONFLICT | "Đồng hồ đang ở trạng thái nghỉ" |
+| `prep_is_zero` (`part`) | VALIDATION | "Hãy đặt thời gian chuẩn bị ít nhất 1 phút" |
 | `invalid_prep_minutes` | VALIDATION | "Thời gian chuẩn bị phải từ 0 đến 60 phút" |
 | `invalid_work_minutes` | VALIDATION | "Thời gian làm phải từ 1 đến 180 phút" |
 | `invalid_rest_minutes` | VALIDATION | "Thời gian nghỉ phải từ 1 đến 60 phút" |
@@ -122,7 +137,7 @@ sau vòng 4. Pha: `prep` → `work` → `rest` → `work` …
 - `focus_session` (đồng bộ): `ended_at`, `date`, `minutes`, `small_task_id`, `small_task_title`.
 - `tick_undo` (chỉ trên máy): `seq`, `small_task_id`, `date`, `was_done`.
 - `timer_state` (chỉ trên máy, một dòng `id = 1`): `run_id`, `status`, `phase`, `cycle`, `mode`,
-  `phase_total_ms`, `phase_ends_at`, `remaining_ms`, `day` (0004). Mỗi máy chạy đồng hồ riêng.
+  `phase_total_ms`, `phase_ends_at`, `remaining_ms`, `day` (0004). Phần đang chọn suy từ `phase` (BR-POM-14). Mỗi máy chạy đồng hồ riêng.
 - `setting`: `prep_minutes` (10), `work_minutes` (25), `rest_minutes` (5), `timer_mode` (`continuous`),
   `default_reward_pomodoro`, `default_penalty_pomodoro`. `meta.last_closed_date`.
 
@@ -138,6 +153,7 @@ sau vòng 4. Pha: `prep` → `work` → `rest` → `work` …
 | `smallTask_reorder` | `{ id, after_id? }` | `SmallTaskList` |
 | `smallTask_delete` | `{ id }` | `SmallTaskList` |
 | `timer_get` / `timer_start` / `timer_pause` / `timer_resetPhase` | — | `Timer { status, phase, mode, cycle, phase_total_ms, remaining_ms, phase_ends_at, sessions_today, focus_minutes_today, alarm_ready }` |
+| `timer_select` | `{ part: "prep" \| "focus" }` | `Timer` |
 | `settings_update` | `{ prep_minutes?, work_minutes?, rest_minutes?, timer_mode? }` | `Settings` |
 
 Event: `timer_phase_ended { phase, timer }` mỗi pha kết thúc; `day_changed { today }`; `data_changed`
@@ -155,15 +171,19 @@ Event: `timer_phase_ended { phase, timer }` mỗi pha kết thúc; `day_changed 
 
 - Rust [core_rules.rs](../../../crates/core/tests/core_rules.rs): `ac_15_rollover_list_state`,
   `ac_16_daily_penalty_only_if_open`, `ac_17_missed_midnights_each_closed_once`,
-  `ac_19_continuous_run_130_minutes`, `ac_20_stepwise_stops_without_prep_repeat`,
-  `ac_21_reset_phase_records_nothing`, `a_new_day_starts_with_preparation_again`, `a_phase_running_over_midnight_goes_on`, `ac_23_and_ac_24_current_task_and_5_of_4`.
-- UI [pages.test.ts](../../../ui/src/tests/pages.test.ts): "Pomodoro — drops a dragged row at the place of the target row".
+  `ac_19_continuous_run_120_minutes`, `ac_20_stepwise_stops_after_each_round`,
+  `ac_21_reset_phase_records_nothing`, `a_new_day_starts_with_a_full_first_work_phase`,
+  `a_preparation_rings_once_and_stops`, `switching_parts_drops_the_run_and_keeps_finished_sessions`,
+  `a_preparation_of_zero_minutes_cannot_run`, `a_phase_running_over_midnight_goes_on`, `ac_23_and_ac_24_current_task_and_5_of_4`.
+- UI [pages.test.ts](../../../ui/src/tests/pages.test.ts): "Pomodoro — drops a dragged row at the place of the target row",
+  "starts on work and rest, and switches to preparation at once…", "asks before dropping a phase in progress…",
+  "asks before leaving a later round…".
 - Chưa có test tự động cho Undo (gốc AC-18) và cho chuông Android (gốc AC-22).
 - App thật: [verify feature pomodoro](../../../.claude/skills/verify-self-manager/features/pomodoro.md).
 
 ## Ghi chú
 
-- Không có nút "Dừng hẳn": chỉ về `idle` khi chạy hết vòng 4 hoặc sang ngày mới (BR-POM-13). Quay lại chỉ đặt lại pha hiện tại.
+- Không có nút "Dừng hẳn": về `idle` khi chạy hết vòng 4, hết giờ chuẩn bị, sang ngày mới (BR-POM-13), hoặc đổi phần (BR-POM-14). Quay lại chỉ đặt lại pha hiện tại.
 - Đổi chế độ khi đang chạy không hẹn lại thông báo Android (chỉ hẹn lại khi Chạy hoặc khi một pha kết thúc).
 - `alarm_ready` luôn `true`; app không kiểm hay giải thích khi quyền thông báo bị từ chối.
 - Phiên ghi ngày theo lúc kết thúc pha, nên pha làm vắt qua 00:00 tính cho ngày mới.
@@ -172,5 +192,7 @@ Event: `timer_phase_ended { phase, timer }` mỗi pha kết thúc; `day_changed 
 - UC-06 E5: gốc muốn khi bị từ chối quyền thông báo thì chỉ dùng chuông trong app, giải thích một lần và có
   nút mở cài đặt hệ thống; code chưa làm.
 - UC-07: gốc muốn đóng ngày đúng lúc 00:00; code dựa vào vòng 60 giây nên trễ tối đa khoảng 1 phút.
+- BR-08: gốc cho lượt chạy từ idle mở đầu bằng pha chuẩn bị (130 phút, 9 chuông ở AC-19); code tách chuẩn bị thành đồng hồ riêng,
+  người dùng tự chọn, nên lượt làm dài 120 phút, 8 chuông. Command `timer.select` không có trong hợp đồng gốc.
 - BR-08: gốc nói "mọi pha kết thúc đều đổ chuông"; trên Android chỉ có thông báo hệ thống đã hẹn, không phát
   chuông riêng trong app.

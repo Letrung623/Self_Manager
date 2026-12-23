@@ -109,6 +109,15 @@ impl TimerPhase {
     }
 }
 
+/// What the user picked to run. Not stored: a prep phase means Prep, anything else, idle included, Focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum TimerPart {
+    Prep,
+    Focus,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Timer {
@@ -920,11 +929,7 @@ fn schedule_remaining_alarms(row: &TimerDbRow, s: &settings::Settings, plat: &Pl
         let mut cycle = row.3;
         loop {
             match phase {
-                TimerPhase::Prep => {
-                    phase = TimerPhase::Work;
-                    end_ms += s.work_minutes * 60_000;
-                    ends.push(end_ms);
-                }
+                TimerPhase::Prep => break,
                 TimerPhase::Work => {
                     phase = TimerPhase::Rest;
                     end_ms += s.rest_minutes * 60_000;
@@ -941,11 +946,6 @@ fn schedule_remaining_alarms(row: &TimerDbRow, s: &settings::Settings, plat: &Pl
                 }
             }
         }
-    } else if row.2.as_deref() == Some("prep") {
-        end_ms += s.work_minutes * 60_000;
-        ends.push(end_ms);
-        end_ms += s.rest_minutes * 60_000;
-        ends.push(end_ms);
     } else if row.2.as_deref() == Some("work") {
         end_ms += s.rest_minutes * 60_000;
         ends.push(end_ms);
@@ -1028,7 +1028,7 @@ pub async fn reconcile_timer(
         }
 
         let (notif_title, notif_body) = match phase {
-            TimerPhase::Prep => ("Hết giờ chuẩn bị", "Bắt đầu phiên làm việc Pomodoro!"),
+            TimerPhase::Prep => ("Hết giờ chuẩn bị", "Bấm Chạy để bắt đầu phiên làm việc."),
             TimerPhase::Work => ("Xong phiên làm việc!", "Nghỉ ngắn một chút nhé."),
             TimerPhase::Rest => ("Hết giờ nghỉ", "Sẵn sàng cho vòng tiếp theo."),
         };
@@ -1038,11 +1038,8 @@ pub async fn reconcile_timer(
 
         match phase {
             TimerPhase::Prep => {
-                let dur = s.work_minutes * 60_000;
-                row.2 = Some("work".to_string());
-                row.5 = dur;
-                row.6 = Some(end_ms + dur);
-                row.7 = dur;
+                make_idle(&mut row);
+                break;
             }
             TimerPhase::Work => {
                 let dur = s.rest_minutes * 60_000;
@@ -1125,15 +1122,10 @@ pub async fn timer_start(
         }
         _ => {
             let run_id = plat.random.new_uuid_v7(now_ms);
-            let (phase, mins) = if s.prep_minutes > 0 {
-                ("prep", s.prep_minutes)
-            } else {
-                ("work", s.work_minutes)
-            };
-            let dur = mins * 60_000;
+            let dur = s.work_minutes * 60_000;
             row.0 = Some(run_id);
             row.1 = "running".to_string();
-            row.2 = Some(phase.to_string());
+            row.2 = Some("work".to_string());
             row.3 = 1;
             row.4 = s.timer_mode.as_str().to_string();
             row.5 = dur;
@@ -1147,6 +1139,50 @@ pub async fn timer_start(
     schedule_remaining_alarms(&row, &s, plat);
 
     let today_str = plat.clock.today_str();
+    let (sessions_today, focus_minutes_today) = today_counters(tx, &today_str).await?;
+    Ok(build_timer_dto(&row, now_ms, sessions_today, focus_minutes_today, plat))
+}
+
+pub async fn timer_select(
+    tx: &mut Transaction<'_, Sqlite>,
+    part: TimerPart,
+    plat: &Platform,
+) -> AppResult<Timer> {
+    let current = reconcile_timer(tx, plat).await?.timer;
+    let selected = match current.phase {
+        Some(TimerPhase::Prep) => TimerPart::Prep,
+        _ => TimerPart::Focus,
+    };
+    if selected == part {
+        return Ok(current);
+    }
+
+    let mut row = load_timer_row(tx).await?;
+    let s = settings::load_settings(tx).await?;
+    let now_ms = plat.clock.now_ms();
+    let today_str = plat.clock.today_str();
+
+    make_idle(&mut row);
+    row.4 = s.timer_mode.as_str().to_string();
+    if part == TimerPart::Prep {
+        if s.prep_minutes == 0 {
+            return Err(AppError::validation(
+                "Hãy đặt thời gian chuẩn bị ít nhất 1 phút",
+                "prep_is_zero",
+            )
+            .with_field("part"));
+        }
+        let dur = s.prep_minutes * 60_000;
+        row.0 = Some(plat.random.new_uuid_v7(now_ms));
+        row.1 = "waiting".to_string();
+        row.2 = Some("prep".to_string());
+        row.5 = dur;
+        row.7 = dur;
+        row.8 = Some(today_str.clone());
+    }
+    save_timer_row(tx, &row).await?;
+    plat.alarm.cancel_all();
+
     let (sessions_today, focus_minutes_today) = today_counters(tx, &today_str).await?;
     Ok(build_timer_dto(&row, now_ms, sessions_today, focus_minutes_today, plat))
 }

@@ -357,6 +357,13 @@ async fn contract_pomodoro_and_timer() {
     call_err(&svc, &c, "timer.start", json!({}), "CONFLICT").await;
     call_ok(&svc, &c, "timer.pause", json!({})).await;
     call_ok(&svc, &c, "timer.resetPhase", json!({})).await;
+
+    // timer.select came after the fixed contract, but still answers with its Timer.
+    let picked = dispatch_json(&svc, "timer.select", json!({ "part": "prep" })).await.unwrap();
+    validate_against(&c, &find_cmd(&c, "timer.get")["output"], &picked, "timer.select output");
+    assert_eq!((&picked["status"], &picked["phase"]), (&json!("waiting"), &json!("prep")));
+    let err = dispatch_json(&svc, "timer.select", json!({ "part": "rest" })).await.unwrap_err();
+    assert_eq!(serde_json::to_value(&err).unwrap()["code"], "VALIDATION");
 }
 
 #[tokio::test]

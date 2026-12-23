@@ -9,8 +9,8 @@ import DiaryPage from '../pages/DiaryPage.svelte';
 import PomodoroPage from '../pages/PomodoroPage.svelte';
 import TimetablePage from '../pages/TimetablePage.svelte';
 import { setApiTransport } from '../lib/api';
-import { confirmState } from '../lib/uiState.svelte';
-import type { AiStatus, SmallTask, SyncStatus, Task } from '../lib/types';
+import { closeConfirm, confirmState } from '../lib/uiState.svelte';
+import type { AiStatus, SmallTask, SyncStatus, Task, Timer } from '../lib/types';
 import { appError, fakeCore } from './fakeCore';
 
 afterEach(() => {
@@ -203,6 +203,91 @@ describe('Pomodoro', () => {
       { id: 'a', after_id: 'c' },
       { id: 'c', after_id: null }
     ]);
+  });
+
+  const idle: Timer = {
+    status: 'idle',
+    phase: null,
+    mode: 'continuous',
+    cycle: 1,
+    phase_total_ms: 0,
+    remaining_ms: 0,
+    phase_ends_at: null,
+    sessions_today: 0,
+    focus_minutes_today: 0,
+    alarm_ready: true
+  };
+  const prepPicked: Timer = {
+    ...idle,
+    status: 'waiting',
+    phase: 'prep',
+    phase_total_ms: 600_000,
+    remaining_ms: 600_000
+  };
+  const openWith = async (timer: Timer) => {
+    closeConfirm();
+    let current = timer;
+    const core = fakeCore({
+      'smallTask.list': () => ({ date: '', items: [], total: 0, done: 0, current_id: null, can_undo: false, reward_text: null }),
+      'settings.get': () => settings,
+      'timer.get': () => current,
+      'timer.select': (i) => (current = i.part === 'prep' ? prepPicked : idle)
+    });
+    render(PomodoroPage);
+    await waitFor(() => expect(core.inputsOf('timer.get')).toHaveLength(1));
+    return core;
+  };
+  const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+  const clock = () => byId('dong-ho-tron').textContent;
+
+  it('starts on work and rest, and switches to preparation at once when nothing has started', async () => {
+    const core = await openWith(idle);
+    expect(radio('Làm + Nghỉ').checked).toBe(true);
+    expect(clock()).toContain('Làm · phiên 1/4');
+    expect(clock()).toContain('25:00');
+    expect(byId('chon-che-do')).toBeTruthy();
+
+    await fireEvent.click(radio('Chuẩn bị'));
+    await waitFor(() => expect(radio('Chuẩn bị').checked).toBe(true));
+    expect(core.inputsOf('timer.select')).toEqual([{ part: 'prep' }]);
+    expect(confirmState.open).toBe(false);
+    expect(clock()).toContain('10:00');
+    expect(byId('chon-che-do')).toBeNull();
+    expect(byId('nut-quay-lai')).toHaveProperty('disabled', true);
+    expect(byId('nut-chay')).toHaveProperty('disabled', false);
+  });
+
+  it('asks before dropping a phase in progress, and cancelling keeps the running part', async () => {
+    const core = await openWith({
+      ...idle,
+      status: 'running',
+      phase: 'work',
+      cycle: 2,
+      phase_total_ms: 1_500_000,
+      remaining_ms: 900_000,
+      phase_ends_at: Date.now() + 900_000
+    });
+    await waitFor(() => expect(clock()).toContain('Làm · phiên 2/4'));
+
+    await fireEvent.click(radio('Chuẩn bị'));
+    expect(confirmState).toMatchObject({ open: true, title: 'Bỏ phần đang chạy?', danger: false });
+    closeConfirm();
+    expect(radio('Làm + Nghỉ').checked).toBe(true);
+    expect(core.inputsOf('timer.select')).toEqual([]);
+
+    await fireEvent.click(radio('Chuẩn bị'));
+    await confirmState.onConfirm!();
+    closeConfirm();
+    await waitFor(() => expect(radio('Chuẩn bị').checked).toBe(true));
+    expect(core.inputsOf('timer.select')).toEqual([{ part: 'prep' }]);
+  });
+
+  it('asks before leaving a later round even when it only waits to start', async () => {
+    await openWith({ ...idle, status: 'waiting', phase: 'work', cycle: 2, phase_total_ms: 1_500_000, remaining_ms: 1_500_000 });
+    await waitFor(() => expect(clock()).toContain('Làm · phiên 2/4'));
+    await fireEvent.click(radio('Chuẩn bị'));
+    expect(confirmState.open).toBe(true);
+    closeConfirm();
   });
 });
 

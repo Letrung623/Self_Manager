@@ -262,12 +262,33 @@ textarea.o-dien { resize: vertical; min-height: 84px; }
 .vong-giua { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .so-lon { font-size: calc(62px * var(--ti-chu)); font-weight: 800; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
 .phien-chip { font-size: calc(12px * var(--ti-chu)); font-weight: 800; text-transform: uppercase; letter-spacing: .08em; background: var(--nhan); color: var(--tren-nhan); padding: 3px 10px; border-radius: 99px; margin-bottom: 8px; }
-.cac-phien { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.phien { border: var(--day-vien) var(--kieu-vien) var(--vien); border-radius: calc(12px * var(--ti-bo)); padding: 10px 12px; background: var(--be-mat-2); }
-.phien.dang-chay { border-color: var(--chinh); background: var(--chinh-nhat); }
-.phien .nhan-o { margin-bottom: 4px; font-size: calc(12px * var(--ti-chu)); color: var(--chu-phu); }
-.phien-so { display: flex; align-items: baseline; gap: 4px; }
-.phien-so input { width: 38px; font-size: calc(22px * var(--ti-chu)); font-weight: 800; border: 0; background: transparent; padding: 0; outline: none; }
+.cac-phien { --khe: 10px; --cot: calc((100% - var(--khe)) / 3); position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 2fr; gap: var(--khe); }
+/* The highlight is one box that slides between the two parts. */
+.cac-phien::after { content: ""; box-sizing: border-box; position: absolute; top: 0; bottom: 0; left: calc(var(--cot) + var(--khe)); width: calc(var(--cot) * 2); pointer-events: none; border: calc(var(--day-vien) + 1px) var(--kieu-vien) var(--chinh); border-radius: calc(12px * var(--ti-bo)); background: var(--chinh-nhat); transition: left .22s ease-out, width .22s ease-out; }
+.cac-phien.chon-chuan-bi::after { left: 0; width: var(--cot); }
+.phien { position: relative; min-width: 0; border: var(--day-vien) var(--kieu-vien) var(--vien); border-radius: calc(12px * var(--ti-bo)); padding: 12px 14px; background: var(--be-mat-2); }
+.phien-doi { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.phien-chon { position: absolute; inset: 0; z-index: 2; border-radius: inherit; cursor: pointer; }
+.phien-chon input { position: absolute; opacity: 0; pointer-events: none; }
+.phien-chon:has(:focus-visible) { outline: 3px solid var(--chinh); outline-offset: 2px; }
+.phien .nhan-o, .phien-so .nho { position: relative; z-index: 1; }
+.phien .nhan-o { margin-bottom: 4px; font-size: calc(13px * var(--ti-chu)); color: var(--chu-phu); }
+.phien-so { display: flex; align-items: baseline; gap: 6px; }
+.phien-so input { position: relative; z-index: 3; width: 54px; font-size: calc(30px * var(--ti-chu)); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; border: 0; background: transparent; padding: 0; outline: none; }
+@supports (field-sizing: content) { .phien-so input { field-sizing: content; width: auto; min-width: 1ch; max-width: 3.5ch; } }
+.hang-che-do { min-height: 46px; }
+.vong-chay { transition: stroke-dashoffset .22s ease-out; }
+.da-doi .vong-giua, .da-doi .hang-che-do > * { animation: hien-em .22s ease-out; }
+@keyframes hien-em { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  /* Nothing moves, but a switch still fades. Two names, so that each switch restarts the fade. */
+  .cac-phien::after, .vong-chay { transition: none; }
+  .da-doi .cac-phien::after { animation: mo-dan-lam .22s ease-out; }
+  .da-doi .cac-phien.chon-chuan-bi::after { animation-name: mo-dan-chuan-bi; }
+  .da-doi .vong-giua, .da-doi .hang-che-do > * { animation-name: mo-dan-lam; }
+}
+@keyframes mo-dan-lam { from { opacity: 0; } }
+@keyframes mo-dan-chuan-bi { from { opacity: 0; } }
 .chon-che-do { display: inline-flex; background: var(--be-mat-2); border: var(--day-vien) var(--kieu-vien) var(--vien); border-radius: calc(12px * var(--ti-bo)); padding: 4px; }
 .chon-che-do label { padding: 7px 14px; border-radius: calc(9px * var(--ti-bo)); font-weight: 700; font-size: calc(13.5px * var(--ti-chu)); cursor: pointer; color: var(--chu-phu); }
 .chon-che-do input { display: none; }
@@ -488,7 +509,11 @@ details[open] > summary .mui-ten { transform: rotate(90deg); }
   .o-ma-tran { min-height: 0; }
   .the-viec .tay-nam, .manh-nhap .tay-nam, .dong-viec-nho .tay-nam, .goi-y-tha { display: none; }
   .chuyen-o, .len-xuong { display: flex; }
-  .cac-phien { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .cac-phien { --khe: 6px; }
+  .phien { padding: 10px; }
+  .phien-doi { gap: 6px; }
+  .phien-so { gap: 4px; }
+  .phien-so input { font-size: calc(24px * var(--ti-chu)); }
   .vong-dong-ho { width: 230px; height: 230px; }
   .so-lon { font-size: calc(50px * var(--ti-chu)); }
   .lua-chon-nhap { grid-template-columns: 1fr; }

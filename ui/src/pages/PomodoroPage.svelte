@@ -3,7 +3,7 @@
   import { api, errorMessage } from '../lib/api';
   import { formatMmSs } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
-  import type { Settings, SmallTask, SmallTaskList, Timer } from '../lib/types';
+  import type { Settings, SmallTask, SmallTaskList, Timer, TimerPart } from '../lib/types';
 
   let {
     onTimerUpdated
@@ -51,8 +51,13 @@
   let workInput = $state('25');
   let restInput = $state('5');
 
+  let prepRadio = $state<HTMLInputElement>();
+  let focusRadio = $state<HTMLInputElement>();
+  // Opening the page must not animate; only a switch does.
+  let switched = $state(false);
+
   let newSmallTitle = $state('');
-  let displayRemainingMs = $state(10 * 60_000);
+  let displayRemainingMs = $state(25 * 60_000);
   let dragItemId = $state<string | null>(null);
 
   let optOpen = $state(false);
@@ -91,8 +96,7 @@
     if (timer.status === 'running' && timer.phase_ends_at !== null) {
       displayRemainingMs = Math.max(0, timer.phase_ends_at - Date.now());
     } else if (timer.status === 'idle') {
-      const firstMins = settings.prep_minutes > 0 ? settings.prep_minutes : settings.work_minutes;
-      displayRemainingMs = firstMins * 60_000;
+      displayRemainingMs = settings.work_minutes * 60_000;
     } else {
       displayRemainingMs = timer.remaining_ms;
     }
@@ -152,6 +156,40 @@
     try {
       settings = await api.settingsUpdate({ timer_mode: mode });
       await reload();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  function pickPart(next: TimerPart) {
+    // The browser has already moved the dot; keep it on the real part until the core has switched.
+    const shown = part === 'prep' ? prepRadio : focusRadio;
+    if (shown) shown.checked = true;
+    const atStart =
+      notStarted ||
+      (timer.status !== 'running' &&
+        timer.remaining_ms === timer.phase_total_ms &&
+        timer.cycle === 1 &&
+        timer.phase !== 'rest');
+    if (atStart) {
+      selectPart(next);
+      return;
+    }
+    askConfirm({
+      title: 'Bỏ phần đang chạy?',
+      body: 'Phần đang chạy dở sẽ bị bỏ và không được tính. Các phiên đã xong vẫn giữ nguyên.',
+      confirmLabel: 'Bỏ và chuyển',
+      danger: false,
+      onConfirm: () => selectPart(next)
+    });
+  }
+
+  async function selectPart(next: TimerPart) {
+    try {
+      timer = await api.timerSelect(next);
+      switched = true;
+      updateDisplayRemaining();
+      onTimerUpdated?.(timer);
     } catch (e) {
       showToast(errorMessage(e));
     }
@@ -288,19 +326,15 @@
   }
 
   const currentTask = $derived(list.items.find((i) => i.id === list.current_id) ?? null);
+  const part = $derived<TimerPart>(timer.phase === 'prep' ? 'prep' : 'focus');
+  const notStarted = $derived(timer.status === 'idle' || (timer.status === 'waiting' && timer.phase === 'prep'));
   const phaseChipLabel = $derived.by(() => {
-    if (timer.status === 'idle') {
-      return settings.prep_minutes > 0 ? 'Chuẩn bị' : 'Làm · phiên 1/4';
-    }
     if (timer.phase === 'prep') return 'Chuẩn bị';
     if (timer.phase === 'rest') return 'Nghỉ';
     return `Làm · phiên ${timer.cycle}/4`;
   });
   const totalForRing = $derived.by(() => {
-    if (timer.status === 'idle') {
-      const m = settings.prep_minutes > 0 ? settings.prep_minutes : settings.work_minutes;
-      return m * 60_000;
-    }
+    if (timer.status === 'idle') return settings.work_minutes * 60_000;
     return Math.max(1, timer.phase_total_ms);
   });
   const dashOffset = $derived(RING_CIRC * (1 - Math.min(1, displayRemainingMs / totalForRing)));
@@ -312,7 +346,7 @@
     <div class="tieu-de-trang" data-id="pomo-tieu-de" data-feature="pomodoro">
       <div>
         <h1>Pomodoro</h1>
-        <p class="mo-ta">{settings.prep_minutes} phút chuẩn bị để chia nhỏ việc, rồi {settings.work_minutes} phút làm · {settings.rest_minutes} phút nghỉ.</p>
+        <p class="mo-ta">{settings.work_minutes} phút làm · {settings.rest_minutes} phút nghỉ, 4 phiên. Cần chia nhỏ việc trước thì chọn “Chuẩn bị”.</p>
       </div>
     </div>
 
@@ -329,7 +363,7 @@
     {/if}
 
     <section class="the" data-id="khu-dong-ho" data-feature="pomodoro">
-      <div class="pomo-dong-ho">
+      <div class="pomo-dong-ho" class:da-doi={switched}>
         <div class="vong-dong-ho" data-id="dong-ho-tron" data-feature="pomodoro">
           <svg viewBox="0 0 280 280">
             <circle class="vong-nen" cx="140" cy="140" r="120" />
@@ -342,13 +376,15 @@
               stroke-dashoffset={dashOffset.toFixed(1)}
             />
           </svg>
-          <div class="vong-giua">
-            <span class="phien-chip">{phaseChipLabel}</span>
-            <span class="so-lon">{formatMmSs(displayRemainingMs)}</span>
-            <span class="nho" style="margin-top:6px">
-              {timer.status === 'paused' ? 'đang tạm dừng' : timer.status === 'waiting' ? 'chờ bấm Chạy' : 'còn lại'}
-            </span>
-          </div>
+          {#key part}
+            <div class="vong-giua">
+              <span class="phien-chip">{phaseChipLabel}</span>
+              <span class="so-lon">{formatMmSs(displayRemainingMs)}</span>
+              <span class="nho" style="margin-top:6px">
+                {timer.status === 'paused' ? 'đang tạm dừng' : timer.status === 'waiting' ? 'chờ bấm Chạy' : 'còn lại'}
+              </span>
+            </div>
+          {/key}
         </div>
 
         <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
@@ -357,80 +393,121 @@
             <h2 style="font-size:calc(22px * var(--ti-chu))">{currentTask ? currentTask.title : 'Chưa có việc nào'}</h2>
           </div>
 
-          <div class="cac-phien" data-id="chinh-thoi-luong" data-feature="pomodoro">
-            <div class="phien" class:dang-chay={timer.phase === 'prep'}>
-              <span class="nhan-o">Chuẩn bị</span>
-              <div class="phien-so">
-                <input
-                  data-id="tl-chuan-bi"
-                  bind:value={prepInput}
-                  onblur={() => saveDuration('prep')}
-                  onkeydown={(e) => { if (e.key === 'Enter') saveDuration('prep'); }}
-                />
-                <span class="nho">phút</span>
+          <div data-id="chinh-thoi-luong" data-feature="pomodoro">
+            <div
+              class="cac-phien"
+              class:chon-chuan-bi={part === 'prep'}
+              role="radiogroup"
+              aria-label="Chọn đồng hồ"
+              data-id="chon-phan"
+            >
+              <div class="phien">
+                <label class="phien-chon">
+                  <input
+                    type="radio"
+                    name="phan"
+                    data-id="phan-chuan-bi"
+                    aria-label="Chuẩn bị"
+                    checked={part === 'prep'}
+                    bind:this={prepRadio}
+                    onchange={() => pickPart('prep')}
+                  />
+                </label>
+                <div>
+                  <span class="nhan-o">Chuẩn bị</span>
+                  <div class="phien-so">
+                    <input
+                      data-id="tl-chuan-bi"
+                      aria-label="Số phút chuẩn bị"
+                      bind:value={prepInput}
+                      onblur={() => saveDuration('prep')}
+                      onkeydown={(e) => { if (e.key === 'Enter') saveDuration('prep'); }}
+                    />
+                    <span class="nho">phút</span>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="phien" class:dang-chay={timer.phase === 'work' || timer.status === 'idle'}>
-              <span class="nhan-o">Làm</span>
-              <div class="phien-so">
-                <input
-                  data-id="tl-lam"
-                  bind:value={workInput}
-                  onblur={() => saveDuration('work')}
-                  onkeydown={(e) => { if (e.key === 'Enter') saveDuration('work'); }}
-                />
-                <span class="nho">phút</span>
-              </div>
-            </div>
-            <div class="phien" class:dang-chay={timer.phase === 'rest'}>
-              <span class="nhan-o">Nghỉ</span>
-              <div class="phien-so">
-                <input
-                  data-id="tl-nghi"
-                  bind:value={restInput}
-                  onblur={() => saveDuration('rest')}
-                  onkeydown={(e) => { if (e.key === 'Enter') saveDuration('rest'); }}
-                />
-                <span class="nho">phút</span>
+              <div class="phien phien-doi">
+                <label class="phien-chon">
+                  <input
+                    type="radio"
+                    name="phan"
+                    data-id="phan-lam-nghi"
+                    aria-label="Làm + Nghỉ"
+                    checked={part === 'focus'}
+                    bind:this={focusRadio}
+                    onchange={() => pickPart('focus')}
+                  />
+                </label>
+                <div>
+                  <span class="nhan-o">Làm</span>
+                  <div class="phien-so">
+                    <input
+                      data-id="tl-lam"
+                      aria-label="Số phút làm"
+                      bind:value={workInput}
+                      onblur={() => saveDuration('work')}
+                      onkeydown={(e) => { if (e.key === 'Enter') saveDuration('work'); }}
+                    />
+                    <span class="nho">phút</span>
+                  </div>
+                </div>
+                <div>
+                  <span class="nhan-o">Nghỉ</span>
+                  <div class="phien-so">
+                    <input
+                      data-id="tl-nghi"
+                      aria-label="Số phút nghỉ"
+                      bind:value={restInput}
+                      onblur={() => saveDuration('rest')}
+                      onkeydown={(e) => { if (e.key === 'Enter') saveDuration('rest'); }}
+                    />
+                    <span class="nho">phút</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="hang">
-            <div class="chon-che-do" data-id="chon-che-do" data-feature="pomodoro">
-              <label>
-                <input
-                  type="radio"
-                  name="che-do"
-                  checked={settings.timer_mode === 'continuous'}
-                  data-id="che-do-lien-mach"
-                  onchange={() => setMode('continuous')}
-                />
-                <span>Liền mạch</span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="che-do"
-                  checked={settings.timer_mode === 'stepwise'}
-                  data-id="che-do-ngat-quang"
-                  onchange={() => setMode('stepwise')}
-                />
-                <span>Ngắt quãng</span>
-              </label>
-            </div>
-            <span class="nho">
-              {settings.timer_mode === 'continuous'
-                ? 'Tự chạy 4 phiên theo thứ tự danh sách, tự đổ chuông.'
-                : 'Hết mỗi vòng thì dừng, chọn việc tiếp rồi bấm Chạy.'}
-            </span>
+          <div class="hang hang-che-do">
+            {#if part === 'focus'}
+              <div class="chon-che-do" data-id="chon-che-do" data-feature="pomodoro">
+                <label>
+                  <input
+                    type="radio"
+                    name="che-do"
+                    checked={settings.timer_mode === 'continuous'}
+                    data-id="che-do-lien-mach"
+                    onchange={() => setMode('continuous')}
+                  />
+                  <span>Liền mạch</span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="che-do"
+                    checked={settings.timer_mode === 'stepwise'}
+                    data-id="che-do-ngat-quang"
+                    onchange={() => setMode('stepwise')}
+                  />
+                  <span>Ngắt quãng</span>
+                </label>
+              </div>
+              <span class="nho">
+                {settings.timer_mode === 'continuous'
+                  ? 'Tự chạy 4 phiên theo thứ tự danh sách, tự đổ chuông.'
+                  : 'Hết mỗi vòng thì dừng, chọn việc tiếp rồi bấm Chạy.'}
+              </span>
+            {:else}
+              <span class="nho">Hết giờ thì đổ chuông rồi dừng. Bấm Chạy để vào phiên làm.</span>
+            {/if}
           </div>
 
           <div class="hang">
             <button
               class="nut-phu"
               data-id="nut-quay-lai"
-              disabled={timer.status === 'idle'}
+              disabled={notStarted}
               onclick={resetPhase}
             >↺ Quay lại</button>
             <button

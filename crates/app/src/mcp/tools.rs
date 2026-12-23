@@ -15,7 +15,7 @@ use self_manager_core::ai_undo::UndoTarget;
 use super::Dialog;
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::goals::GoalLevel;
-use self_manager_core::pomodoro::SmallTaskPatch;
+use self_manager_core::pomodoro::{SmallTaskPatch, TimerPart};
 use self_manager_core::service::CoreService;
 use self_manager_core::settings::{SettingsPatch, TimerMode};
 use self_manager_core::tasks::{Quadrant, TaskPatch};
@@ -217,7 +217,8 @@ task's current one is used if omitted). The answer has the quadrant the task rea
         name: "get_pomodoro",
         title: "Pomodoro status",
         description: "The Pomodoro timer (status, phase, remaining milliseconds, sessions and focus minutes \
-today) and today's small tasks.",
+today) and today's small tasks. Phase 'prep' means the preparation timer is selected, any other phase or \
+status 'idle' the work and rest timer.",
         effect: Effect::Read,
         schema: no_args,
     },
@@ -282,9 +283,19 @@ today) and today's small tasks.",
     Tool {
         name: "start_timer",
         title: "Start the timer",
-        description: "Start or resume the Pomodoro timer.",
+        description: "Start or resume the selected Pomodoro timer. From idle it starts the first work phase; \
+preparation runs only after select_timer_part.",
         effect: Effect::Write,
         schema: no_args,
+    },
+    Tool {
+        name: "select_timer_part",
+        title: "Choose the timer",
+        description: "Choose which timer start_timer runs: 'prep' is preparation only, it rings and stops; \
+'focus' is the work and rest rounds. Switching drops an unfinished phase without counting it; finished \
+sessions stay. Selecting the current one changes nothing.",
+        effect: Effect::Write,
+        schema: || object(json!({ "part": { "enum": ["prep", "focus"] } }), &["part"]),
     },
     Tool {
         name: "pause_timer",
@@ -516,8 +527,9 @@ Pomodoro lengths and timer mode.",
         name: "update_settings",
         title: "Change settings",
         description: "Change general settings. Only the fields given change; null clears a text. \
-prep_minutes 0–60, work_minutes 1–180, rest_minutes 1–60. timer_mode 'continuous' runs phases one after \
-another, 'stepwise' waits for the user between phases.",
+prep_minutes 0–60, work_minutes 1–180, rest_minutes 1–60. timer_mode is for the work and rest timer: \
+'continuous' runs all four rounds one after another, 'stepwise' waits for the user after each round. \
+prep_minutes 0 makes preparation impossible to select.",
         effect: Effect::Write,
         schema: || {
             object(
@@ -648,6 +660,12 @@ struct RestoreTask {
     quadrant: Option<Quadrant>,
     #[serde(default)]
     due_at: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SelectPart {
+    part: TimerPart,
 }
 
 #[derive(Deserialize)]
@@ -905,6 +923,10 @@ async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
         "start_timer" => {
             let _: NoArgs = args(input)?;
             out(svc.timer_start().await?)
+        }
+        "select_timer_part" => {
+            let a: SelectPart = args(input)?;
+            out(svc.timer_select(a.part).await?)
         }
         "pause_timer" => {
             let _: NoArgs = args(input)?;

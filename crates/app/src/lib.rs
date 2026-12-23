@@ -275,6 +275,7 @@ pub fn run() {
             commands::smallTask_reorder,
             commands::smallTask_delete,
             commands::timer_start,
+            commands::timer_select,
             commands::timer_pause,
             commands::timer_resetPhase,
             commands::timer_get,

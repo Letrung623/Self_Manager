@@ -100,7 +100,7 @@ Chỉ mục: mỗi bảng có chỉ mục `local_seq`; thêm `goal(parent_id, po
 | Bảng | Mục đích | Cột |
 |---|---|---|
 | `app_meta` | Khoá–giá trị của máy | `key`, `value` (xem bảng dưới) |
-| `timer_state` | Trạng thái đồng hồ, đúng 1 hàng `id = 1` | `run_id`, `status` (`idle`/`running`/`paused`/`waiting`), `phase` (`prep`/`work`/`rest`), `cycle` (1–4), `mode`, `phase_total_ms`, `phase_ends_at`, `remaining_ms`, `day` (ngày của thao tác gần nhất, 0004) |
+| `timer_state` | Trạng thái đồng hồ, đúng 1 hàng `id = 1` | `run_id`, `status` (`idle`/`running`/`paused`/`waiting`), `phase` (`prep`/`work`/`rest`; `prep` = đang chọn đồng hồ Chuẩn bị, còn lại là Làm + Nghỉ), `cycle` (1–4), `mode`, `phase_total_ms`, `phase_ends_at`, `remaining_ms`, `day` (ngày của thao tác gần nhất, 0004) |
 | `tick_undo` | Ngăn xếp hoàn tác tích việc nhỏ trong ngày; xoá các ngày cũ khi đóng ngày | `seq` (tự tăng), `small_task_id`, `date`, `was_done` |
 | `pin_attempt` | Đếm sai PIN / mã khôi phục nhật ký | `kind` (`pin`/`recovery`), `failures`, `last_failure_at` |
 | `paired_device` | Danh sách máy tin cậy | `device_id`, `name`, `type` (`phone`/`computer`), `fingerprint` (SHA-256 chứng chỉ TLS, duy nhất), `paired_at`, `last_synced_at`, `received_seq` (mốc đã nhận từ máy kia), `acked_seq` (mốc máy kia xác nhận đã nhận), `revoked_at` |
