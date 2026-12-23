@@ -1,7 +1,9 @@
-//! One-click connect: adds a `self-manager` entry that starts the installed bridge to an AI
-//! app's MCP configuration, after the user agreed in the page.
+//! Connects AI apps: adds a `self-manager` entry that starts the installed bridge to an AI
+//! app's MCP configuration. [`Connector::connect_new`] does it by itself for every app found
+//! on this computer; the page can disconnect one, and it then stays disconnected.
 //!
-//! - Claude Desktop: `%APPDATA%\Claude\claude_desktop_config.json`, key `mcpServers`.
+//! - Claude Desktop: `claude_desktop_config.json`, key `mcpServers`, in `%APPDATA%\Claude` or,
+//!   for the Microsoft Store build, `%LOCALAPPDATA%\Claude-Data\claude_*`.
 //! - Cursor: `~/.cursor/mcp.json`, key `mcpServers`.
 //! - Claude Code: its own CLI (`claude mcp add-json --scope user`), because Claude Code rewrites
 //!   `~/.claude.json` while it runs and a second writer could lose its changes.
@@ -41,11 +43,26 @@ impl AiApp {
     }
 }
 
+const CLAUDE_DESKTOP_FILE: &str = "claude_desktop_config.json";
+
+fn folders_named(parent: &Path, prefix: &str) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(parent) else { return Vec::new() };
+    let mut found: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().to_ascii_lowercase().starts_with(prefix))
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    found.sort();
+    found
+}
+
 /// Where the AI apps keep their settings. Tests point these at a temporary folder.
 #[derive(Debug, Clone)]
 pub struct Places {
     pub home: PathBuf,
     pub app_data: PathBuf,
+    pub local_app_data: PathBuf,
     /// Passed to the `claude` CLI as `CLAUDE_CONFIG_DIR` when set (test runs only).
     pub claude_config_dir: Option<PathBuf>,
 }
@@ -55,21 +72,41 @@ impl Places {
     pub fn of_user() -> Option<Self> {
         let home = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
         let app_data = std::env::var_os("APPDATA").map(PathBuf::from)?;
-        Some(Self { home, app_data, claude_config_dir: None })
+        let local_app_data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
+        Some(Self { home, app_data, local_app_data, claude_config_dir: None })
     }
 
     /// A pretend user under a test data folder, so verification never edits real settings.
     pub fn under(dir: &Path) -> Self {
         let home = dir.join("home");
-        Self { app_data: home.join("AppData").join("Roaming"), claude_config_dir: Some(home.join(".claude")), home }
+        Self {
+            app_data: home.join("AppData").join("Roaming"),
+            local_app_data: home.join("AppData").join("Local"),
+            claude_config_dir: Some(home.join(".claude")),
+            home,
+        }
     }
 
-    pub fn claude_desktop_dir(&self) -> PathBuf {
-        self.app_data.join("Claude")
+    /// Claude Desktop's settings folder, if it is installed. The installer build and the
+    /// Microsoft Store builds keep it in different places; with several, the one used last wins.
+    pub fn claude_desktop_dir(&self) -> Option<PathBuf> {
+        let mut dirs = vec![self.app_data.join("Claude")];
+        dirs.extend(folders_named(&self.local_app_data.join("Claude-Data"), "claude_"));
+        dirs.retain(|d| d.is_dir());
+        // An uninstalled Store build leaves this folder behind, so only a config file counts.
+        dirs.extend(
+            folders_named(&self.local_app_data.join("Packages"), "claude_")
+                .into_iter()
+                .map(|d| d.join("LocalCache").join("Roaming").join("Claude"))
+                .filter(|d| d.join(CLAUDE_DESKTOP_FILE).is_file()),
+        );
+        let used = |d: &PathBuf| std::fs::metadata(d.join(CLAUDE_DESKTOP_FILE)).and_then(|m| m.modified()).ok();
+        // `max_by_key` keeps the last of equals; reversed, that is the first candidate.
+        dirs.into_iter().rev().max_by_key(used)
     }
 
     pub fn claude_desktop_config(&self) -> PathBuf {
-        self.claude_desktop_dir().join("claude_desktop_config.json")
+        self.claude_desktop_dir().unwrap_or_else(|| self.app_data.join("Claude")).join(CLAUDE_DESKTOP_FILE)
     }
 
     pub fn cursor_dir(&self) -> PathBuf {
@@ -160,6 +197,15 @@ fn read_object(path: &Path) -> AppResult<Map<String, Value>> {
 
 fn has_entry(map: &Map<String, Value>) -> bool {
     map.get("mcpServers").and_then(Value::as_object).is_some_and(|s| s.contains_key(ENTRY))
+}
+
+/// The entry starts a program that is gone, for example after the app moved to another folder.
+fn entry_is_stale(map: &Map<String, Value>) -> bool {
+    map.get("mcpServers")
+        .and_then(|s| s.get(ENTRY))
+        .and_then(|e| e.get("command"))
+        .and_then(Value::as_str)
+        .is_some_and(|c| !Path::new(c).is_file())
 }
 
 /// Copies `path` next to itself, if it exists.
@@ -288,7 +334,7 @@ impl Connector {
             .map(|&app| {
                 let file = self.places.config_file(app);
                 let installed = match app {
-                    AiApp::ClaudeDesktop => self.places.claude_desktop_dir().is_dir(),
+                    AiApp::ClaudeDesktop => self.places.claude_desktop_dir().is_some(),
                     AiApp::ClaudeCode => self.claude.found(),
                     AiApp::Cursor => self.places.cursor_dir().is_dir(),
                 };
@@ -307,6 +353,19 @@ impl Connector {
                 "bridge_missing",
             ))
         }
+    }
+
+    /// Connects every installed app that has no working entry yet, except those `skip` names.
+    pub fn connect_new(&self, skip: &[AiApp]) -> Vec<(AiApp, AppResult<Changed>)> {
+        if self.need_bridge().is_err() {
+            return Vec::new();
+        }
+        self.status()
+            .into_iter()
+            .filter(|l| l.installed && !skip.contains(&l.app))
+            .filter(|l| !l.connected || read_object(Path::new(&l.config_file)).is_ok_and(|m| entry_is_stale(&m)))
+            .map(|l| (l.app, self.connect(l.app)))
+            .collect()
     }
 
     pub fn connect(&self, app: AiApp) -> AppResult<Changed> {

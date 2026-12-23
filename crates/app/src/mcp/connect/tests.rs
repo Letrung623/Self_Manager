@@ -64,7 +64,7 @@ fn cursor_gets_only_our_entry_and_keeps_the_rest() {
 fn claude_desktop_config_is_created_when_missing() {
     let (_dir, c) = setup(FakeClaude::default());
     assert!(c.status().iter().any(|l| l.app == AiApp::ClaudeDesktop && !l.installed));
-    std::fs::create_dir_all(c.places.claude_desktop_dir()).unwrap();
+    std::fs::create_dir_all(c.places.app_data.join("Claude")).unwrap();
     let changed = c.connect(AiApp::ClaudeDesktop).unwrap();
     assert!(changed.backup.is_none());
     assert!(changed.restart);
@@ -103,6 +103,56 @@ fn claude_code_goes_through_its_cli() {
 
     c.disconnect(AiApp::ClaudeCode).unwrap();
     assert_eq!(fake.calls.lock().unwrap().last().unwrap().0, ["mcp", "remove", "--scope", "user", "self-manager"]);
+}
+
+#[test]
+fn the_store_build_of_claude_desktop_is_found() {
+    let (_dir, c) = setup(FakeClaude::default());
+    // Left behind by an uninstall: no config file, so not an installed app.
+    let old = c.places.local_app_data.join(r"Packages\Claude_x\LocalCache\Roaming\Claude");
+    std::fs::create_dir_all(&old).unwrap();
+    assert_eq!(c.places.claude_desktop_dir(), None);
+
+    let store = c.places.local_app_data.join(r"Claude-Data\claude_x");
+    std::fs::create_dir_all(&store).unwrap();
+    std::fs::write(store.join("claude_desktop_config.json"), r#"{ "preferences": { "a": 1 } }"#).unwrap();
+    // The empty folder of an older installer build does not win over the one in use.
+    std::fs::create_dir_all(c.places.app_data.join("Claude")).unwrap();
+    assert_eq!(c.places.claude_desktop_dir(), Some(store.clone()));
+
+    c.connect(AiApp::ClaudeDesktop).unwrap();
+    let after = read(&store.join("claude_desktop_config.json"));
+    assert_eq!(after["preferences"]["a"], 1);
+    assert!(after["mcpServers"]["self-manager"].is_object());
+}
+
+#[test]
+fn installed_apps_connect_by_themselves_once() {
+    let (_dir, c) = setup(FakeClaude::default());
+    assert!(c.connect_new(&[]).is_empty());
+    std::fs::create_dir_all(c.places.cursor_dir()).unwrap();
+    std::fs::create_dir_all(c.places.app_data.join("Claude")).unwrap();
+
+    // One the user disconnected stays so.
+    let done: Vec<AiApp> = c.connect_new(&[AiApp::ClaudeDesktop]).into_iter().map(|(a, r)| { r.unwrap(); a }).collect();
+    assert_eq!(done, [AiApp::Cursor]);
+    assert!(!c.places.claude_desktop_config().exists());
+    assert!(c.connect_new(&[AiApp::ClaudeDesktop]).is_empty());
+
+    // An entry pointing at a bridge that is gone is repaired; a working one of another install is kept.
+    let gone = json!({ "mcpServers": { "self-manager": { "command": "Z:/old/self-manager-mcp.exe", "args": [] } } });
+    std::fs::write(c.places.cursor_config(), gone.to_string()).unwrap();
+    assert_eq!(c.connect_new(&[AiApp::ClaudeDesktop]).len(), 1);
+    assert_eq!(read(&c.places.cursor_config())["mcpServers"]["self-manager"]["command"], c.bridge.to_string_lossy().as_ref());
+}
+
+#[test]
+fn connecting_by_itself_never_touches_a_broken_file() {
+    let (_dir, c) = setup(FakeClaude::default());
+    std::fs::create_dir_all(c.places.cursor_dir()).unwrap();
+    std::fs::write(c.places.cursor_config(), "{ broken").unwrap();
+    assert!(c.connect_new(&[])[0].1.is_err());
+    assert_eq!(std::fs::read_to_string(c.places.cursor_config()).unwrap(), "{ broken");
 }
 
 #[test]

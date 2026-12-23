@@ -24,7 +24,12 @@
         status.activity = [p as McpActivity, ...(status.activity ?? [])].slice(0, 50);
       })
       .then((u) => (unlisten = u));
-    return () => unlisten?.();
+    let unlistenLinked: (() => void) | null = null;
+    api.onEvent('ai_app_linked', () => load()).then((u) => (unlistenLinked = u));
+    return () => {
+      unlisten?.();
+      unlistenLinked?.();
+    };
   });
 
   async function toggle(e: Event) {
@@ -58,7 +63,7 @@
     const connect = !link.connected;
     const body = connect
       ? `App sẽ thêm mục “self-manager” vào ${link.config_file} để ${link.label} mở được Self Manager. File cũ được sao lưu bên cạnh (đuôi .self-manager-backup); các mục khác giữ nguyên.`
-      : `App sẽ bỏ mục “self-manager” khỏi ${link.config_file}. File cũ được sao lưu bên cạnh; các mục khác giữ nguyên.`;
+      : `App sẽ bỏ mục “self-manager” khỏi ${link.config_file} và không tự kết nối lại nữa, cho tới khi bạn bấm Kết nối. File cũ được sao lưu bên cạnh; các mục khác giữ nguyên.`;
     askConfirm({
       title: connect ? `Kết nối với ${link.label}?` : `Ngắt kết nối ${link.label}?`,
       body,
@@ -119,6 +124,9 @@
     </div>
 
     <div data-id="cd-mcp-app">
+      <p class="nho" data-id="cd-mcp-tu-ket-noi">
+        App tự tìm các app AI trên máy và tự kết nối, bạn không cần làm gì. App nào bạn bấm Ngắt kết nối thì sẽ không tự nối lại.
+      </p>
       {#each status.apps ?? [] as link (link.app)}
         <div class="dong-cai-dat" data-id="cd-mcp-app-{link.app}">
           <div class="gian">
@@ -158,7 +166,7 @@
 
 <style>
   .ds-hoat-dong { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow-y: auto; display: grid; gap: 4px; }
-  .ds-hoat-dong li { font-size: 13px; }
+  .ds-hoat-dong li { font-size: calc(13px * var(--ti-chu)); }
   .ds-hoat-dong .nho { margin-right: 6px; }
   .that-bai { color: var(--nguy-hiem); }
 </style>

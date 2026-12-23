@@ -29,6 +29,8 @@ bridge tự nối và gửi `notifications/tools/list_changed`.
 - Mỗi app AI một dòng (`cd-mcp-app-<app>`, app = `claude_desktop` | `claude_code` | `cursor`): chip "Đã kết nối" /
   "Chưa kết nối" / "Chưa thấy trên máy", nút "Kết nối" / "Ngắt kết nối" (`cd-mcp-ket-noi-<app>`). Bấm → hộp xác nhận ghi
   rõ file sẽ đổi và việc sao lưu → đổi → toast (Claude Desktop: "Hãy tắt hẳn rồi mở lại Claude Desktop.").
+- **Tự kết nối** (`cd-mcp-tu-ket-noi`): khi công tắc bật, app tự tìm app AI trên máy và kết nối, rồi báo toast "🤖 Đã tự kết nối với <app>." Người dùng
+  không phải bấm gì; nút trên từng dòng dùng để ngắt hoặc nối lại.
 - "Hoạt động gần đây" (`cd-mcp-hoat-dong`): tối đa 50 thay đổi gần nhất kể từ khi mở app — giờ, tên app AI, việc đã làm
   (`aiToolLabel`), "(không thành công)" nếu lỗi.
 - Dòng "ChatGPT chưa hỗ trợ": ChatGPT desktop cần máy chủ trên mạng.
@@ -69,18 +71,24 @@ cáo lỗi (chọn nơi lưu), nhập TKB từ file (chọn file). AI chỉ nh�
   bỏ bản chụp. Hoàn lại: dựng lại đầu việc, rồi lịch (lịch AI tạo → trả lịch đang dùng cũ rồi xoá; lịch có sẵn → đổi tên lại, xoá
   buổi thừa, lưu lại buổi khác/thiếu; lịch đã bị xoá → tạo lại), xoá đầu việc AI thêm nếu không còn dùng, trả lịch đang dùng nếu thay
   đổi liên quan. Bản chụp xoá khi dùng hoặc sau 5 ngày (bộ lập lịch).
-- **BR-MCP-08 Kết nối một chạm** ([`connect.rs`](../../../crates/app/src/mcp/connect.rs)). Chỉ sau khi người dùng đồng ý. Trước khi đổi,
+- **BR-MCP-08 Kết nối** ([`connect.rs`](../../../crates/app/src/mcp/connect.rs)). Tự động (BR-MCP-11) hoặc bằng nút, có hỏi trước. Trước khi đổi,
   file cũ được chép thành `<file>.self-manager-backup`. Chỉ thêm/bỏ mục `self-manager` = `{command: <đường dẫn bridge>, args: []}`
   dưới `mcpServers`; mục khác giữ nguyên; file không phải object JSON thì không đụng (`config_not_json`). Ghi qua file tạm rồi đổi tên.
-  - Claude Desktop: `%APPDATA%\Claude\claude_desktop_config.json`.
+  - Claude Desktop: `claude_desktop_config.json` trong `%APPDATA%\Claude`, hoặc của bản Microsoft Store: `%LOCALAPPDATA%\Claude-Data\claude_*` và
+    `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude`. Có nhiều file thì chọn file sửa gần nhất.
   - Cursor: `%USERPROFILE%\.cursor\mcp.json`.
   - Claude Code: lệnh `claude mcp add-json --scope user self-manager …` / `claude mcp remove --scope user self-manager`
     (Claude Code tự ghi `~/.claude.json`, tránh hai bên cùng ghi). Không thấy lệnh `claude` → `claude_not_found`.
   - Không thấy bridge cạnh app → `bridge_missing`. Bản debug với `SELF_MANAGER_TEST_DIR` sửa thư mục giả `<test dir>\home`, không bao giờ
     đụng cài đặt thật.
-- **BR-MCP-09 AI không tự mở cửa.** Công tắc, "Tạo khóa mới", Kết nối/Ngắt chỉ có Tauri command cho trang; không có tool MCP nào tới chúng.
+- **BR-MCP-09 AI không tự mở cửa.** Công tắc, "Tạo khóa mới", Kết nối/Ngắt chỉ có Tauri command cho trang; không có tool MCP nào tới chúng. Việc tự kết nối do app quyết định, AI không gọi được.
 - **BR-MCP-10 Hoạt động gần đây không chứa nội dung.** Mỗi dòng chỉ có thời điểm, tên app AI (≤ 64 ký tự, do app AI tự khai), tên tool,
   thành công hay không; giữ trong RAM, 50 dòng, mất khi tắt app. Tool chỉ đọc không được ghi.
+
+- **BR-MCP-11 Tự kết nối** ([`settings.rs`](../../../crates/app/src/mcp/settings.rs)). Quét lần đầu 8 s sau khi mở app, rồi mỗi 5 phút, chỉ khi công tắc MCP bật.
+  App AI đã cài mà chưa có mục `self-manager`, hoặc mục trỏ tới bridge không còn tồn tại, được kết nối theo đúng BR-MCP-08 (có sao lưu, file hỏng thì
+  không đụng). Người dùng đã bấm "Ngắt kết nối" thì **không bao giờ** tự nối lại. Kết nối lỗi: thử lại ở lần mở app sau. Bản debug không có
+  `SELF_MANAGER_TEST_DIR` không quét, để không sửa cài đặt thật.
 
 ## Trạng thái & lỗi
 
@@ -99,12 +107,13 @@ cáo lỗi (chọn nơi lưu), nhập TKB từ file (chọn file). AI chỉ nh�
 
 - `ai_undo` — chỉ ở máy, không đồng bộ, không sao lưu ([data-model.md](../data-model.md)).
 - `app_meta.mcp_enabled` — `"0"` là tắt; không có dòng là bật.
+- `app_meta.mcp_link:<app>` — `"1"` đã kết nối, `"0"` người dùng đã ngắt (không tự nối lại); không có dòng là chưa từng kết nối.
 - `mcp-endpoint.json` trong thư mục dữ liệu (`%APPDATA%\app.selfmanager.desktop`): `{version, pipe, token, pid}`, xoá khi đóng pipe/thoát app.
 
 ## Commands
 
 `mcp.status`, `mcp.setEnabled`, `mcp.newKey`, `mcp.connect`, `aiUndo.list`, `aiUndo.restore` — xem [commands.md](../commands.md).
-Sự kiện: `ai_activity`, `ai_dialog_request`.
+Sự kiện: `ai_activity`, `ai_dialog_request`, `ai_app_linked`.
 
 ## Giao diện
 
