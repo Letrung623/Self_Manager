@@ -6,6 +6,12 @@ members = ["crates/core", "crates/app", "crates/mcp"]
 version = "0.1.0"
 edition = "2024"
 
+# Full debug info took more than 20 GB per checkout. Panics still name the file and line.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+
 # Password hashing is deliberately slow; unoptimised it makes tests take minutes.
 [profile.dev.package.argon2]
 opt-level = 3

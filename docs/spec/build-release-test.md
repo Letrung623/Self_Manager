@@ -34,6 +34,9 @@ npm --prefix ui run tauri dev     # tauri.conf.json tự chạy Vite ở http://
 - Xem vỏ điện thoại trên máy tính: trong devtools đặt `localStorage["sm-mobile"] = "1"` rồi tải lại
   (chỉ khi trang lấy từ Vite dev).
 
+- `[profile.dev]` trong [`Cargo.toml`](../../Cargo.toml) chỉ giữ số dòng, bỏ debug info của thư viện, để `target/` không phình
+  tới hơn 20 GB. Cần debug từng biến thì tạm đặt `debug = true`. Dọn bản build cũ: `cargo clean --profile dev`.
+
 **Android** — qua [`scripts/android.ps1`](../../scripts/android.ps1):
 
 | Lệnh | Việc |
