@@ -12,6 +12,7 @@ use crate::goals::{self, Goal, GoalLevel};
 use crate::penalties::{self, Penalty};
 use crate::platform::Platform;
 use crate::pomodoro::{self, SmallTaskList, SmallTaskPatch, Timer, TimerPart};
+use crate::reminders::{self, Reminder};
 use crate::roadmap::{self, Placement, RoadmapListResponse, RoadmapSaveResponse};
 use crate::settings::{self, AppState, Settings, SettingsPatch, SyncStatus};
 use crate::sync::merge;
@@ -568,6 +569,22 @@ impl CoreService {
         let res = settings::update_settings(&mut tx, patch, &self.plat).await?;
         tx.commit().await?;
         self.emit_data_changed(&["settings", "timer", "timetable", "roadmap", "pomodoro"]);
+        Ok(res)
+    }
+
+    /// Reminders that fall in the next `horizon_ms`, soonest first.
+    pub async fn reminders_upcoming(&self, horizon_ms: i64) -> AppResult<Vec<Reminder>> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        reminders::upcoming(&mut tx, self.plat.clock.as_ref(), horizon_ms).await
+    }
+
+    /// Reminders that came due since the last call. Each is returned once.
+    pub async fn reminders_due(&self) -> AppResult<Vec<Reminder>> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let res = reminders::due(&mut tx, self.plat.clock.as_ref()).await?;
+        tx.commit().await?;
         Ok(res)
     }
 

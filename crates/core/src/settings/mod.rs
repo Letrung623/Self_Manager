@@ -44,6 +44,9 @@ pub struct Settings {
     pub rest_minutes: i64,
     pub timer_mode: TimerMode,
     pub first_launch_done: bool,
+    pub remind_events: bool,
+    pub remind_events_minutes: i64,
+    pub remind_deadlines: bool,
 }
 
 impl Default for Settings {
@@ -59,6 +62,9 @@ impl Default for Settings {
             rest_minutes: 5,
             timer_mode: TimerMode::Continuous,
             first_launch_done: false,
+            remind_events: true,
+            remind_events_minutes: 15,
+            remind_deadlines: true,
         }
     }
 }
@@ -105,6 +111,15 @@ pub struct SettingsPatch {
     #[serde(default)]
     #[ts(optional)]
     pub first_launch_done: Option<bool>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub remind_events: Option<bool>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub remind_events_minutes: Option<i64>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub remind_deadlines: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -283,6 +298,21 @@ pub async fn load_settings(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Settin
                     s.first_launch_done = b;
                 }
             }
+            "remind_events" => {
+                if let Some(b) = v.as_bool() {
+                    s.remind_events = b;
+                }
+            }
+            "remind_events_minutes" => {
+                if let Some(n) = v.as_i64() {
+                    s.remind_events_minutes = n;
+                }
+            }
+            "remind_deadlines" => {
+                if let Some(b) = v.as_bool() {
+                    s.remind_deadlines = b;
+                }
+            }
             _ => {}
         }
     }
@@ -416,6 +446,28 @@ pub async fn update_settings(
     if let Some(b) = patch.first_launch_done {
         set_raw_setting(tx, "first_launch_done", &serde_json::Value::Bool(b), now_ms).await?;
         current.first_launch_done = b;
+    }
+
+    if let Some(b) = patch.remind_events {
+        set_raw_setting(tx, "remind_events", &serde_json::Value::Bool(b), now_ms).await?;
+        current.remind_events = b;
+    }
+
+    if let Some(m) = patch.remind_events_minutes {
+        if !(1..=180).contains(&m) {
+            return Err(AppError::validation(
+                "Thời gian báo trước phải từ 1 đến 180 phút",
+                "invalid_remind_events_minutes",
+            )
+            .with_field("remind_events_minutes"));
+        }
+        set_raw_setting(tx, "remind_events_minutes", &serde_json::Value::Number(m.into()), now_ms).await?;
+        current.remind_events_minutes = m;
+    }
+
+    if let Some(b) = patch.remind_deadlines {
+        set_raw_setting(tx, "remind_deadlines", &serde_json::Value::Bool(b), now_ms).await?;
+        current.remind_deadlines = b;
     }
 
     let timer_row: (String, Option<String>, i64, i64) = sqlx::query_as(

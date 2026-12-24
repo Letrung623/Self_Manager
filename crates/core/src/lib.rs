@@ -11,6 +11,7 @@ pub mod import;
 pub mod penalties;
 pub mod platform;
 pub mod pomodoro;
+pub mod reminders;
 pub mod roadmap;
 pub mod service;
 pub mod settings;
