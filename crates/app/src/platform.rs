@@ -5,6 +5,7 @@ use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{
     Alarm, Discovery, EventSink, Files, LocalQr, PeerFound, Qr, Secrets,
 };
+use self_manager_core::reminders::Reminder;
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
@@ -177,15 +178,22 @@ impl Alarm for NotifyAlarm {
         #[cfg(target_os = "android")]
         let _ = (title, body);
         #[cfg(windows)]
-        ring();
+        {
+            ring();
+            self.notify(title, body);
+        }
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        let _ = self.app.notification().builder().title(title).body(body).show();
+    }
+
+    fn schedule_reminders(&self, reminders: &[Reminder]) {
+        // On Windows the background loop asks for the due ones instead.
         #[cfg(windows)]
-        let _ = self
-            .app
-            .notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show();
+        let _ = reminders;
+        #[cfg(target_os = "android")]
+        crate::phone::android::schedule_reminders(&self.app, reminders);
     }
 
     fn is_ready(&self) -> bool {

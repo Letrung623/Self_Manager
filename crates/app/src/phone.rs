@@ -1,4 +1,4 @@
-//! Android home-screen widgets and the switch that keeps sync running with the screen off.
+//! Android home-screen widgets, reminders, and the switch that keeps sync running with the screen off.
 //! The snapshot is built here; Kotlin (`PhonePlugin.kt`) stores it and redraws the widgets.
 
 use self_manager_core::settings::SyncStatus;
@@ -64,6 +64,7 @@ pub mod android {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use self_manager_core::reminders::Reminder;
     use self_manager_core::service::CoreService;
     use self_manager_core::theme::Device;
     use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
@@ -72,6 +73,11 @@ pub mod android {
 
     use super::*;
     use crate::update::android::{meta, put};
+
+    /// How far ahead the system knows the reminders: the app may stay closed this long.
+    const REMINDERS_AHEAD_MS: i64 = 14 * 24 * 60 * 60 * 1000;
+    /// Android lets an app hold 500 alarms; the Pomodoro bell needs some too.
+    const REMINDERS_MAX: usize = 200;
 
     struct Phone(PluginHandle<Wry>);
 
@@ -115,6 +121,36 @@ pub mod android {
                 changed.notified().await;
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 let _ = push_widget(&app, &svc).await;
+            }
+        });
+    }
+
+    pub(crate) fn schedule_reminders(app: &AppHandle, reminders: &[Reminder]) {
+        let payload = serde_json::json!({ "reminders": reminders });
+        if let Err(e) = app.state::<Phone>().0.run_mobile_plugin::<serde_json::Value>("scheduleReminders", payload) {
+            eprintln!("reminders: {e}");
+        }
+    }
+
+    /// Hands the coming reminders to the system at start and, debounced, after every change.
+    pub fn watch_reminders(app: AppHandle, svc: Arc<CoreService>) {
+        let changed = Arc::new(Notify::new());
+        for event in ["data_changed", "day_changed"] {
+            let changed = changed.clone();
+            app.listen_any(event, move |_| changed.notify_one());
+        }
+        changed.notify_one();
+        tauri::async_runtime::spawn(async move {
+            let mut planned = None;
+            loop {
+                changed.notified().await;
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                let Ok(mut plan) = svc.reminders_upcoming(REMINDERS_AHEAD_MS).await else { continue };
+                plan.truncate(REMINDERS_MAX);
+                if planned.as_ref() != Some(&plan) {
+                    svc.plat.alarm.schedule_reminders(&plan);
+                    planned = Some(plan);
+                }
             }
         });
     }
