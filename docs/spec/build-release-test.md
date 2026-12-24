@@ -136,8 +136,18 @@ npm --prefix ui run tauri -- build
 - Không có chữ ký số trả phí: SmartScreen có thể cảnh báo ("More info" → "Run anyway").
 - Bản release không mở console (`windows_subsystem = "windows"` trong `main.rs`); `app.manifest`
   nhúng qua `build.rs`.
-- **Windows không tự cập nhật.** Không có `tauri-plugin-updater` hay file cập nhật; `update.status`
-  trên Windows trả `available: false`. Người dùng tải bộ cài mới và cài đè.
+- **Phát hành thật phải dùng [`release-windows.ps1`](../../scripts/release-windows.ps1)**, không dùng lệnh trên: nó hỏi mật khẩu khoá
+  cập nhật, build với `windows/release.conf.json` (`createUpdaterArtifacts`), rồi xuất
+  `target/release-windows/<version>/` gồm bộ cài và `windows-latest.json`. Đính kèm **cả hai** vào release `v<version>`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\release-windows.ps1 -Version 0.4.2
+```
+
+- Khoá cập nhật: `D:\Self_Manager\Keys\selfmanager-update.key`, tạo một lần bằng `-NewKey`, **ngoài repo**. Mất khoá hoặc mật
+  khẩu thì các máy đã cài không nhận bản mới nữa, phải cài tay.
+- **Mỗi release phải có đủ bốn file** (APK, `android-latest.json`, bộ cài, `windows-latest.json`): app tìm manifest trong release
+  "latest", thiếu file nào thì máy loại đó không thấy bản mới. Đăng bản nháp, đủ file rồi mới publish.
 
 ## Phát hành Android
 

@@ -1,8 +1,11 @@
-//! Self-update of the Android app from this repository's GitHub Releases.
+//! Self-update. Windows is in [`windows`]; the rest of this file is the Android app, updated from this repository's GitHub Releases.
 //!
 //! Trust comes from three checks: the manifest and the APK are fetched only from GitHub's
 //! hosts over HTTPS (every redirect hop is checked), the APK must match the manifest's
 //! SHA-256, and Android refuses an APK that is not signed with the app's own release key.
+
+#[cfg(windows)]
+pub mod windows;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -31,6 +34,10 @@ pub struct UpdateStatus {
     pub available: bool,
     pub enabled: bool,
     pub version: String,
+    /// The page may ask for a check now and install when the user says so (Windows).
+    pub can_check: bool,
+    /// Downloaded and ready to install.
+    pub ready_version: Option<String>,
 }
 
 pub fn manifest_url() -> &'static str {
@@ -155,6 +162,8 @@ pub mod android {
             available: true,
             enabled: meta(svc, META_ENABLED).await.as_deref() == Some("on"),
             version: version(app),
+            can_check: false,
+            ready_version: None,
         }
     }
 

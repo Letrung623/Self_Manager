@@ -7,13 +7,43 @@
   let busy = $state(false);
   let refused = $state(false);
 
-  onMount(async () => {
+  async function load() {
     try {
       status = await api.updateStatus();
     } catch {
       status = null;
     }
+  }
+
+  onMount(() => {
+    load();
+    let unlisten: (() => void) | null = null;
+    api.onEvent('update_ready', load).then((u) => (unlisten = u));
+    return () => unlisten?.();
   });
+
+  async function checkNow() {
+    busy = true;
+    try {
+      status = await api.updateCheck();
+      if (!status.ready_version) showToast('Bạn đang dùng bản mới nhất');
+    } catch (err) {
+      showToast(errorMessage(err));
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function install() {
+    busy = true;
+    try {
+      await api.updateInstall();
+    } catch (err) {
+      showToast(errorMessage(err), 5000);
+    } finally {
+      busy = false;
+    }
+  }
 
   async function toggle(e: Event) {
     const box = e.currentTarget as HTMLInputElement;
@@ -39,7 +69,11 @@
       <div class="gian">
         <b>Tự cập nhật phiên bản mới</b>
         <p class="nho">
-          Mỗi ngày một lần, khi đang dùng Wi-Fi, app tìm bản mới trên trang phát hành của Self Manager rồi tự cài.
+          {#if status.can_check}
+            App tải sẵn bản mới từ trang phát hành của Self Manager rồi báo bạn. Chỉ cài khi bạn bấm Cập nhật.
+          {:else}
+            Mỗi ngày một lần, khi đang dùng Wi-Fi, app tìm bản mới trên trang phát hành của Self Manager rồi tự cài.
+          {/if}
           Đang dùng bản {status.version}.
         </p>
         {#if refused}
@@ -58,5 +92,22 @@
         onchange={toggle}
       />
     </div>
+    {#if status.can_check}
+      <div class="dong-cai-dat">
+        <div class="gian">
+          <b>{status.ready_version ? `Đã có bản ${status.ready_version}` : 'Kiểm tra bản mới'}</b>
+          {#if status.ready_version}
+            <p class="nho">App sẽ đóng, cài rồi tự mở lại. Dữ liệu của bạn giữ nguyên.</p>
+          {/if}
+        </div>
+        {#if status.ready_version}
+          <button class="nut" data-id="cd-cai-ban-moi" disabled={busy} onclick={install}>Cập nhật</button>
+        {:else}
+          <button class="nut-phu" data-id="cd-kiem-tra-ban-moi" disabled={busy} onclick={checkNow}>
+            {busy ? 'Đang kiểm tra…' : 'Kiểm tra ngay'}
+          </button>
+        {/if}
+      </div>
+    {/if}
   </section>
 {/if}
