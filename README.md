@@ -2,7 +2,7 @@
 
 **Giúp bản thân làm việc hiệu quả hơn.**
 
-Self Manager là app quản lý bản thân, miễn phí, chạy trên **Windows** và **Android** (bản hiện tại: **0.3.0**).
+Self Manager là app quản lý bản thân, miễn phí, chạy trên **Windows** và **Android**.
 Tài liệu này dành cho người dùng: cài app, dùng từng tính năng, ghép máy, sao lưu và xử lý sự cố.
 
 ## Mục lục
@@ -44,7 +44,8 @@ Một app gom đủ thứ bạn cần để làm việc có kỷ luật:
 
 ## 2. Cài đặt
 
-Tải bản mới nhất ở trang phát hành: <https://github.com/Letrung623/Self_Manager/releases/latest>
+Tải bản mới nhất ở trang tải app: <https://self-manager-1a3.pages.dev>
+(hoặc trang phát hành: <https://github.com/Letrung623/Self_Manager/releases/latest>).
 
 ### Windows (Windows 10 trở lên, 64-bit)
 
@@ -365,7 +366,7 @@ Không. Mỗi việc chỉ bị phạt một lần; bấm "Đã chịu phạt" l
 **Hai máy cùng sửa một việc khi chưa đồng bộ thì sao?**
 App gộp theo từng phần: phần nào sửa sau thì giữ phần đó. Nhật ký cùng ngày viết trên hai máy được nối lại, không mất chữ.
 
-### Hạn chế đã biết của bản 0.3.0
+### Hạn chế đã biết
 
 - Trên Android, sao lưu/khôi phục và đọc ảnh bằng AI có thể chưa chạy ổn. Nếu gặp lỗi, hãy làm trên máy tính.
 - Nút Back của Android chưa đóng được hộp thoại; dùng nút ✕ hoặc "Hủy".

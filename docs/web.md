@@ -8,6 +8,7 @@ webSuport_Self_Manager/
   css/wSSM.css    all styles
   js/wSSM.js      theme toggle and the latest-release lookup
   image/logo.jpg  logo and favicon
+  image/share.png picture shown when the link is shared (Open Graph, 1200×630)
   _headers        Cloudflare Pages response headers
 ```
 
