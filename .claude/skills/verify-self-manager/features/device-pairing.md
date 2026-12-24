@@ -34,9 +34,9 @@ Preconditions:
   The output reports `[File chooser]: can be handled by upload`. Answer it with `playwright-cli -s=b upload <absolute path to qr.png>`.
   Result: after up to about 10 seconds both chips' `aria-label` read `Đã đồng bộ` (`Đang đồng bộ` until then), the large QR dialog on `a` closes by itself, and each instance lists the other under `[data-id=cd-dong-bo]` in a row `[data-id=tb-<device id>]` with a `Gỡ` button.
   `verify.ps1 db "select name, type from paired_device where revoked_at is null"` (and `-Name b`) returns one row each, `type: "computer"`.
-- **Live sync.** Add a task on `a` (see [actually-output.md](./actually-output.md)).
+- **Live sync.** Open `[data-id=menu-actually-output]` on both; a page that is not open is not in the tree. Add a task on `a` (see [actually-output.md](./actually-output.md)).
   Result: `find` on session `b` shows it within a few seconds, and `verify.ps1 db -Name b "select title from task"` returns it.
-- **Revoke.** On `b`, run `playwright-cli -s=b click '[data-id=cd-dong-bo] [data-id^=tb-] >> role=button[name="Gỡ"]'`, then confirm with `playwright-cli -s=b click 'role=dialog[name="Gỡ ghép đôi"] >> role=button[name="Gỡ"]'`.
+- **Revoke.** On `b`, open Settings again and run `playwright-cli -s=b click '[data-id=cd-dong-bo] [data-id^=tb-] >> role=button[name="Gỡ"]'`, then confirm with `playwright-cli -s=b click 'role=dialog[name="Gỡ ghép đôi"] >> role=button[name="Gỡ"]'`.
   Result: `verify.ps1 db -Name b "select name, revoked_at is not null as revoked from paired_device"` returns `revoked: 1`, and `b`'s chip reads `Chưa ghép máy`. The row stays; it is not deleted.
   Revoking is one-sided: nothing is sent to `a`. On `a` the row keeps `revoked_at` null, and its chip and device row read `Mất kết nối`.
 - **Proof.** Snapshot `[data-id=cd-dong-bo]` on both, plus the `paired_device` rows and the synced task row.
@@ -46,9 +46,10 @@ Preconditions:
 - Read the chip from `aria-label`. Its visible text is hidden on narrow layouts. In the phone shell the chip is plain lowercase text (`chưa ghép máy`) with no `aria-label`, and Settings is at Thêm → Cài đặt.
 - `[data-id=cd-su-co-dong-bo]` names a sync problem (no network, other device unreachable, version or clock mismatch) and is absent when all is well.
 - The large QR dialog covers the page. An element screenshot of `[data-id=cd-ma-qr]` can catch the overlay; use `.qr-lon` inside `o-ma-qr-lon`, or press Escape first (the code stays).
+- Upload the QR picture with the CLI's `click` and `upload` as above. Setting the file inside `run-code` pairs too, but leaves the file chooser open for the CLI and blocks every later `run-code`.
 - If both instances have a diary, pairing asks for both PINs (`[data-id=o-gop-nhat-ky]`). Pair before setting up a second diary unless that merge is what you are testing. One diary is fine (proven with a diary on `a` only).
 - The webcam path needs a camera. With no camera the scan dialog shows a message and stays open, which is harmless; use the picture path.
-- Each code lasts 5 minutes and is spent by the first attempt, even a failed one. The dialog renews the code by itself 10 seconds before it expires, but a spent code stays on screen until then. For a new attempt press `Ẩn mã`, then `Hiện mã QR` again.
+- Each code lasts 5 minutes and is spent by the first attempt that reaches the other device, even a failed one. The dialog renews the code by itself 10 seconds before it expires, but a spent code stays on screen until then. For a new attempt press `Ẩn mã`, then `Hiện mã QR` again.
 - Both debug instances report the same machine name (e.g. `ADMIN-PC`) until one is renamed.
 - Pairing the same two devices again deletes the old revoked row and writes a new one.
 - Stop both instances with `verify.ps1 stop -All`.
