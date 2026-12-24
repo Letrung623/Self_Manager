@@ -7,6 +7,8 @@ use serde::Serialize;
 pub struct BackgroundStatus {
     pub available: bool,
     pub enabled: bool,
+    /// The system hides this app's notifications, so no reminder can be seen.
+    pub notifications_blocked: bool,
 }
 
 #[cfg(windows)]
@@ -17,7 +19,7 @@ pub mod windows {
     use self_manager_core::error::{AppError, AppResult};
     use self_manager_core::service::CoreService;
     use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
-    use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+    use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD};
 
     use super::BackgroundStatus;
 
@@ -33,6 +35,10 @@ pub mod windows {
         args.any(|a| a == HIDDEN_ARG)
     }
 
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain([0]).collect()
+    }
+
     fn run_command(exe: &Path) -> String {
         format!("\"{}\" {HIDDEN_ARG}", exe.display())
     }
@@ -46,7 +52,6 @@ pub mod windows {
         let failed = |code: String| {
             AppError::io(format!("Không đổi được mục tự mở cùng Windows: {code}"), "autostart_failed")
         };
-        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
         let (key, name) = (wide(RUN_KEY), wide(RUN_VALUE));
         // SAFETY: every pointer is to a zero-ended buffer that outlives the call, and the size
         // passed is the size of `command` in bytes.
@@ -65,6 +70,31 @@ pub mod windows {
         if code == 0 { Ok(()) } else { Err(failed(code.to_string())) }
     }
 
+    /// Windows drops such notifications without telling the app. A missing value means allowed.
+    fn notifications_blocked(app_id: &str) -> bool {
+        const ALL_APPS: &str = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
+        const ONE_APP: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+        is_zero(ALL_APPS, "ToastEnabled") || is_zero(&format!(r"{ONE_APP}\{app_id}"), "Enabled")
+    }
+
+    fn is_zero(key: &str, name: &str) -> bool {
+        let (key, name) = (wide(key), wide(name));
+        let (mut value, mut size) = (0u32, std::mem::size_of::<u32>() as u32);
+        // SAFETY: the names end in zero, and `size` is the size of `value`; all outlive the call.
+        let code = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_REG_DWORD,
+                std::ptr::null_mut(),
+                (&raw mut value).cast(),
+                &mut size,
+            )
+        };
+        code == 0 && value == 0
+    }
+
     pub async fn enabled(svc: &CoreService) -> AppResult<bool> {
         let mut tx = svc.pool.begin().await?;
         Ok(get_meta(&mut tx, META_ENABLED).await?.as_deref() != Some("off"))
@@ -79,14 +109,18 @@ pub mod windows {
         Ok(old)
     }
 
-    pub async fn status(svc: &CoreService) -> AppResult<BackgroundStatus> {
-        Ok(BackgroundStatus { available: true, enabled: enabled(svc).await? })
+    pub async fn status(svc: &CoreService, app_id: &str) -> AppResult<BackgroundStatus> {
+        Ok(BackgroundStatus {
+            available: true,
+            enabled: enabled(svc).await?,
+            notifications_blocked: notifications_blocked(app_id),
+        })
     }
 
-    pub async fn set(svc: &CoreService, on: bool) -> AppResult<BackgroundStatus> {
+    pub async fn set(svc: &CoreService, on: bool) -> AppResult<()> {
         set_autostart(on)?;
         swap_meta(svc, META_ENABLED, if on { "on" } else { "off" }).await?;
-        status(svc).await
+        Ok(())
     }
 
     /// Whether this start stays in the tray. The first start of another version shows the window:
@@ -141,10 +175,11 @@ pub mod windows {
         async fn it_is_on_until_the_owner_turns_it_off() {
             let (plat, ..) = Platform::fake_windows();
             let svc = CoreService::open_in_memory("Laptop", Arc::new(plat)).await.unwrap();
-            assert!(status(&svc).await.unwrap().enabled);
-            assert!(!set(&svc, false).await.unwrap().enabled);
+            assert!(enabled(&svc).await.unwrap());
+            set(&svc, false).await.unwrap();
             assert!(!enabled(&svc).await.unwrap());
-            assert!(set(&svc, true).await.unwrap().enabled);
+            set(&svc, true).await.unwrap();
+            assert!(enabled(&svc).await.unwrap());
         }
     }
 }

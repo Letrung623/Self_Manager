@@ -44,5 +44,6 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed.
 
 - `rem-autostart` cannot be proven with the debug app: it never touches the registry. Use a separately named release build, never the user's installed app.
 - `verify.ps1 stop` still ends an app that sits in the tray: it stops the recorded pid, not the window. `focus` fails while the window is hidden.
+- Windows may have notifications turned off for all apps (`[data-id=cd-thong-bao-bi-tat]` shows then). Do not change the user's setting: the debug build also writes `notify: <title> | <body>` to `app.err.log` in the data folder.
 - The app looks for due reminders once a minute, when the wall-clock minute changes.
 - Nothing rings for a mark that passed before the task was made. A task due in 30 minutes has no reminder left.

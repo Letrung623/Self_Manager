@@ -76,7 +76,7 @@ Giới hạn thật, không che được:
 - **Windows**: máy tắt, đang ngủ, hoặc đã "Thoát" app thì không nhắc. Mở máy lên thì nhắc bù theo BR-REM-05.
 - **Android**: 14 ngày không mở app thì hết nhắc, tới khi mở lại. Người dùng "Buộc dừng" app thì hệ thống huỷ mọi báo thức.
 - Sửa lịch hay hạn chót trên máy tính thì điện thoại chỉ biết **sau khi đồng bộ**; trước đó vẫn nhắc theo giờ cũ.
-- Chưa cho phép thông báo thì không hiện gì, app chưa báo điều này trong Cài đặt.
+- Hệ thống đang chặn thông báo thì không hiện gì. Thẻ "Nhắc nhở" cảnh báo "Thông báo đang bị tắt" (`cd-thong-bao-bi-tat`); Windows có nút "Mở Cài đặt" (`cd-mo-cai-dat-thong-bao`). Trạng thái đọc lại mỗi khi quay về app. Windows: đọc registry `PushNotifications\ToastEnabled` và mục riêng của app; Android: quyền thông báo.
 
 ## Dữ liệu
 
@@ -96,7 +96,7 @@ Không thêm bảng. Đọc `event`, `category`, `timetable`, `task`.
 | Lệnh | Ghi chú |
 |---|---|
 | `settings.update {patch}` | Ba khoá ở BR-REM-07 |
-| `background.status` | `{available, enabled}`; Android trả `available: false` |
+| `background.status` | `{available, enabled, notifications_blocked}`; Android trả `available: false` |
 | `background.set {enabled}` | Windows: ghi registry và `app_meta` |
 
 Trong Rust: `CoreService::reminders_due` (Windows, vòng nền 1 giây gọi khi sang phút mới) và `CoreService::reminders_upcoming(horizon_ms)`

@@ -154,7 +154,7 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 |---|---|---|---|---|---|
 | `backgroundSync.status` | | — | `BackgroundSyncStatus` `{ available, enabled }` | Công tắc đồng bộ nền. Windows: `available: false` | [mobile-android](features/mobile-android.md) |
 | `backgroundSync.set` | | `enabled` | `BackgroundSyncStatus` | Bật/tắt `SyncService`. Windows: không làm gì | [mobile-android](features/mobile-android.md) |
-| `background.status` | | — | `BackgroundStatus` `{ available, enabled }` | Công tắc chạy ngầm và tự mở cùng Windows. Android: `available: false` | [reminders](features/reminders.md) |
+| `background.status` | | — | `BackgroundStatus` `{ available, enabled, notifications_blocked }` | Công tắc chạy ngầm và tự mở cùng Windows (Android: `available: false`); hệ thống có đang chặn thông báo không | [reminders](features/reminders.md) |
 | `background.set` | | `enabled` | `BackgroundStatus` | Windows: ghi/xoá mục tự mở trong registry và lưu công tắc. Android: không làm gì | [reminders](features/reminders.md) |
 | `update.status` | | — | `UpdateStatus` `{ available, enabled, version, can_check, ready_version }` | Trạng thái tự cập nhật | [update-errlog](features/update-errlog.md) |
 | `update.set` | | `enabled` | `UpdateStatus` | Bật/tắt tự cập nhật (Android xin quyền cài APK) | [update-errlog](features/update-errlog.md) |

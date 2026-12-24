@@ -9,13 +9,28 @@
   let background = $state<BackgroundStatus | null>(null);
   let busy = $state(false);
 
-  onMount(async () => {
+  async function loadBackground() {
     try {
       background = await api.backgroundStatus();
     } catch {
       background = null;
     }
+  }
+
+  onMount(() => {
+    loadBackground();
+    // The owner comes back from the system's own settings.
+    window.addEventListener('focus', loadBackground);
+    return () => window.removeEventListener('focus', loadBackground);
   });
+
+  async function openSystemSettings() {
+    try {
+      await api.systemOpenSettings('notifications');
+    } catch (err) {
+      showToast(errorMessage(err));
+    }
+  }
 
   async function saveSwitch(e: Event, key: 'remind_events' | 'remind_deadlines') {
     const box = e.currentTarget as HTMLInputElement;
@@ -46,6 +61,21 @@
 
 <section class="the" data-id="cd-nhac-nho" data-feature="cai-dat">
   <div class="the-tieu-de"><h2>Nhắc nhở</h2></div>
+  {#if background?.notifications_blocked}
+    <div class="dong-cai-dat" role="status" data-id="cd-thong-bao-bi-tat">
+      <div class="gian">
+        <b>⚠ Thông báo đang bị tắt</b>
+        <p class="nho">
+          {background.available
+            ? 'Windows đang chặn thông báo nên bạn sẽ không thấy lời nhắc nào. Hãy bật lại trong Cài đặt Windows.'
+            : 'Điện thoại đang chặn thông báo nên bạn sẽ không thấy lời nhắc nào. Hãy cho phép Self Manager gửi thông báo trong Cài đặt của máy.'}
+        </p>
+      </div>
+      {#if background.available}
+        <button class="nut-phu" data-id="cd-mo-cai-dat-thong-bao" onclick={openSystemSettings}>Mở Cài đặt</button>
+      {/if}
+    </div>
+  {/if}
   <div class="dong-cai-dat">
     <div class="gian">
       <b>Nhắc lịch trong thời khoá biểu</b>

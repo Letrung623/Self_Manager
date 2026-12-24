@@ -185,6 +185,9 @@ impl Alarm for NotifyAlarm {
     }
 
     fn notify(&self, title: &str, body: &str) {
+        // Lets the real app be checked on a computer whose owner turned notifications off.
+        #[cfg(debug_assertions)]
+        eprintln!("notify: {title} | {body}");
         let _ = self.app.notification().builder().title(title).body(body).show();
     }
 

@@ -56,7 +56,7 @@ export type UpdateStatus = {
 };
 export type BackgroundSyncStatus = { available: boolean; enabled: boolean };
 /** Windows: closing hides to the tray and the app starts with Windows. */
-export type BackgroundStatus = { available: boolean; enabled: boolean };
+export type BackgroundStatus = { available: boolean; enabled: boolean; notifications_blocked: boolean };
 
 export function setApiTransport(fn: TransportFn | null) {
   customTransport = fn;

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import SettingsPage from '../pages/SettingsPage.svelte';
-import { setApiTransport } from '../lib/api';
+import { setApiTransport, type BackgroundStatus } from '../lib/api';
 import { toastState } from '../lib/uiState.svelte';
 import type { Settings } from '../lib/types';
 import { appError, fakeCore } from './fakeCore';
@@ -14,7 +14,7 @@ afterEach(() => {
 const RANGE_ERROR = 'Thời gian báo trước phải từ 1 đến 180 phút';
 
 /** A core that keeps settings, as the real one does. */
-function settingsCore(background: { available: boolean; enabled: boolean }) {
+function settingsCore(background: Omit<BackgroundStatus, 'notifications_blocked'>, blocked = false) {
   let settings: Settings = {
     owner_name: null,
     default_reward_pomodoro: null,
@@ -40,8 +40,9 @@ function settingsCore(background: { available: boolean; enabled: boolean }) {
     },
     'diary.status': () => ({ state: 'none', has_recovery_code: false, retry_after_s: 0 }),
     'sync.status': () => ({ state: 'unpaired', this_device_name: 'PC', devices: [], problem: 'none', problem_device_id: null }),
-    'background.status': () => background,
-    'background.set': ({ enabled }) => ({ available: true, enabled })
+    'background.status': () => ({ ...background, notifications_blocked: blocked }),
+    'background.set': ({ enabled }) => ({ available: true, enabled, notifications_blocked: blocked }),
+    'system.openSettings': () => ({})
   });
 }
 
@@ -86,6 +87,17 @@ describe('Reminder settings', () => {
     render(SettingsPage);
     await waitFor(() => expect(core.inputsOf('background.status')).toHaveLength(1));
     expect(screen.queryByRole('checkbox', { name: BACKGROUND })).toBeNull();
+  });
+
+  it('warns when the system blocks notifications, and stops once they are allowed', async () => {
+    const core = settingsCore({ available: true, enabled: true }, true);
+    render(SettingsPage);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Mở Cài đặt' }));
+    expect(core.inputsOf('system.openSettings')).toEqual([{ kind: 'notifications' }]);
+
+    settingsCore({ available: true, enabled: true });
+    await fireEvent.focus(window);
+    await waitFor(() => expect(screen.queryByText(/Thông báo đang bị tắt/)).toBeNull());
   });
 
   it('turns running in the background off', async () => {
