@@ -196,8 +196,8 @@ Khi có `SELF_MANAGER_TEST_DIR` (bản debug) thì tắt, để chạy hai bản
 khay); nếu không thì đóng bình thường. Khi app thoát (`RunEvent::Exit`) gọi `sync_stop` và (Windows)
 xoá `mcp-endpoint.json`.
 
-**Khoá nhật ký khi rời app**: vòng lặp nền đo thời gian app "không ở phía trước" — Windows là cửa
-sổ chính không có focus, Android là sau `WindowEvent::Suspended` đến `Resumed`. Đủ 60 giây
+**Khoá nhật ký khi rời app**: vòng lặp nền đo thời gian app "không ở phía trước" — Windows là
+không cửa sổ nào của app nằm trước mặt (`in_front`, theo `GetForegroundWindow`), Android là sau `WindowEvent::Suspended` đến `Resumed`. Đủ 60 giây
 (`DIARY_BACKGROUND_LIMIT`) thì gọi `diary_lock("background")`, phát `diary_locked`.
 
 ## Luồng nền và đồng thời
@@ -233,7 +233,7 @@ sổ chính không có focus, Android là sau `WindowEvent::Suspended` đến `R
 - Scheduler không đợi sync tối đa 10 s lúc mở app; phạt oan được huỷ sau khi gộp. Scheduler chạy
   mỗi 60 s và khi pha đồng hồ hết, không có mốc riêng lúc 00:00 hay "on resume".
 - "Một hàng ghi" làm bằng `Mutex` quanh transaction chứ không phải hàng đợi ghi riêng.
-- Khoá nhật ký tính từ lúc cửa sổ mất focus (Windows), không chỉ khi app chạy nền.
+- Khoá nhật ký tính từ lúc app không còn ở trước mặt (Windows), không chỉ khi app chạy nền.
 - Đóng cửa sổ khi đồng hồ chạy thì ẩn cửa sổ (khay luôn có sẵn), đúng ý spec; khi đồng hồ không
   chạy thì app thoát hẳn.
 - Kiểu TypeScript ở UI viết tay, không dùng file `ts-rs` sinh ra.

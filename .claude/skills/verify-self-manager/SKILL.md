@@ -78,12 +78,11 @@ in front on the desktop, so run it only when a step needs a window in front, and
 do not click other windows while driving. Calling it on a window that is
 already in front is safe.
 
-It does **not** keep the diary open. The app locks the diary once the window has
-been "not focused" for 60 seconds, and it does not count a window as focused
-while the page content has keyboard focus. That is the normal state, even right
-after `focus`. Do the diary steps in the first 60 seconds after a fresh `start`
-(see the Diary gotchas). A drive that runs past that leaves an unknown lock
-state, so start again.
+The app locks the diary once none of its windows has been in front for 60
+seconds, which is the usual state while driving over CDP. `focus` starts that
+minute again, and the diary stays open for as long as the window stays in front.
+Do the diary steps in the first 60 seconds after a fresh `start`, or run `focus`
+first (see the Diary gotchas).
 
 If a playwright command hangs right after a key event sent by the OS, the window
 may be stuck in menu mode. The menu mode itself comes from an Alt tap, and

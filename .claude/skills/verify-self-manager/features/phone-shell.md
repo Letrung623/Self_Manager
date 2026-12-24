@@ -51,7 +51,7 @@ Preconditions:
 - **Task row.** Under `tab-o-nho`, click `[data-id=mo-viec-<id>]`: `[data-id=sheet-chi-tiet-viec]` opens and Escape closes it. Click `[data-id=nut-chuyen-<id>]`, then `s-o-deadline` and `s-luu` (no date needed). Under `tab-o-deadline`, click `[data-id=nut-xong-<id>]`, `[data-id=nut-da-xong]`, then `[data-id=nut-hoan-<id>]`.
   Result: the row has `quadrant: "deadline"` and `completed_at: null` again.
 - **Tabs.** Click `tab-lich`, `tab-them`, `tab-pomodoro`. Each shows `[data-id=trang-lich]`, `trang-them`, `trang-pomodoro`.
-- **Diary on the sixth digit.** Needs a fresh instance and the first 60 seconds after `start` (see the Diary gotchas). Set the PIN on the desktop layout, lock, then switch to the phone layout. Open `tab-them` → `di-nhat-ky` and click `[data-id=phim-1]` … `phim-6`.
+- **Diary on the sixth digit.** Needs a fresh instance, and the first 60 seconds after `start` or the window in front (see the Diary gotchas). Set the PIN on the desktop layout, lock, then switch to the phone layout. Open `tab-them` → `di-nhat-ky` and click `[data-id=phim-1]` … `phim-6`.
   Result: `[data-id=o-viet-nhat-ky]` appears with no `nut-mo-khoa` click.
 - **Proof.** Snapshot `[data-id=trang-hom-nay]` into `target/verify-evidence/phone-shell/` and save the `task` row.
 

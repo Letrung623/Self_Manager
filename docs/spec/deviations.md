@@ -90,7 +90,6 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | K-17 | Sau merge, `repair()` không đánh dấu sự kiện chồng giờ `needs_review` | [sync-pairing.md](features/sync-pairing.md) |
 | K-18 | Windows: chưa có nút khôi phục từ bản sao hằng ngày, phải chép file tay | [update-errlog.md](features/update-errlog.md) |
 | K-19 | Widget ghi "Nhờ người" thay vì "Nhờ người khác"; màu chữ "Quan trọng" khác app | [mobile-android.md](features/mobile-android.md) |
-| K-20 | **Nhật ký tự khoá dù cửa sổ đang ở trước** (Windows): vòng lặp nền dùng `is_focused()` của tao, trả `false` khi WebView giữ focus bàn phím, nên sau 60 s kể từ lúc mở app nhật ký khoá lại khoảng mỗi giây sau khi mở khoá | [diary.md](features/diary.md) |
 | K-21 | MCP: kết nối Claude Desktop, Cursor, Gemini CLI và Antigravity mới kiểm bằng unit test và thư mục giả của bản debug, chưa mở các app đó để thấy chúng gọi tool; đường dẫn bản Microsoft Store của Claude Desktop suy ra từ file trên máy dev; hoàn lại TKB không chạy trong một giao dịch, buổi dựng lại có id mới, buổi chưa đủ thông tin bị bỏ qua; tắt app cưỡng bức để lại `mcp-endpoint.json` cũ (vô hại) | [mcp.md](features/mcp.md) |
 | K-22 | Giao diện riêng: chọn ảnh, nhập và xuất file trên Android mới thử trên máy ảo, chưa thử trên máy thật | [theme.md](features/theme.md) |
 
@@ -104,4 +103,4 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
   `:focus-visible` chung, hộp thoại không giữ focus, chưa có style `disabled`. Xem
   [design/colors.md](../design/colors.md) và [design/accessibility.md](../design/accessibility.md).
 - `data-id` thẻ việc không đồng nhất: desktop dùng id thô, điện thoại dùng `viec-{id}`.
-- File verify `diary.md` từng ghi thấy màn khoá sau khi đặt PIN: nguyên nhân là K-20 (đã kiểm chứng 2026-12-22).
+- File verify `diary.md` từng ghi thấy màn khoá sau khi đặt PIN: nguyên nhân là lỗi nhận sai cửa sổ ở trước (kiểm chứng 2026-12-22, đã sửa 2026-12-24).

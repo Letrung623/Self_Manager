@@ -8,7 +8,7 @@ this index, then use the matching feature file as the recipe.
 - Start a fresh instance with `./scripts/verify.ps1 start`. It always gets a new empty data folder.
 - `./scripts/verify.ps1 doctor` prints only `ok` lines.
 - Close the welcome dialog: `playwright-cli -s=a click 'role=button[name="Bỏ qua"]'`.
-- Drive the diary (and the phone shell's diary step) on a fresh instance within 60 seconds of `start`. `focus` does not keep it open; see the Diary gotchas.
+- Drive the diary (and the phone shell's diary step) on a fresh instance within 60 seconds of `start`, or run `focus` first; see the Diary gotchas.
 - Never drive an instance that `verify.ps1` did not start. The user's installed app may be open.
 
 ## Driving conventions
@@ -37,7 +37,7 @@ Keep implementation details out. Name only user paths, handles, state, commands 
 | --- | --- | --- |
 | [Actually Output](./actually-output.md) | quick add, drag to a quadrant with due date, cancel, detail, note on hover, done, restore, delete | 2026-12-24 (all sub-features) |
 | [Pomodoro](./pomodoro.md) | small tasks, run, pause and resume, back to phase start, durations, reorder, tick and undo, mode, new day | 2026-12-24 (all but the new day, last proven 2026-12-23 by editing the test database; `focus_session` needs a real phase end, not driven) |
-| [Diary](./diary.md) | PIN setup, write today's page, lock, wrong PIN, unlock, lock on leaving the page, recovery code, encrypted at rest, past pages | 2026-12-24 (all sub-features, inside the first 60 seconds after `start`, see the Diary gotchas; the past page seeded) |
+| [Diary](./diary.md) | PIN setup, write today's page, lock, wrong PIN, unlock, lock on leaving the page, recovery code, encrypted at rest, past pages | 2026-12-24 (all sub-features, the past page seeded; staying open in front and locking when away, after the fix of that day) |
 | [Device pairing](./device-pairing.md) | rename, QR pairing between two instances, live sync, one-sided revoke | 2026-12-24 (all sub-features) |
 | [AI picture reading setup](./ai-reading.md) | API key save and change, model, wrong PIN, delete; scan and choose installed AI | 2026-12-24 (offline paths; real AI reads not driven) |
 | [Timetable import](./timetable-import.md) | drop a file, review, activate the week, route back to import, events by hand | 2026-12-24 (all sub-features) |

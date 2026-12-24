@@ -42,6 +42,17 @@ pub(crate) fn test_data_dir() -> Option<std::path::PathBuf> {
     std::env::var_os("SELF_MANAGER_TEST_DIR").or(option_env!("SELF_MANAGER_TEST_DIR").map(Into::into)).map(Into::into)
 }
 
+/// Whether a window of this app is the one the user has in front. Tauri's `is_focused` is false
+/// while the page itself has the keyboard, which is nearly always.
+#[cfg(windows)]
+fn in_front() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut pid = 0;
+    // A missing window (locked screen, no window in front) leaves `pid` at 0.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
+    pid == std::process::id()
+}
+
 /// Also runs before an update ends the process, which skips Tauri's exit event.
 pub(crate) fn before_exit(app: &tauri::AppHandle) {
     app.state::<AppCoreState>().svc.sync_stop();
@@ -229,9 +240,7 @@ pub fn run() {
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     tick += 1;
                     #[cfg(windows)]
-                    let in_front = handle
-                        .get_webview_window("main")
-                        .is_some_and(|w| w.is_focused().unwrap_or(false));
+                    let in_front = in_front();
                     #[cfg(target_os = "android")]
                     let in_front = IN_FRONT.load(Ordering::Relaxed);
                     if in_front {

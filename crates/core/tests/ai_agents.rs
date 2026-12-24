@@ -63,6 +63,22 @@ async fn scan_lists_only_programs_already_installed() {
 }
 
 #[tokio::test]
+async fn choosing_an_agent_tells_open_pages() {
+    let (mut plat, .., events) = Platform::fake_windows();
+    let agents = Arc::new(FakeAgents::default());
+    plat.agents = agents.clone();
+    let svc = CoreService::open_in_memory("Test", Arc::new(plat)).await.unwrap();
+    agents.install("claude", "C:\\claude.exe");
+    let changes = || events.events.lock().unwrap().iter().filter(|e| e.0 == "data_changed").count();
+
+    let before = changes();
+    svc.ai_choose_agent(Some("claude")).await.unwrap();
+    assert_eq!(changes(), before + 1);
+    svc.ai_choose_agent(None).await.unwrap();
+    assert_eq!(changes(), before + 2);
+}
+
+#[tokio::test]
 async fn claude_code_reads_the_picture_without_tools() {
     let (svc, agents) = service().await;
     agents.install("claude", "C:\\claude.exe");
