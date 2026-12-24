@@ -55,8 +55,8 @@ chung một nhật ký và cùng một PIN.
 
 - "🔒 Khóa lại" (`[data-id=nut-khoa-lai]`), hoặc chuyển sang trang/tab khác: UI lưu chữ dở (trang
   hôm nay và trang cũ đang sửa) rồi gọi `diary.lock`, xoá chữ khỏi state, về màn khoá.
-- Tự khoá ở nền: vòng lặp 1 giây trong [`run`](../../../crates/app/src/lib.rs) khoá khi cửa sổ mất
-  focus (Windows) hoặc app bị `Suspended` (Android) liên tục ≥ 60 giây; lý do `background`. UI hẹn
+- Tự khoá ở nền: vòng lặp 1 giây trong [`run`](../../../crates/app/src/lib.rs) khoá khi không cửa sổ nào của
+  app nằm trước mặt (Windows, `GetForegroundWindow`; đang gõ trong trang vẫn là ở trước mặt) hoặc app bị `Suspended` (Android) liên tục ≥ 60 giây; lý do `background`. UI hẹn
   55 giây sau `blur`/`visibilitychange` ẩn để lưu chữ dở và khoá trước (`flushAndLock`).
 - Core phát sự kiện `diary_locked` `{reason}` với `reason` ∈ `user`, `background`, `keys_changed`.
 
@@ -230,9 +230,7 @@ Sự kiện: `diary_locked {reason}`, `data_changed {areas: ["diary"]}`. Chi ti�
 - Lần sai PIN thứ 5 vẫn trả "Sai mã PIN"; thời gian chờ chỉ hiện ở lần thử kế tiếp (hoặc khi tải lại
   trạng thái). UI đếm ngược "Vui lòng đợi N giây trước khi thử lại." và tắt nút "Mở khóa".
 - `diary.unlock` thành công cũng đánh thức đồng bộ (`bump_changes`).
-- Lỗi đã biết K-20 ([deviations.md](../deviations.md)): trên Windows `is_focused()` của tao trả `false` khi WebView
-  giữ focus bàn phím, nên BR-DIA-12 tính cả lúc cửa sổ đang ở trước là "ở nền": sau 60 s kể từ lúc mở app, mở khoá xong
-  khoảng một giây là khoá lại. Đây cũng là lý do verify từng thấy màn khoá sau "Tôi đã chép lại".
+- Không dùng `is_focused()` của tao trên Windows để biết app có ở trước không: nó trả `false` khi WebView giữ focus bàn phím.
 - Lệch spec gốc:
   - BR-17 yêu cầu Android chặn chụp màn hình/ảnh xem trước ở màn nhật ký: code chưa đặt `FLAG_SECURE`.
   - BR-17 nói "Windows DPAPI": code dùng Windows Credential Manager qua crate `keyring`.

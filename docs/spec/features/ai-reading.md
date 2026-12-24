@@ -38,6 +38,7 @@ AI chỉ chạy khi người dùng bấm; chỉ ảnh được gửi đi; **khô
    Có thêm "Cũng hỗ trợ (chưa cài trên máy): …".
 3. Chọn → `ai.chooseAgent {id}` → toast "Sẽ dùng {tên} để đọc ảnh và thiết kế giao diện"; tiêu đề "Đang dùng: {tên}".
    "Thôi dùng, quay lại khóa API" (`cd-ai-bo-chon`) → `ai.chooseAgent {id: null}` → "Đã thôi dùng AI trên máy".
+   Cả hai phát `data_changed`, nên phần thiết kế giao diện đang mở nhận ngay.
 
 **Đọc ảnh** (TKB bước 1, thẻ `nhap-anh`):
 1. Sẵn sàng khi (có khoá **và** `usable_here`) **hoặc** (máy hỗ trợ AI cài sẵn **và** đã chọn một chương trình).

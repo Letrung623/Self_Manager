@@ -442,6 +442,7 @@ impl CoreService {
         let mut tx = self.pool.begin().await?;
         set_meta(&mut tx, AGENT_META, id.unwrap_or("")).await?;
         tx.commit().await?;
+        self.emit_data_changed(&["settings"]);
         self.ai_status().await
     }
 
