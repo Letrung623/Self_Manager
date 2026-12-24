@@ -27,13 +27,13 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed, studi
   Result: `[data-id=cd-giao-dien-xem-truoc]` appears and `getComputedStyle(document.body).backgroundColor` is still `rgb(255, 251, 242)`.
   Click `[data-id=cd-gd-ap-dung]`. The colour becomes `rgb(5, 10, 7)` and
   `verify.ps1 db "select id, json_extract(value,'$.meta.name') n from setting where id like 'theme%'"` returns `theme_laptop`, `Hacker`.
-- **AI on this computer.** In `[data-id=cd-ai-tren-may]` click `Quét AI trên máy`, then the button of an AI. In the studio fill `[data-id=cd-gd-mo-ta]` and click `[data-id=cd-gd-thiet-ke]`.
+- **AI on this computer.** In `[data-id=cd-ai-tren-may]` click `Quét AI trên máy`, then the button of an AI. Click `[data-id=cd-giao-dien-laptop]` again: a studio that was already open does not notice the choice and has no `cd-gd-thiet-ke` yet. In the studio fill `[data-id=cd-gd-mo-ta]` and click `[data-id=cd-gd-thiet-ke]`.
   Result: the preview's `aria-label` carries the new name, or `[data-id=cd-gd-loi]` says why not. This is a real request to the AI the user is signed in to.
 - **Picture.** Click `'label:has([data-id=cd-gd-them-anh])'`, then `playwright-cli -s=a upload <file>`. Open `[data-id=cd-gd-mo-chinh-tay]` and `select '[data-id=cd-gd-nen]' image`.
   Result: the preview shows the picture. An SVG is refused in `[data-id=cd-gd-loi]`.
 - **Reset.** Run `playwright-cli -s=a press Control+Alt+0` on any page.
   Result: toast `Đã khôi phục giao diện mặc định`, and `document.documentElement` has no inline style left.
-- **Earlier look.** Open `[data-id=cd-gd-mo-phien-ban]` and click a `[data-id=cd-gd-dung-lai]`. The look returns.
+- **Earlier look.** Open `[data-id=cd-gd-mo-phien-ban]` and click a `[data-id=cd-gd-dung-lai]`. The look returns at once, without `Áp dụng`.
 - **Import.** Click `'label:has([data-id=cd-gd-nhap])'`, then `upload` a `{"self_manager_theme":1,"theme":{…},"images":[]}` file.
   Result: only a preview. A theme with a wrong value shows `File giao diện không hợp lệ: …` and changes nothing.
 - **Proof.** Screenshots of the studio and of two pages, plus the DB rows, in `target/verify-evidence/theme/`.

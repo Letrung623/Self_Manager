@@ -14,7 +14,7 @@ background for about a minute, and whenever the user leaves the Diary page.
 - `diary-at-rest` keeps the stored page unreadable in the database.
 - `diary-wrong-pin` refuses a wrong PIN with `Sai mã PIN` and counts it in `pin_attempt`.
 - `diary-recover` unlocks with the recovery code and sets a new PIN (`Quên PIN? Dùng mã khôi phục`).
-- `diary-past` lists earlier pages (`[data-id=xem-lai-nay]`) and edits one (`nut-chinh-sua-ngay-cu`, `o-sua-ngay-cu`, `nut-luu-sua-cu`). It needs a page from an earlier day, which a fresh instance does not have.
+- `diary-past` lists earlier pages (`[data-id=xem-lai-nay]`) and edits one (`nut-chinh-sua-ngay-cu`, `o-sua-ngay-cu`, `nut-luu-sua-cu`). A fresh instance has no earlier page, so the recipe seeds one.
 - `diary-leave-locks` locks the diary when another page is opened from the sidebar.
 
 ## How to get to it (user POV)
@@ -40,9 +40,12 @@ Preconditions:
 - **Lock.** Run `playwright-cli -s=a click '[data-id=nut-khoa-lai]'`.
   Result: the lock screen `[data-id=trang-nhat-ky-khoa]` (`Nhật ký đang khóa`) replaces `[data-id=trang-nhat-ky]`, and the page text is gone from the tree.
 - **Wrong PIN.** Click `[data-id=phim-0]` six times, then `[data-id=nut-mo-khoa]`.
-  Result: `Sai mã PIN` shows; `verify.ps1 db "select kind, failures from pin_attempt"` returns `pin` with `failures: 1`.
+  Result: `Sai mã PIN` shows; `verify.ps1 db "select kind, failures from pin_attempt"` returns `pin` with `failures: 1` (and `recovery` with `0`).
 - **Unlock.** Click `[data-id=phim-1]` through `[data-id=phim-6]`, then `[data-id=nut-mo-khoa]`.
   Result: `eval "document.querySelector('[data-id=o-viet-nhat-ky]').value"` returns `Hôm nay test verify`, and `pin_attempt` is back to `failures: 0`.
+- **Past page.** While the diary is unlocked, seed the precondition with the app's own command: `playwright-cli -s=a eval "window.__TAURI_INTERNALS__.invoke('diary_save',{input:{date:'<an earlier yyyy-mm-dd>',text:'Trang cũ'}})"`. The list is read when the diary opens, so lock and unlock once.
+  Result: `[data-id=xem-lai-nay]` lists `dd/mm/yyyy · <thứ> Trang cũ`. Click that button, then `[data-id=nut-chinh-sua-ngay-cu]`, fill `[data-id=o-sua-ngay-cu]`, and click `[data-id=nut-luu-sua-cu]`.
+  The page and the list `[data-id=xem-lai-cu]` show the new text, and `diary_entry` has two rows, both with `plain: 0`. `[data-id=trang-nhat-ky-cu-ve-hom-nay]` goes back to today.
 - **Leave locks.** Click `[data-id=menu-pomodoro]`, then `[data-id=menu-nhat-ky]`.
   Result: `[data-id=trang-nhat-ky-khoa]` shows. Leaving the page saves and locks; there is no need to press `Khóa lại`.
 - **Recover.** On the lock screen click `[data-id=nut-quen-pin]`, fill `[data-id=o-nhap-ma-khoi-phuc]` with the saved code, fill `#kp-pin1` and `#kp-pin2` with a new PIN, then click `[data-id=kp-mo]`.
@@ -52,7 +55,7 @@ Preconditions:
 ## Gotchas
 
 - The app locks the diary once its window has been "not focused" for 60 seconds, then relocks about a second after each unlock. There is no error and no failed attempt is recorded: the lock screen just comes back. Each fresh `start` gives a 60-second window, so do the diary steps first and quickly.
-- `verify.ps1 focus` does not keep the diary open. Proven 2026-12-22: with the window in front for Windows and `document.hasFocus()` true, the diary still relocked (`ULLLL…` when sampled every 250 ms after `Mở khóa`). The app counts the window as focused only while the outer window itself has keyboard focus, and the page content takes it. Reported to the owner as a product bug. A real user who keeps typing in the diary may hit it too, so do not paper over it here.
+- `verify.ps1 focus` does not keep the diary open. Proven 2026-12-22: with the window in front for Windows and `document.hasFocus()` true, the diary still relocked (`ULLLL…` when sampled every 250 ms after `Mở khóa`). The app counts the window as focused only while the outer window itself has keyboard focus, and the page content takes it. Seen again on 2026-12-24: in front for about 45 s with text being typed over CDP, the diary still locked about 60 s after `start`. Reported to the owner as a product bug. A real user who keeps typing in the diary may hit it too, so do not paper over it here.
 - A diary drive that relocks or half-finishes a PIN leaves an unknown state. Start a fresh instance rather than clicking on.
 - The setup keypad buttons have no `data-id`. Use role + name, scoped to `[data-id=man-thiet-lap-pin]`. The unlock keypad uses `phim-0` … `phim-9`. On the desktop, unlock needs the `nut-mo-khoa` click; it does not submit after 6 digits. The phone shell unlocks on the sixth digit ([phone-shell.md](./phone-shell.md)).
 - The first 4 wrong PINs cost nothing. The 5th starts a 30-second wait, and each later one doubles it, up to 1 hour (`Vui lòng đợi … giây trước khi thử lại.`). It survives a restart (`pin_attempt`, kind `pin`; recovery codes count separately under kind `recovery`). Use a fresh instance rather than waiting it out.

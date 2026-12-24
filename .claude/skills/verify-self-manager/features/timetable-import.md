@@ -37,6 +37,9 @@ Preconditions:
 - **Activate.** Click `[data-id=nut-xong-xem-lich]`.
   Result: `[data-id=luoi-lich-tuan]` shows both sessions. The review query now returns `events: 2`, `review: 0`: activating clears `needs_review` on every event.
   `verify.ps1 db "select json_extract(s.value,'$') = t.id as active from setting s join timetable t on t.deleted_at is null where s.id='active_timetable_id'"` returns `active: 1`.
+- **By hand.** From the week view click `[data-id=nut-chinh-sua-tkb]`, `[data-id=nut-nhap-lai-lich]`, `role=button[name="+ Tạo lịch mới"]`, then `[data-id=nut-tu-nhap-tay]`. The edit screen opens with `Sự kiện trong tuần 0`.
+  Click `[data-id=nut-them-su-kien]`; the dialog `Sự kiện` is prefilled with the first category, Thứ 2, 07:00–09:30. Click `[data-id=sk-o-luu]`, then `[data-id=nut-xong-xem-lich]`.
+  Result: `[data-id=luoi-lich-tuan]` shows `07:00–09:30`. On a fresh instance with no category, first fill `[data-id=o-ten-dau-viec]` and click `[data-id=nut-them-dau-viec]`.
 - **Proof.** Snapshot `[data-id=bang-su-kien]` and `[data-id=luoi-lich-tuan]` into `target/verify-evidence/timetable-import/` and save both query results.
 
 ## Gotchas
@@ -45,7 +48,7 @@ Preconditions:
 - `Xong → Xem lịch` stays disabled while any event has a problem. A `kiểm tra lại giờ` mark is not a problem.
 - Rows are written at import time, before `Xong → Xem lịch`. The review step edits rows that already exist. Saving an edited row also clears its `needs_review`.
 - `Các lịch đã tạo` also renames and deletes timetables. The edit screen's right column adds, renames and deletes categories; an event by hand needs one first.
-- `Mở lại` in `Các lịch đã tạo` also activates that timetable.
+- `Mở lại` in `Các lịch đã tạo` also activates that timetable, unless one of its events has a problem: then it only opens the review step.
 - `setting` has columns `id` and `value`, and `value` is JSON (`"\"…\""`). Compare with `json_extract(value,'$')`.
 - The fixtures in `crates/core/tests/fixtures/` (`list.csv`, `grid.xlsx`, `week.ics`, …) are the known-good inputs.
 - Reading a photo runs a real AI. See [ai-reading.md](./ai-reading.md) for what can be proven offline.

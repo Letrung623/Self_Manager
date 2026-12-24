@@ -10,7 +10,7 @@ ask: the app asks the user, who finishes the usual dialog.
 
 ## Sub-features
 
-- `mcp-tools` lists 46 tools and changes data. A change shows up in the UI at once.
+- `mcp-tools` lists 47 tools and changes data. A change shows up in the UI at once.
 - `mcp-refused` refuses forbidden tools (`diary_get` is unknown) and app rules (an `important` task without `due_at` returns `due_required`).
 - `mcp-undo` shows one 🤖 strip per AI timetable change (`[data-id=khu-hoan-lai-ai]`) with `↩ Hoàn lại`. Undo asks first, then puts that timetable back as it was before the change.
 - `mcp-auto` connects installed AI apps without a click: 8 s after start, then every 5 minutes. It is always on and has no section in Cài đặt. One toast names every new app (`🤖 Đã tự kết nối với <apps>.`, plus a restart hint for Claude Desktop and Antigravity), and `app_meta` has `mcp_link:<app> = 1`. Each successful AI change also toasts `🤖 <client> <việc>`; `ask_user_to_*` calls do not.
@@ -30,7 +30,7 @@ Preconditions:
 - Calls go through the real bridge with `verify.ps1 mcp <file>`. The file holds one call per line, `{"tool": "...", "arguments": {...}}`. The action builds the bridge and sends `initialize` as `-Client` (default `Claude Desktop`). It prints one JSON line per call with `ok` and either `result` or `error`. It uses a file because PowerShell 5.1 mangles quotes in native arguments.
 
 - **Tools and refusals.** Write a calls file with `get_current_time`, then `add_task` `{"title":"Nộp báo cáo","quadrant":"inbox"}`, then `add_task` `{"title":"x","quadrant":"important"}`, then `diary_get`.
-  Result: the output shows `{"tools": 46}`. The second `add_task` fails with `… reason: due_required`, and `diary_get` fails with `Unknown tool: diary_get`. `Nộp báo cáo` appears in `[data-id=cot-nhap-nhanh]` without a reload.
+  Result: the output shows `{"tools": 47}`. The second `add_task` fails with `… reason: due_required`, and `diary_get` fails with `Unknown tool: diary_get`. `Nộp báo cáo` appears in `[data-id=cot-nhap-nhanh]` without a reload.
   `verify.ps1 db "select title, quadrant from task where deleted_at is null"` lists only `Nộp báo cáo`.
 - **Undo.** Send `create_timetable` `{"name":"HK2 (AI)"}`, `save_category` `{"name":"Học","color":2}`, then, in a second file with the ids from the first output, two `save_event` calls (`{"timetable_id":…,"category_id":…,"weekday":1,"start":"08:00","end":"09:30","note":"Toán"}`) and `activate_timetable`. In a third file, `delete_event` with the id of the second event.
   Result: Thời khóa biểu shows six strips, newest first. The top one reads `Claude Desktop đã xóa sự kiện trong “HK2 (AI)” …`. Click its button `[data-id=khu-hoan-lai-ai] [data-id^=nut-hoan-lai-] >> nth=0`, then `role=dialog >> role=button[name="Hoàn lại"]`.

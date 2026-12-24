@@ -13,13 +13,15 @@ tasks. Tasks moved into Quan trọng or Không quan trọng lắm must get a due
 - `ao-detail` opens a task's detail dialog `Chi tiết việc` by clicking its title.
 - `ao-note-hover` shows a matrix task's note in a tooltip while the pointer rests on its card.
 - `ao-restore` returns a done task to the quadrant it came from with `↩ Hoàn lại`.
+- `ao-delete` deletes a task from its card, its done row or its detail dialog, after a confirm.
 
 ## How to get to it (user POV)
 
 - It opens on app start, or choose `Actually Output` in the sidebar (`[data-id=menu-actually-output]`).
 - Quick add: type in the box under the heading `Nhập nhanh`, then press Enter or choose `＋`.
 - Move: drag a card onto a quadrant. The coloured move buttons show in a window of 900 px or less, or while focus is inside the card.
-- Done: tick the card's checkbox `Đánh dấu xong`. Matrix cards have it; inbox cards do not. A done row has it ticked, and unticking restores the task.
+- Done: tick the card's checkbox `Đánh dấu xong`. Matrix cards have it; inbox cards do not. A done row has a ticked checkbox without a name, and unticking it restores the task.
+- Delete: choose the bin on a card or done row (`[data-id=nut-xoa-<task id>]`, named `Xóa “<title>”`), or `Xóa` in the detail dialog (`[data-id=ct-xoa]`).
 
 ## Driving it with playwright-cli
 
@@ -41,12 +43,14 @@ Preconditions:
   Result: `dialog "Chi tiết việc"` with `Tên việc` and `Hạn chót` filled. Escape closes it.
 - **Note and hover.** In the detail dialog fill `[data-id=ct-ghi-chu]` with `Ghi chú thử`, then click `[data-id=ct-luu]`. The card now shows `📝` before its due chip.
   Run `playwright-cli -s=a hover 'role=button[name="Viết báo cáo verify"]'`, then read the tooltip with `eval`:
-  `(() => { const t = document.querySelector('[role=tooltip]'); return t.textContent.trim() + ' ' + getComputedStyle(t).display + ' ' + document.querySelector('[aria-describedby]').getAttribute('aria-describedby') })()`
-  returns `Ghi chú thử block ghi-chu-<task id>`. The DB row has `note: "Ghi chú thử"`.
+  `(() => { const t = document.querySelector('[role=tooltip]'); return t.textContent.trim() + ' ' + getComputedStyle(t).visibility + ' ' + document.querySelector('[aria-describedby]').getAttribute('aria-describedby') })()`
+  returns `Ghi chú thử visible ghi-chu-<task id>`, and `hidden` in the middle once the pointer has left the card (`mousemove 5 5`). The DB row has `note: "Ghi chú thử"`.
 - **Done.** Run `playwright-cli -s=a check 'role=region[name="Quan trọng"] >> role=checkbox[name="Đánh dấu xong"]'`, then `playwright-cli -s=a click '[data-id=nut-mo-da-xong]'`.
   Result: `[data-id=khu-da-xong-noi-dung]` holds the task with the chip `từ Quan trọng` and `↩ Hoàn lại`.
   `verify.ps1 db "select title, completed_at is not null as done, completed_from from task"` returns `done: 1`, `completed_from: "important"`.
 - **Restore.** Click `role=button[name="↩ Hoàn lại"]`. The row is back in `important` with `done: 0` and `completed_from: null`.
+- **Delete.** Add a task `Việc để xóa`, click `role=button[name="Xóa “Việc để xóa”"]`, then `role=dialog[name="Xóa việc"] >> role=button[name="Xóa"]`.
+  Result: the card is gone and the row has `deleted_at` set. The row itself stays.
 - **Proof.** Snapshot `role=region[name="Quan trọng"]` (or `[data-id=trang-actually-output]` for the whole page) into `target/verify-evidence/actually-output/` and save the `task` rows.
 
 ## Gotchas
@@ -54,7 +58,8 @@ Preconditions:
 - `[title="Chuyển sang Quan trọng"]` buttons are hidden at desktop width unless focus is inside the card. A plain click times out with "element is not visible". Use drag.
 - The date input is `type=date`, so `fill` needs `yyyy-mm-dd`. A `dd/mm/yyyy` value leaves the date empty: the dialog stays open with `Vui lòng chọn ngày và giờ hạn chót` and nothing is saved.
 - A due date 72 hours away or less sends the task to Deadline instead of Quan trọng, with the toast `Còn dưới 3 ngày nên việc vào thẳng ô Deadline`. Pick a date further out. `2027-01-15` stops working on 2027-01-12.
-- The note tooltip is shown by CSS `:hover`. An ARIA snapshot taken after `hover` does not include it; read it with `eval` as above. Inbox cards have no tooltip and no `Đánh dấu xong` checkbox.
+- The note tooltip is shown by CSS `:hover` through `visibility`; its `display` is always `block`, so do not judge by that. An ARIA snapshot taken after `hover` does not include it; read it with `eval` as above. Inbox cards have no tooltip and no `Đánh dấu xong` checkbox.
+- A card's title is also part of its delete button's name. The CLI's `role=button[name="…"]` matches the whole name; `getByRole` in `run-code` matches part of it and finds both, so use `page.locator('role=…')` there.
 - Due dates are stored as UTC milliseconds. The machine is UTC+7, so 21:00 local is 14:00 UTC.
 - Done is `task.completed_at`; there is no `done_at` column.
 - A click that fails with "intercepts pointer events" means a dialog is still open, usually the welcome dialog.

@@ -17,7 +17,7 @@ driven without a phone.
 - `ph-diary-auto` unlocks the diary on the sixth PIN digit, with no `Mở khóa` press.
 - `ph-widget` (Android only) two home-screen widgets: `Actually Output · 4 ô` (4x2, all boards) and `Actually Output · từng ô` (2x2, one board, `‹` `›` cycle it).
 - `ph-bg-sync` (Android only) `Đồng bộ cả khi tắt màn hình`, Thêm → Cài đặt → `[data-id=cd-cong-tac-dong-bo-nen]`, off by default. On, it runs the foreground service `SyncService` so sync keeps going with the screen off. Hidden on the desktop.
-- `ph-update` (Android only) self-updates from the latest GitHub release; Thêm → Cài đặt → `[data-id=cd-cong-tac-cap-nhat]`. Hidden on the desktop.
+- `ph-update` (Android only) self-updates from the latest GitHub release; Thêm → Cài đặt → `[data-id=cd-cong-tac-cap-nhat]`. The Windows app updates differently, see [app-update.md](./app-update.md).
 
 ## How to get to it (user POV)
 
@@ -48,6 +48,8 @@ Preconditions:
 - **Drag.** Same pointer moves from the centre of a `cho-xep-<id>` chip to the centre of `[data-id=tab-o-nho]` (phone: `input swipe … 900`).
   Result: during the move `[data-id=bong-keo]` shows the title; after the drop the task is `delegated` and the board shows Nhờ người.
   Dropped on `tab-o-quan-trong` or `tab-o-khong-qt` instead, the sheet `Xếp vào ô nào?` opens with that board pressed and `21:00`; nothing moves until `s-luu`.
+- **Task row.** Under `tab-o-nho`, click `[data-id=mo-viec-<id>]`: `[data-id=sheet-chi-tiet-viec]` opens and Escape closes it. Click `[data-id=nut-chuyen-<id>]`, then `s-o-deadline` and `s-luu` (no date needed). Under `tab-o-deadline`, click `[data-id=nut-xong-<id>]`, `[data-id=nut-da-xong]`, then `[data-id=nut-hoan-<id>]`.
+  Result: the row has `quadrant: "deadline"` and `completed_at: null` again.
 - **Tabs.** Click `tab-lich`, `tab-them`, `tab-pomodoro`. Each shows `[data-id=trang-lich]`, `trang-them`, `trang-pomodoro`.
 - **Diary on the sixth digit.** Needs a fresh instance and the first 60 seconds after `start` (see the Diary gotchas). Set the PIN on the desktop layout, lock, then switch to the phone layout. Open `tab-them` → `di-nhat-ky` and click `[data-id=phim-1]` … `phim-6`.
   Result: `[data-id=o-viet-nhat-ky]` appears with no `nut-mo-khoa` click.
@@ -66,7 +68,7 @@ Preconditions:
 - After pairing, the other device's diary syncs in, so Thêm → Nhật ký can open on the lock screen even on a fresh instance.
 - Android-only parts are not reachable on the desktop: the native QR scanner (`[data-id=qr-quet-lai]` to scan again), scheduled Pomodoro notifications and the Keystore secret store. Prove them on the emulator or a phone.
 - Self-update (`ph-update`) on the emulator: serve a folder holding `android-latest.json` (`{version, apk_url, sha256}`) and a higher-version debug APK with `python -I -m http.server 8765 --bind 127.0.0.1`, run `adb reverse tcp:8765 tcp:8765`, and build the older APK with `$env:SM_UPDATE_MANIFEST_URL='http://127.0.0.1:8765/android-latest.json'; ./scripts/android.ps1 build -Version 0.1.0`. Use `127.0.0.1`, not `10.0.2.2`: Android 17 blocks apps from local-network addresses and the fetch times out. Only debug builds accept these http hosts.
-- Auto-update is off on a fresh install and asks nothing at first launch. Turning `cd-cong-tac-cap-nhat` on opens "Install unknown apps": Back without allowing → stays `off` with `cd-cap-nhat-loi`; allow → `app_meta.auto_update = on`, and the next app start runs the check, but only on an unmetered network (Wi-Fi); otherwise `auto_update_last` stays unwritten. The result is in `app_meta.auto_update_last` (`installing 0.1.1` or `error: …`); a check runs at most once per 24h (`auto_update_checked_at`).
+- Auto-update is off on a fresh install and asks nothing at first launch. Turning `cd-cong-tac-cap-nhat` on opens "Install unknown apps": Back without allowing → stays `off` with `cd-cap-nhat-loi`; allow → `app_meta.auto_update = on` and a check runs at once, but only on an unmetered network (Wi-Fi); otherwise `auto_update_last` stays unwritten. The result is in `app_meta.auto_update_last` (`installing 0.1.1` or `error: …`); later checks run at app start and on return to the app, at most once per 24h (`auto_update_checked_at`).
 - Google Play Protect shows "App scan recommended" before installing a sideloaded update. Open "More details" → "Install without scanning"; do not send the APK to Google. Then `dumpsys package app.selfmanager.android | grep versionName` shows the new version.
 - The Move step's date `2027-01-15` lands in Deadline (with a toast) from 2027-01-12 on, because 3 days or less goes to Deadline. Pick a date at least 4 days ahead. `due_at` is in UTC; `1800021600000` is 15/01 21:00 in UTC+7.
 - A swipe needs at least 50 px, mostly sideways (horizontal ≥ 1.5 × vertical). A chip drag starts after 8 px; a shorter move is a tap and opens the sheet.

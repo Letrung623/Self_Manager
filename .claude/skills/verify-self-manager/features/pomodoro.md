@@ -41,7 +41,8 @@ Preconditions:
 - **Resume.** Click `[data-id=nut-chay]` again; the row is `running`.
 - **Back to the start of the phase.** Click `[data-id=nut-quay-lai]`.
   Result: toast `Đã quay lại đầu phiên`; `verify.ps1 db "select status, remaining_ms = phase_total_ms as is_full from timer_state"` returns `paused`, `1`. It stays paused, so no phase end rings.
-- **Pick the prep timer.** With the timer in progress, run `playwright-cli -s=a click 'label:has([data-id=phan-chuan-bi])'`.
+- **Pick the prep timer.** Click `[data-id=nut-chay]` first: right after `Quay lại` the first work phase is full, which counts as not started, so the switch happens at once with no dialog.
+  With the timer running, run `playwright-cli -s=a click 'label:has([data-id=phan-chuan-bi])'`.
   Result: the dialog `[data-id=o-xac-nhan]` reads `Bỏ phần đang chạy?` and `[data-id=phan-lam-nghi]` is still checked. `Hủy` closes it and changes nothing.
   Click the label again, then `Bỏ và chuyển`. The ring reads `Chuẩn bị` and `10:00`, `[data-id=chon-che-do]` is gone, and `nut-quay-lai` is disabled.
   `verify.ps1 db "select status, phase, cycle from timer_state"` returns `waiting`, `prep`, `1`, and `focus_session` has no new row.
