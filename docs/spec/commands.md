@@ -5,7 +5,7 @@ related: [architecture.md, data-model.md]
 ---
 # Tra cứu command
 
-Có **101** command trong `invoke_handler` của [`lib.rs`](../../crates/app/src/lib.rs), tất cả định
+Có **103** command trong `invoke_handler` của [`lib.rs`](../../crates/app/src/lib.rs), tất cả định
 nghĩa trong [`commands.rs`](../../crates/app/src/commands.rs). Đây là bảng tra cứu; luật và lỗi chi
 tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 
@@ -154,6 +154,8 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 |---|---|---|---|---|---|
 | `backgroundSync.status` | | — | `BackgroundSyncStatus` `{ available, enabled }` | Công tắc đồng bộ nền. Windows: `available: false` | [mobile-android](features/mobile-android.md) |
 | `backgroundSync.set` | | `enabled` | `BackgroundSyncStatus` | Bật/tắt `SyncService`. Windows: không làm gì | [mobile-android](features/mobile-android.md) |
+| `background.status` | | — | `BackgroundStatus` `{ available, enabled }` | Công tắc chạy ngầm và tự mở cùng Windows. Android: `available: false` | [reminders](features/reminders.md) |
+| `background.set` | | `enabled` | `BackgroundStatus` | Windows: ghi/xoá mục tự mở trong registry và lưu công tắc. Android: không làm gì | [reminders](features/reminders.md) |
 | `update.status` | | — | `UpdateStatus` `{ available, enabled, version, can_check, ready_version }` | Trạng thái tự cập nhật | [update-errlog](features/update-errlog.md) |
 | `update.set` | | `enabled` | `UpdateStatus` | Bật/tắt tự cập nhật (Android xin quyền cài APK) | [update-errlog](features/update-errlog.md) |
 | `update.check` | | — | `UpdateStatus` | Windows: kiểm và tải bản mới ngay | [update-errlog](features/update-errlog.md) |
@@ -195,6 +197,7 @@ Chỉ trang gọi được; không có tool MCP nào tới các lệnh này (BR-
 | Lệnh | Windows | Android |
 |---|---|---|
 | `backgroundSync.*` | Trả `available: false`, không làm gì | Hoạt động |
+| `background.*` | Hoạt động | Trả `available: false`, không làm gì |
 | `update.*` | Tải sẵn, cài khi người dùng bấm | Tự cài; `update.check` không làm gì, `update.install` `UNSUPPORTED` |
 | `ai.agents`, `ai.chooseAgent`, `timetable.importAgent` | Hoạt động | Không có AI cài sẵn: `supported_here: false`; chọn/chạy thì `UNSUPPORTED` `agents_unavailable` |
 | `system.openSettings` | 3 loại | Luôn `UNSUPPORTED` |
@@ -233,9 +236,9 @@ Ngoài command của app, UI còn gọi plugin Tauri: `dialog` (`open`, `save` q
 ## Ghi chú lệch spec gốc
 
 - Thêm lệnh không có trong `WebNOcode_DesignSystem.commands.json`: `stash_dropped_file`,
-  `ai.*`, `timetable.importAi`, `timetable.importAgent`, `update.*`, `backgroundSync.*`,
+  `ai.*`, `timetable.importAi`, `timetable.importAgent`, `update.*`, `backgroundSync.*`, `background.*`,
   `errors.record`, `errors.export`.
-- Lệnh `update.*`, `backgroundSync.*`, `errors.*` và `stash_dropped_file` không đi qua
+- Lệnh `update.*`, `backgroundSync.*`, `background.*`, `errors.*` và `stash_dropped_file` không đi qua
   `dispatch_json` nên test hợp đồng không gọi được qua đó.
 - Lỗi giải mã input của lệnh trực tiếp là chuỗi của Tauri, không phải `AppError` như quy ước
   "Error shape `{code, message, details}` everywhere".

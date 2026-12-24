@@ -247,6 +247,9 @@ export interface Settings {
   rest_minutes: number;
   timer_mode: 'continuous' | 'stepwise';
   first_launch_done: boolean;
+  remind_events: boolean;
+  remind_events_minutes: number;
+  remind_deadlines: boolean;
 }
 
 export interface SettingsPatch {
@@ -260,6 +263,9 @@ export interface SettingsPatch {
   rest_minutes?: number;
   timer_mode?: 'continuous' | 'stepwise';
   first_launch_done?: boolean;
+  remind_events?: boolean;
+  remind_events_minutes?: number;
+  remind_deadlines?: boolean;
 }
 
 export interface SyncStatus {

@@ -24,6 +24,7 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | Đọc ảnh/PDF scan bằng AI (API key riêng hoặc AI cài trên máy), thay cho OCR Tesseract trên máy | [ai-reading.md](features/ai-reading.md), [timetable-import.md](features/timetable-import.md) |
 | Tự cập nhật từ GitHub Releases (Android, Windows) và bản sao dữ liệu hằng ngày (Windows) | [update-errlog.md](features/update-errlog.md) |
 | Ghi lỗi trên máy và xuất báo cáo lỗi | [update-errlog.md](features/update-errlog.md) |
+| Nhắc nhở trước sự kiện thời khoá biểu và hạn chót; app Windows chạy ngầm và tự mở cùng máy. Spec gốc để nhắc hạn chót ở "Later" | [reminders.md](features/reminders.md) |
 | Widget màn hình chính Android | [mobile-android.md](features/mobile-android.md) |
 | Công tắc đồng bộ nền Android (foreground service); spec gốc: chỉ khi app ở foreground | [sync-pairing.md](features/sync-pairing.md) |
 | Từ chối đồng bộ khi đồng hồ hai máy lệch > 1 giờ (`clock_skew`) | [sync-pairing.md](features/sync-pairing.md) |
@@ -58,6 +59,7 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | Phạt | Huỷ phạt chạy sau mọi lần gộp dữ liệu, kể cả khôi phục sao lưu | [penalties.md](features/penalties.md) |
 | Pomodoro | Chuẩn bị là đồng hồ riêng, người dùng tự chọn; Chạy luôn bắt đầu bằng pha làm (gốc: mỗi lượt mở đầu bằng 10 phút chuẩn bị) | [pomodoro.md](features/pomodoro.md) |
 | Pomodoro | Đóng ngày trễ tối đa ~1 phút sau 00:00; Android chỉ có thông báo hẹn trước, không chuông trong app | [pomodoro.md](features/pomodoro.md) |
+| Vỏ Windows | Đóng cửa sổ thì ẩn xuống khay cả khi đồng hồ không chạy (gốc: thoát app); tắt được trong Cài đặt | [reminders.md](features/reminders.md) |
 | Cài đặt | Thời lượng Pomodoro nằm ở trang Pomodoro; mục "Thời gian làm việc & Tên" | [settings.md](features/settings.md) |
 | Thời khoá biểu | Điện thoại xem từng ngày (không lưới 7 cột), không có ô nhập file | [timetable.md](features/timetable.md) |
 | Nhật ký | Ghép máy khi cả hai có nhật ký: hỏi PIN **cả hai** máy; hai bản cùng ngày được ghép khi mở trang | [diary.md](features/diary.md) |
@@ -92,6 +94,7 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | K-19 | Widget ghi "Nhờ người" thay vì "Nhờ người khác"; màu chữ "Quan trọng" khác app | [mobile-android.md](features/mobile-android.md) |
 | K-21 | MCP: kết nối Claude Desktop, Cursor, Gemini CLI và Antigravity mới kiểm bằng unit test và thư mục giả của bản debug, chưa mở các app đó để thấy chúng gọi tool; đường dẫn bản Microsoft Store của Claude Desktop suy ra từ file trên máy dev; hoàn lại TKB không chạy trong một giao dịch, buổi dựng lại có id mới, buổi chưa đủ thông tin bị bỏ qua; tắt app cưỡng bức để lại `mcp-endpoint.json` cũ (vô hại) | [mcp.md](features/mcp.md) |
 | K-22 | Giao diện riêng: chọn ảnh, nhập và xuất file trên Android mới thử trên máy ảo, chưa thử trên máy thật | [theme.md](features/theme.md) |
+| K-23 | Android: đồng hồ Pomodoro đang chạy mà khởi động lại máy thì mất chuông hết pha, vì `tauri-plugin-notification` không lưu thông báo hẹn từ Rust. Đọc từ code plugin, chưa chạy thử | [pomodoro.md](features/pomodoro.md) |
 
 ### Kỹ thuật & giao diện
 

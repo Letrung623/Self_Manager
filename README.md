@@ -59,7 +59,7 @@ Tải bản mới nhất ở trang tải app: <https://self-manager-1a3.pages.de
 1. Trên điện thoại, tải file `.apk` từ trang phát hành.
 2. Mở file. Android sẽ hỏi quyền **cài ứng dụng không rõ nguồn gốc** cho trình duyệt hoặc trình quản lý file:
    chọn **Cho phép từ nguồn này**, rồi quay lại bấm **Cài đặt**.
-3. Lần đầu mở app, Android 13 trở lên sẽ hỏi quyền **thông báo**: nên cho phép để nghe báo hết giờ Pomodoro.
+3. Lần đầu mở app, Android 13 trở lên sẽ hỏi quyền **thông báo**: nên cho phép để nghe báo hết giờ Pomodoro và nhắc lịch, nhắc hạn chót.
 
 > Bản Android phát hành cho điện thoại chip 64-bit (ARM), tức gần như mọi điện thoại hiện nay.
 
@@ -234,6 +234,15 @@ nhưng chưa kịp đồng bộ, phạt sẽ tự hủy sau khi hai máy đồng
 
 Bố cục và dữ liệu không đổi. Muốn về như cũ: bấm "Khôi phục mặc định", hoặc **Ctrl+Alt+0** trên máy tính. App giữ 10 giao diện gần nhất để dùng lại.
 
+### 3.9. Nhắc nhở
+
+App báo trước 15 phút khi sắp tới một sự kiện trong thời khóa biểu đang dùng, và trước hạn chót 1 ngày, 1 giờ.
+Bật tắt từng loại và đổi số phút ở "Cài đặt" → "Nhắc nhở". Hai máy đã ghép thì cả hai cùng nhắc.
+
+- **Windows:** app cần đang chạy, nên đóng cửa sổ là app xuống khay và tự mở cùng Windows. Không muốn vậy thì tắt
+  "Chạy ngầm và tự mở cùng Windows". Tắt hẳn: chuột phải biểu tượng ở khay → "Thoát". Máy tắt hoặc đang ngủ thì không nhắc được.
+- **Android:** vẫn nhắc khi app đã đóng. Quá 14 ngày không mở app thì hết nhắc, mở lại là có tiếp.
+
 ---
 
 ## 4. Dùng trên điện thoại
@@ -352,7 +361,7 @@ Cách 2: lưu bản dự phòng trên máy cũ, khôi phục trên máy mới (c
 
 **Tắt app thì Pomodoro và hạn chót có chạy không?**
 Có tính bù: mở lại app, đồng hồ, việc quá hạn và qua ngày được cập nhật đúng thời gian đã trôi qua.
-Trên Android, thông báo hết giờ Pomodoro vẫn hiện dù app đang ở nền.
+Trên Android, thông báo hết giờ Pomodoro vẫn hiện dù app đang ở nền. Nhắc nhở thì xem [3.9](#39-nhắc-nhở).
 
 **Có phải trả tiền hay đăng ký không?**
 Không. App miễn phí, không tài khoản.

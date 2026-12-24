@@ -834,6 +834,33 @@ pub async fn backgroundSync_set(
     }
 }
 
+#[tauri::command]
+pub async fn background_status(
+    state: State<'_, AppCoreState>,
+) -> Result<crate::background::BackgroundStatus, AppError> {
+    #[cfg(windows)]
+    return crate::background::windows::status(&state.svc).await;
+    #[cfg(not(windows))]
+    {
+        let _ = state;
+        Ok(crate::background::BackgroundStatus { available: false, enabled: false })
+    }
+}
+
+#[tauri::command]
+pub async fn background_set(
+    state: State<'_, AppCoreState>,
+    input: SwitchInput,
+) -> Result<crate::background::BackgroundStatus, AppError> {
+    #[cfg(windows)]
+    return crate::background::windows::set(&state.svc, input.enabled).await;
+    #[cfg(not(windows))]
+    {
+        let _ = input.enabled;
+        background_status(state).await
+    }
+}
+
 dispatched! {
     timetable_import => "timetable.import",
     diary_status => "diary.status",

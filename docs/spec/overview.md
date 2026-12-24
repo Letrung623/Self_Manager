@@ -22,6 +22,7 @@ Gom vào một app những thứ một sinh viên cần để làm việc có k�
 - **Ghép máy bằng QR** và đồng bộ trực tiếp qua mạng LAN (cùng Wi-Fi), không qua server.
 - **Sao lưu** ra file mã hoá, **xuất báo cáo lỗi**; trên Android có **tự cập nhật** từ GitHub Releases
   (Windows chưa có, cài bản mới bằng tay).
+- **Nhắc nhở** trước sự kiện thời khoá biểu và trước hạn chót, trên cả Windows và Android.
 - Trên Android có thêm **widget màn hình chính** và đồng bộ nền.
 
 ## Nền tảng và đặc điểm
@@ -93,7 +94,7 @@ hoặc sửa code rồi cập nhật spec trong cùng commit. Chỗ code khác `
 | `AI` | ai-reading.md | `MOB` | mobile-android.md |
 | `RM` | roadmap.md | `UPD` | update-errlog.md |
 | `GOAL` | goals.md | `MCP` | mcp.md |
-| `THEME` | theme.md | | |
+| `THEME` | theme.md | `REM` | reminders.md |
 
 Nếu quy tắc tương ứng một mục trong spec gốc thì ghi kèm, ví dụ `BR-AO-01 (gốc BR-01)`.
 Mã đã phát hành thì không đánh lại số; quy tắc bị bỏ thì đánh dấu "đã bỏ" thay vì xoá.

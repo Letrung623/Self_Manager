@@ -2,7 +2,7 @@
 summary: Trang Cài đặt và bản ghi cài đặt chung — thưởng/phạt mặc định, tên hiển thị, buổi Khuya, thời lượng Pomodoro, hộp chào mừng lần đầu; cái nào đồng bộ, cái nào chỉ ở máy này.
 code: [crates/core/src/settings/mod.rs, crates/core/src/service.rs, crates/core/src/util.rs, ui/src/pages/SettingsPage.svelte, ui/src/App.svelte, ui/src/mobile/MobileApp.svelte, ui/src/mobile/MoreScreen.svelte]
 tables: [setting, timer_state, app_meta]
-related: [penalties.md, pomodoro.md, timetable.md, roadmap.md, diary.md, backup.md, ai-reading.md, sync-pairing.md, update-errlog.md, mobile-android.md]
+related: [reminders.md, penalties.md, pomodoro.md, timetable.md, roadmap.md, diary.md, backup.md, ai-reading.md, sync-pairing.md, update-errlog.md, mobile-android.md]
 ---
 # Cài đặt
 
@@ -25,14 +25,15 @@ Một chỗ để chỉnh những giá trị dùng chung cho cả app và là c�
 | 1 | "Thưởng – Phạt mặc định" (`cd-thuong-phat`) | 3 ô: thưởng khi xong hết Pomodoro trong ngày (`cd-thuong-pomo`), phạt khi có việc Quá hạn ở ô Deadline (`cd-phat-qua-han`), phạt khi hết ngày chưa xong Pomodoro (`cd-phat-pomo`); placeholder "Để trống nếu không đặt" | [penalties.md](penalties.md), [pomodoro.md](pomodoro.md) |
 | 2 | "Tạo giao diện của riêng bạn" (`cd-giao-dien`) | màu, nền, font, biểu tượng, trang trí; "Khôi phục mặc định" | [theme.md](theme.md) |
 | 3 | "Thời gian làm việc & Tên" (`cd-thoi-gian`) | "Tên hiển thị" (`cd-ten-chu`, placeholder "Ví dụ: Trung"); công tắc "Mở rộng thời gian làm việc" (`cd-cong-tac-buoi-khuya`, "Thêm Buổi khuya 21:11–06:00 vào lưới lịch để Lộ trình xếp được ban đêm."); dòng cố định "Sáng 07:00–11:35 · Chiều 13:00–17:30 · Tối 18:30–21:00" | file này |
-| 4 | "Đồng bộ nền" (`cd-dong-bo-nen`) | chỉ Android | [mobile-android.md](mobile-android.md) |
-| 5 | "Cập nhật ứng dụng" (`cd-cap-nhat`) | chỉ Android | [update-errlog.md](update-errlog.md) |
-| 6 | "Bảo mật Nhật ký" (`cd-bao-mat`) | "Đổi mã PIN" (`cd-doi-pin`), "Tạo mã" khôi phục (`cd-tao-ma-khoi-phuc`); tắt khi chưa có PIN, kèm "Vào mục Nhật ký để thiết lập mã PIN lần đầu." | [diary.md](diary.md) |
-| 7 | "Sao lưu" (`cd-sao-luu`) | "Lưu bản dự phòng ra file", "Khôi phục từ file" | [backup.md](backup.md) |
-| 8 | "Báo lỗi" (`cd-bao-loi`) | "Xuất báo cáo lỗi" | [update-errlog.md](update-errlog.md) |
-| 9 | "Đọc ảnh bằng AI" (`cd-doc-anh-ai`) | khoá API | [ai-reading.md](ai-reading.md) |
-| 10 | "AI có sẵn trên máy" (`cd-ai-tren-may`) | chỉ laptop | [ai-reading.md](ai-reading.md) |
-| 11 | "Đồng bộ thiết bị" (`cd-dong-bo`) | tên máy, ghép QR, danh sách máy | [sync-pairing.md](sync-pairing.md) |
+| 4 | "Nhắc nhở" (`cd-nhac-nho`) | công tắc nhắc lịch, số phút báo trước, công tắc nhắc hạn chót; Windows: chạy ngầm và tự mở cùng máy | [reminders.md](reminders.md) |
+| 5 | "Đồng bộ nền" (`cd-dong-bo-nen`) | chỉ Android | [mobile-android.md](mobile-android.md) |
+| 6 | "Cập nhật ứng dụng" (`cd-cap-nhat`) | chỉ Android | [update-errlog.md](update-errlog.md) |
+| 7 | "Bảo mật Nhật ký" (`cd-bao-mat`) | "Đổi mã PIN" (`cd-doi-pin`), "Tạo mã" khôi phục (`cd-tao-ma-khoi-phuc`); tắt khi chưa có PIN, kèm "Vào mục Nhật ký để thiết lập mã PIN lần đầu." | [diary.md](diary.md) |
+| 8 | "Sao lưu" (`cd-sao-luu`) | "Lưu bản dự phòng ra file", "Khôi phục từ file" | [backup.md](backup.md) |
+| 9 | "Báo lỗi" (`cd-bao-loi`) | "Xuất báo cáo lỗi" | [update-errlog.md](update-errlog.md) |
+| 10 | "Đọc ảnh bằng AI" (`cd-doc-anh-ai`) | khoá API | [ai-reading.md](ai-reading.md) |
+| 11 | "AI có sẵn trên máy" (`cd-ai-tren-may`) | chỉ laptop | [ai-reading.md](ai-reading.md) |
+| 12 | "Đồng bộ thiết bị" (`cd-dong-bo`) | tên máy, ghép QR, danh sách máy | [sync-pairing.md](sync-pairing.md) |
 
 Thời lượng Pomodoro (chuẩn bị/làm/nghỉ) và chế độ chạy **không** nằm ở trang này mà ở trang Pomodoro, nhưng lưu chung bản ghi
 cài đặt qua `settings.update` — xem [pomodoro.md](pomodoro.md).
@@ -70,6 +71,8 @@ Escape đóng mọi hộp của trang (đổi PIN, mã khôi phục, sao lưu) m
   | `rest_minutes` | số nguyên | 5 | 1–60 |
   | `timer_mode` | `continuous` / `stepwise` | `continuous` | giá trị lạ đọc thành `continuous` |
   | `first_launch_done` | bool | false | — |
+  | `remind_events`, `remind_deadlines` | bool | true | — ([reminders.md](reminders.md)) |
+  | `remind_events_minutes` | số nguyên | 15 | 1–180 |
   | `active_timetable_id` | chữ / null | null | do [timetable.md](timetable.md) ghi, không có trong `Settings` |
 
 - **BR-SET-02 Vá từng phần** (`SettingsPatch`). Chỉ khoá có mặt mới đổi; khoá lạ bị từ chối (`invalid_input`). Với chữ: `null` xoá,
@@ -86,7 +89,7 @@ Escape đóng mọi hộp của trang (đổi PIN, mã khôi phục, sao lưu) m
   Vì `setting` đồng bộ, máy mới ghép với máy đã qua bước này sẽ không hỏi lại sau lần đồng bộ đầu.
 - **BR-SET-06 Đồng bộ và cục bộ.** Toàn bộ bảng `setting` (mọi khoá ở BR-SET-01) **đồng bộ** giữa các máy đã ghép và **nằm trong file sao lưu**.
   Chỉ ở máy này (không đồng bộ, không sao lưu): tên máy `app_meta.device_name` (đổi ở mục "Đồng bộ thiết bị"), AI cài sẵn đã chọn
-  `app_meta.ai_agent`, công tắc `app_meta.background_sync` và `app_meta.auto_update` (Android), bộ đếm sai PIN (`ai_attempt`, nhật ký),
+  `app_meta.ai_agent`, công tắc `app_meta.background_sync` và `app_meta.auto_update` (Android), công tắc `app_meta.run_in_background` (Windows), bộ đếm sai PIN (`ai_attempt`, nhật ký),
   trạng thái đồng hồ `timer_state`, phiên bản giao diện `theme_version`. Khoá API AI đồng bộ nhưng không sao lưu ([ai-reading.md](ai-reading.md)).
 - **BR-SET-07 Sau khi lưu** core phát `data_changed` cho `settings`, `timer`, `timetable`, `roadmap`, `pomodoro` để các trang liên quan tải lại.
 
@@ -98,6 +101,7 @@ Escape đóng mọi hộp của trang (đổi PIN, mã khôi phục, sao lưu) m
 | `VALIDATION` / `invalid_prep_minutes` | "Thời gian chuẩn bị phải từ 0 đến 60 phút" |
 | `VALIDATION` / `invalid_work_minutes` | "Thời gian làm phải từ 1 đến 180 phút" |
 | `VALIDATION` / `invalid_rest_minutes` | "Thời gian nghỉ phải từ 1 đến 60 phút" |
+| `VALIDATION` / `invalid_remind_events_minutes` | "Thời gian báo trước phải từ 1 đến 180 phút" |
 | `VALIDATION` / `invalid_input` | "Dữ liệu đầu vào không hợp lệ: …" (khoá lạ, sai kiểu) |
 
 ## Dữ liệu
@@ -109,15 +113,15 @@ Escape đóng mọi hộp của trang (đổi PIN, mã khôi phục, sao lưu) m
 ## Commands
 
 `settings.get` → `Settings`; `settings.update {patch}` → `Settings` sau khi lưu; `app.state`.
-Các mục khác dùng command của file sở hữu (diary.*, backup.*, ai.*, pair.*, device.rename, update_*, backgroundSync_*, errors_export, theme.*).
+Các mục khác dùng command của file sở hữu (diary.*, backup.*, ai.*, pair.*, device.rename, update_*, backgroundSync_*, background_*, errors_export, theme.*).
 
 ## Giao diện
 
 `trang-cai-dat`, `cd-thuong-phat` (`cd-cot-thuong`, `cd-cot-phat`, `cd-thuong-pomo`, `cd-phat-qua-han`, `cd-phat-pomo`), `cd-thoi-gian`
-(`cd-ten-chu` là `id`, `cd-dong-buoi-khuya`, `cd-cong-tac-buoi-khuya`, `cd-dong-cac-buoi`), `cd-dong-bo-nen`, `cd-cap-nhat`, `cd-bao-mat`,
+(`cd-ten-chu` là `id`, `cd-dong-buoi-khuya`, `cd-cong-tac-buoi-khuya`, `cd-dong-cac-buoi`), `cd-nhac-nho`, `cd-dong-bo-nen`, `cd-cap-nhat`, `cd-bao-mat`,
 `cd-sao-luu`, `cd-bao-loi`, `cd-doc-anh-ai`, `cd-ai-tren-may`, `cd-dong-bo`. Chào mừng: `o-chao-mung` (desktop), `sheet-chao-mung`,
 `o-ten-chao`, `nut-bo-qua-chao`, `nut-bat-dau` (điện thoại). Thêm: `trang-them`, `di-cai-dat`.
-Khác biệt điện thoại: không có mục 10; mục 4, 5 chỉ có ở Android.
+Khác biệt điện thoại: không có mục 11; mục 5 chỉ có ở Android.
 
 ## Kiểm thử
 
@@ -137,5 +141,6 @@ Khác biệt điện thoại: không có mục 10; mục 4, 5 chỉ có ở Andr
 - Ô chữ lưu `ownerName || null`; core cũng tự đổi chuỗi toàn khoảng trắng thành null.
 - Lệch spec gốc:
   - Spec gốc (UC-20) đặt cả thời lượng Pomodoro ở S-12; code để chúng ở trang Pomodoro.
+  - Spec gốc không có ba khoá `remind_*` ([reminders.md](reminders.md)).
   - Spec gốc không có `first_launch_done`; code thêm khoá này (đồng bộ) để nhớ đã chào.
   - Tiêu đề mục là "Thời gian làm việc & Tên" và công tắc tên "Mở rộng thời gian làm việc" thay cho "buổi khuya".

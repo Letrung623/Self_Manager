@@ -91,6 +91,8 @@ Chỉ mục: mỗi bảng có chỉ mục `local_seq`; thêm `goal(parent_id, po
 | `prep_minutes`, `work_minutes`, `rest_minutes` | số, mặc định 10 / 25 / 5 |
 | `timer_mode` | `"continuous"` / `"stepwise"` |
 | `first_launch_done` | bool |
+| `remind_events`, `remind_deadlines` | bool, mặc định `true` ([reminders.md](features/reminders.md)) |
+| `remind_events_minutes` | số, mặc định 15 |
 | `active_timetable_id` | id TKB đang dùng |
 | `theme_laptop`, `theme_phone` | JSON giao diện, `null` = mặc định ([theme.md](features/theme.md)) |
 | `theme_image:<mã băm>` | Ảnh của giao diện: tên, kích thước, dữ liệu base64 |
@@ -125,6 +127,8 @@ Chỉ mục: mỗi bảng có chỉ mục `local_seq`; thêm `goal(parent_id, po
 | `ai_agent` | `ai.chooseAgent` | AI cài sẵn đã chọn (mỗi máy khác nhau nên không sync) |
 | `auto_update`, `auto_update_checked_at`, `auto_update_last` | `update.rs`, `update/windows.rs` | Công tắc tự cập nhật; lần kiểm tra cuối và kết quả cuối (chỉ Android) |
 | `background_sync` | `phone.rs` (Android) | Công tắc đồng bộ nền `on`/`off` |
+| `reminders_checked_at` | `reminders_due` (Windows) | Đã nhắc tới lúc nào (ms) |
+| `run_in_background`, `background_notice_shown`, `last_run_version` | `background.rs` (Windows) | Công tắc chạy ngầm `on`/`off` (chưa có = bật); đã báo "vẫn chạy ở khay"; phiên bản lần chạy trước |
 | `mcp_link:<app>` | tự kết nối (Windows) | `1` = đã từng kết nối, không báo lại |
 
 ## Cái gì đi đâu
