@@ -1,0 +1,528 @@
+/* =========================================================================
+   BẢNG MÀU & DESIGN TOKENS (GIỮ NGUYÊN TỪ index_2.html)
+   ========================================================================= */
+:root {
+  color-scheme: light;
+  --bg: #FFFBF2;
+  --surface: #FFFFFF;
+  --surface-2: #FBF6EA;
+  --text: #1C2B2D;
+  --muted: #66716F;
+  --line: #D9CFBA;
+  --line-soft: #ECE4D2;
+  --teal: #0EA593;
+  --teal-dark: #0A7F72;
+  --teal-soft: #D7F5EF;
+  --lime: #DDF24A;
+  --lime-soft: #F5FBC9;
+  --red: #EF4638;
+  --blue: #3D7FF2;
+  --orange: #F59A0B;
+  --gray: #8C949B;
+  --font: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141B1C;
+  --surface: #1E2829;
+  --surface-2: #253031;
+  --text: #EEF2EF;
+  --muted: #A9B3AF;
+  --line: #3C4A4B;
+  --line-soft: #2F3B3C;
+  --teal-soft: #163E39;
+  --lime-soft: #33391A;
+}
+
+* { box-sizing: border-box; }
+html { min-width: 320px; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.55 var(--font);
+  -webkit-font-smoothing: antialiased;
+  transition: background 0.2s, color 0.2s;
+}
+
+a, button { font: inherit; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+
+.wrap {
+  width: min(100% - 36px, 820px);
+  margin-inline: auto;
+}
+
+/* =========================================================================
+   HEADER
+   ========================================================================= */
+.header {
+  height: 74px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.logo-badge {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1.5px solid var(--line);
+  box-shadow: 2px 2px 0 var(--teal-dark);
+  overflow: hidden;
+  padding: 2px;
+}
+
+:root[data-theme="dark"] .logo-badge {
+  border-color: var(--teal);
+  box-shadow: 2px 2px 0 var(--teal);
+}
+
+.logo-badge svg,
+.logo-badge img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.brand-name {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.version {
+  margin-left: 2px;
+  padding: 3px 9px;
+  border: 1.5px solid var(--lime);
+  border-radius: 99px;
+  background: var(--lime-soft);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.theme-btn {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  border: 1.5px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 2px 2px 0 var(--line);
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+
+.theme-btn svg[hidden] { display: none; }
+
+.theme-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.theme-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* =========================================================================
+   MAIN & HERO
+   ========================================================================= */
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24px;
+  padding: 20px 0 34px;
+}
+
+.hero {
+  text-align: center;
+  max-width: 590px;
+  margin: 0 auto;
+}
+
+.hero-emblem {
+  width: 78px;
+  height: 78px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 22px;
+  background: #FFFFFF;
+  border: 2px solid var(--line);
+  box-shadow: 4px 4px 0 var(--teal-dark);
+  padding: 6px;
+}
+
+:root[data-theme="dark"] .hero-emblem {
+  border-color: var(--teal);
+  box-shadow: 4px 4px 0 var(--teal);
+}
+
+.hero-emblem svg,
+.hero-emblem img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  color: var(--teal-dark);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+:root[data-theme="dark"] .eyebrow { color: #6EE7D8; }
+
+.eyebrow::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--lime);
+  border: 1px solid var(--text);
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(34px, 7vw, 48px);
+  line-height: 1.12;
+  letter-spacing: -0.055em;
+  font-weight: 800;
+}
+
+.hero p {
+  max-width: 490px;
+  margin: 10px auto 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pill {
+  padding: 4px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* =========================================================================
+   2 THẺ TẢI CHÍNH (KHÔNG CÓ SHA-256)
+   ========================================================================= */
+.downloads {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.download-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  border: 2px solid var(--line);
+  border-radius: 19px;
+  background: var(--surface);
+  box-shadow: 4px 4px 0 var(--text);
+}
+
+.download-card.windows {
+  border-color: var(--teal-dark);
+  box-shadow: 4px 4px 0 var(--teal-dark);
+}
+
+.download-card.android {
+  border-color: var(--text);
+  box-shadow: 4px 4px 0 var(--lime);
+}
+
+:root[data-theme="dark"] .download-card.android {
+  border-color: var(--lime);
+  box-shadow: 4px 4px 0 var(--text);
+}
+
+.platform {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.platform-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 14px;
+}
+
+.windows .platform-icon {
+  background: var(--teal-soft);
+  border: 1.5px solid var(--teal);
+  color: var(--teal-dark);
+}
+
+.android .platform-icon {
+  background: var(--lime);
+  border: 1.5px solid var(--text);
+  color: #1C2B2D;
+}
+
+.platform-icon svg {
+  width: 25px;
+  height: 25px;
+  fill: currentColor;
+}
+
+h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.platform p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.meta {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.download-btn {
+  min-height: 46px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 800;
+  transition: transform 0.1s, box-shadow 0.1s, filter 0.1s;
+}
+
+.download-btn:hover { filter: brightness(1.04); }
+.download-btn:active { transform: translateY(2px); box-shadow: 0 1px 0; }
+
+.download-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.windows .download-btn {
+  background: var(--teal);
+  color: #fff;
+  border: 1.5px solid var(--teal-dark);
+  box-shadow: 0 3px 0 var(--teal-dark);
+}
+
+.android .download-btn {
+  background: var(--lime);
+  color: #1C2B2D;
+  border: 1.5px solid #1C2B2D;
+  box-shadow: 0 3px 0 #1C2B2D;
+}
+
+/* =========================================================================
+   DẢI TÍNH NĂNG CHẠY NGANG NỐI ĐUÔI NHAU (TRUE INFINITE MARQUEE)
+   ========================================================================= */
+.marquee-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  padding: 6px 0 10px;
+  -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+  mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 14px;
+  animation: sm-marquee 38s linear infinite;
+  will-change: transform;
+}
+
+.marquee-wrap:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes sm-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.marquee-group {
+  display: flex;
+  flex-shrink: 0;
+  gap: 14px;
+  padding-right: 14px;
+}
+
+.marquee-item {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border: 1.5px solid var(--line-soft);
+  border-left: 4px solid var(--accent);
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: 2px 2px 0 var(--line-soft);
+  white-space: nowrap;
+}
+
+.marquee-icon {
+  flex: none;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.marquee-item h3 {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.2;
+  font-weight: 800;
+}
+
+.marquee-item p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 500;
+}
+
+/* =========================================================================
+   LƯU Ý CÀI ĐẶT & FOOTER
+   ========================================================================= */
+.install-note {
+  display: grid;
+  gap: 4px;
+  padding: 11px 14px;
+  border: 1.5px solid var(--line-soft);
+  border-radius: 13px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.install-note strong { color: var(--text); }
+
+footer {
+  padding: 15px 0 19px;
+  border-top: 1.5px solid var(--line-soft);
+  color: var(--muted);
+  text-align: center;
+  font-size: 11.5px;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 5;
+  max-width: calc(100% - 32px);
+  transform: translateX(-50%);
+  padding: 10px 15px;
+  border: 1.5px solid var(--lime);
+  border-radius: 11px;
+  background: #1C2B2D;
+  color: #fff;
+  box-shadow: 3px 3px 0 var(--teal);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.toast[hidden] { display: none; }
+
+/* =========================================================================
+   RESPONSIVE & REDUCED MOTION
+   ========================================================================= */
+@media (max-width: 650px) {
+  .wrap { width: min(100% - 28px, 500px); }
+  main { gap: 19px; padding-top: 16px; }
+  .hero-emblem { width: 68px; height: 68px; border-radius: 18px; }
+  .downloads { grid-template-columns: 1fr; gap: 13px; }
+  .download-card { padding: 17px; }
+}
+
+@media (max-width: 370px) {
+  .version { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Marquee accent colours */
+.accent-blue { --accent: var(--blue); }
+.accent-gray { --accent: var(--gray); }
+.accent-lime { --accent: var(--lime); }
+.accent-orange { --accent: var(--orange); }
+.accent-red { --accent: var(--red); }
+.accent-teal { --accent: var(--teal); }
