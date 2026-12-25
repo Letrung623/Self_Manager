@@ -202,8 +202,6 @@ textarea.o-dien { resize: vertical; min-height: 84px; }
 .dai-thuong { background: var(--nhan); color: var(--tren-nhan); border: var(--day-vien) var(--kieu-vien) var(--chu); box-shadow: 4px 4px 0 var(--chu); }
 .dai-thuong .bieu { font-size: calc(22px * var(--ti-chu)); }
 .dai .gian { flex: 1; min-width: 0; }
-.dai-ai { background: var(--chinh-nhat); border: var(--day-vien) var(--kieu-vien) var(--chinh); color: var(--chu); font-weight: 500; padding: 9px 12px; }
-.dai-ai .bieu { font-size: calc(18px * var(--ti-chu)); flex: none; }
 
 .ao-bo-cuc { display: grid; grid-template-columns: 1fr 270px; gap: 18px; align-items: start; }
 .ma-tran { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

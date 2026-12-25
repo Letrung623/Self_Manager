@@ -1,6 +1,6 @@
 ---
 summary: App AI trên cùng máy Windows (Claude Desktop, Claude Code, Cursor, Gemini CLI, Antigravity) đọc và sửa dữ liệu Self Manager qua MCP — named pipe chỉ người dùng hiện tại mở được, token đổi mỗi lần mở app, danh sách tool cố định, hoàn lại thay đổi TKB, các việc nhạy cảm chỉ được "nhờ" qua hộp thoại.
-code: [crates/mcp/src/, crates/app/src/mcp/mod.rs, crates/app/src/mcp/tools.rs, crates/app/src/mcp/host.rs, crates/app/src/mcp/window.rs, crates/app/src/mcp/connect.rs, crates/app/src/mcp/autoconnect.rs, crates/core/src/ai_undo.rs, ui/src/components/AiUndoBar.svelte, ui/src/lib/aiDialog.svelte.ts, ui/src/lib/aiTools.ts, crates/app/windows/hooks.nsh]
+code: [crates/mcp/src/, crates/app/src/mcp/mod.rs, crates/app/src/mcp/tools.rs, crates/app/src/mcp/host.rs, crates/app/src/mcp/window.rs, crates/app/src/mcp/connect.rs, crates/app/src/mcp/autoconnect.rs, crates/core/src/ai_undo.rs, ui/src/lib/aiDialog.svelte.ts, ui/src/lib/aiTools.ts, crates/app/windows/hooks.nsh]
 tables: [ai_undo, app_meta]
 related: [settings.md, timetable.md, backup.md, update-errlog.md, diary.md, ../architecture.md, ../data-model.md, ../commands.md]
 ---
@@ -30,10 +30,8 @@ hẳn rồi mở lại … để dùng.").
 **Mỗi lần AI sửa** (tool ghi/xoá): toast "🤖 <app AI> <việc>" (ví dụ "🤖 Claude Desktop đã thêm một việc").
 Trang đang mở tự tải lại qua `data_changed` như khi sửa từ máy khác.
 
-**Hoàn lại TKB** ([timetable.md](timetable.md)): trên đầu cả 3 màn Thời khoá biểu, mỗi thay đổi TKB của AI một dải 🤖
-(`khu-hoan-lai-ai`, `dai-ai-<id>`): "<app AI> đã <việc> “<lịch>” lúc dd/MM HH:mm · còn N ngày" và "↩ Hoàn lại"
-(`nut-hoan-lai-<id>`). Bấm → xác nhận ("Những thay đổi sau lúc đó trong cùng thời khóa biểu cũng mất.") → lịch về như
-trước thay đổi đó → toast (kèm số buổi bỏ qua / đầu việc giữ lại nếu có).
+**Hoàn lại TKB** không có trên giao diện: các dải "↩ Hoàn lại" đã bỏ (chủ dự án quyết định 25/12/2026). Core vẫn chụp lại lịch
+trước mỗi thay đổi của AI và vẫn có command để hoàn lại (BR-MCP-07).
 
 **AI nhờ mở hộp thoại.** Tool `ask_user_to_*` đưa cửa sổ lên trước, chuyển sang trang có hộp thoại và hỏi
 "🤖 <app AI> nhờ bạn …". Đồng ý → đúng luồng thường: lưu bản dự phòng (hộp mật khẩu), khôi phục (chọn file), xuất báo
@@ -106,13 +104,12 @@ cáo lỗi (chọn nơi lưu), nhập TKB từ file (chọn file). AI chỉ nh�
 
 ## Commands
 
-`aiUndo.list`, `aiUndo.restore` — xem [commands.md](../commands.md).
+`aiUndo.list`, `aiUndo.restore` (giao diện không gọi) — xem [commands.md](../commands.md).
 Sự kiện: `ai_activity`, `ai_dialog_request`, `ai_app_linked`.
 
 ## Giao diện
 
-Không có mục nào trong Cài đặt. [`AiUndoBar.svelte`](../../../ui/src/components/AiUndoBar.svelte)
-(class `.dai-ai`) trên trang Thời khoá biểu; [`aiDialog.svelte.ts`](../../../ui/src/lib/aiDialog.svelte.ts) cho hộp "nhờ";
+Không có mục nào trong Cài đặt hay trên trang Thời khoá biểu. [`aiDialog.svelte.ts`](../../../ui/src/lib/aiDialog.svelte.ts) cho hộp "nhờ";
 toast trong `App.svelte`.
 
 ## Kiểm thử
@@ -120,7 +117,7 @@ toast trong `App.svelte`.
 - `cargo test -p self_manager_mcp` (wire, endpoint, DACL, bridge với app giả và pipe thật).
 - `cargo test -p self_manager_app --lib mcp` (danh sách tool, vùng cấm, JSON-RPC, pipe/token/giới hạn, kết nối, hộp thoại).
 - `cargo test -p self_manager_core --test ai_undo`.
-- `npm --prefix ui test` (`aiDialog.test.ts`, `aiTools.test.ts`, phần AI undo trong `pages.test.ts`).
+- `npm --prefix ui test` (`aiDialog.test.ts`, `aiTools.test.ts`).
 - App thật: [.claude/skills/verify-self-manager/features/ai-apps.md](../../../.claude/skills/verify-self-manager/features/ai-apps.md)
   (`verify.ps1 mcp`).
 
