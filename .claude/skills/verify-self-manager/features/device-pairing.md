@@ -23,7 +23,7 @@ are running.
 Preconditions:
 
 - Two instances: `verify.ps1 start` (a, port 9222) and `verify.ps1 start -Name b -Port 9333`, both doctor `ok`, both welcome dialogs closed.
-- Windows Firewall allows the debug exe on private networks. The first start may show a Windows prompt that must be accepted by a person.
+- Windows Firewall allows the debug exe on private networks. The first `Hiện mã QR` or scan (or a start with a paired device) may show a Windows prompt that must be accepted by a person.
 
 - **Rename b.** Open Settings on `b`, run `playwright-cli -s=b fill '[data-id=cd-ten-may]' 'May B'`, then `press Enter`.
   Result: toast `Đã đổi tên máy`; `verify.ps1 db -Name b "select value from app_meta where key='device_name'"` returns `May B`. This tells the two instances apart, which otherwise share the machine name.
@@ -49,7 +49,8 @@ Preconditions:
 - Upload the QR picture with the CLI's `click` and `upload` as above. Setting the file inside `run-code` pairs too, but leaves the file chooser open for the CLI and blocks every later `run-code`.
 - If both instances have a diary, pairing asks for both PINs (`[data-id=o-gop-nhat-ky]`). Pair before setting up a second diary unless that merge is what you are testing. One diary is fine (proven with a diary on `a` only).
 - The webcam path needs a camera. With no camera the scan dialog shows a message and stays open, which is harmless; use the picture path.
-- Each code lasts 5 minutes and is spent by the first attempt that reaches the other device, even a failed one. The dialog renews the code by itself 10 seconds before it expires, but a spent code stays on screen until then. For a new attempt press `Ẩn mã`, then `Hiện mã QR` again.
+- Each code lasts 5 minutes and is spent by the first attempt that reaches the other device, even a failed one, except when the two apps' sync versions differ. The dialog renews the code by itself 10 seconds before it expires, but a spent code stays on screen until then. For a new attempt press `Ẩn mã`, then `Hiện mã QR` again.
 - Both debug instances report the same machine name (e.g. `ADMIN-PC`) until one is renamed.
+- The QR dialog closes by itself only for a device that is new to the list. After a revoke on `b` alone, `a` still lists `b`, so on a second pairing close the dialog with Escape.
 - Pairing the same two devices again deletes the old revoked row and writes a new one.
 - Stop both instances with `verify.ps1 stop -All`.

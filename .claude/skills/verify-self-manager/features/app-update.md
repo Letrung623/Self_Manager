@@ -1,13 +1,13 @@
 # App update (Windows)
 
-The Windows app looks for a newer signed release at every start and once a day, and downloads
+The Windows app looks for a newer signed release at every start and once a day (an hour after a failed check), and downloads
 it in the background. A small notice then offers it. Nothing is installed until the user
 chooses `Cập nhật`; the app then closes, updates and opens again with its data. For the
 Android self-update see [phone-shell.md](./phone-shell.md).
 
 ## Sub-features
 
-- `upd-notice` shows `Đã có bản <x.y.z>` in the bottom right corner once the download is done. It hides by itself after 15 seconds and comes back at the next start.
+- `upd-notice` shows `Đã có bản <x.y.z>` in the bottom right corner once the download is done. It hides by itself after 15 seconds (hover or focus holds it) and comes back at the next start.
 - `upd-later` closes the notice with `Để sau`.
 - `upd-hold` keeps the notice away while Pomodoro runs or the welcome dialog is open, and refuses an install from Settings while Pomodoro runs.
 - `upd-settings` shows the running version, `Kiểm tra ngay`, and `Cập nhật` when a version is ready.
@@ -42,7 +42,7 @@ Preconditions:
   Result: the notice reads `Đã có bản <x.y.z>`, `Cập nhật`, `Để sau`, and is gone after about 15 seconds. `<data folder>/updates/update-<x.y.z>.exe` has the same SHA-256 as the served installer.
 - **Later.** `playwright-cli -s=u reload` brings the notice back, as a new start does. Click `[data-id=nut-de-sau]`; it is gone at once.
 - **Settings.** Section `cd-cap-nhat` reads `Đang dùng bản 0.0.1.` and `Đã có bản <x.y.z>`, with `[data-id=cd-cai-ban-moi]`.
-- **Take the installer away.** Delete `<data folder>/updates/update-<x.y.z>.exe` and check that the folder is empty. From here `Cập nhật` cannot install anything. Do not choose `Kiểm tra ngay` or turn the switch on: both download it again.
+- **Take the installer away.** Delete `<data folder>/updates/update-<x.y.z>.exe` and check that the folder is empty. From here `Cập nhật` cannot install anything. Do not turn the switch on again: that downloads it again. `Kiểm tra ngay` is not shown while a version is ready.
 - **Hold.** Start Pomodoro (`[data-id=nut-chay]`) and reload: no notice. In Settings click `[data-id=cd-cai-ban-moi]`.
   Result: toast `Pomodoro đang chạy. Bạn đợi hết giờ hoặc tạm dừng rồi cập nhật nhé.` Pause the timer and the notice shows.
 - **Missing file.** With the timer paused, click `[data-id=cd-cai-ban-moi]`.

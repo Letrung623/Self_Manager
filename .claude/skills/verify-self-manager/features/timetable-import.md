@@ -44,7 +44,7 @@ Preconditions:
 
 ## Gotchas
 
-- `Chọn file`, `Chọn ảnh` and backup export/restore use native dialogs. Only the drop zones are reachable. The drop path sends the same bytes the app would read, so it exercises the real import.
+- `Chọn file` and `Chọn ảnh` use native dialogs. Only the drop zones are reachable. The drop path sends the same bytes the app would read, so it exercises the real import.
 - `Xong → Xem lịch` stays disabled while any event has a problem. A `kiểm tra lại giờ` mark is not a problem.
 - Rows are written at import time, before `Xong → Xem lịch`. The review step edits rows that already exist. Saving an edited row also clears its `needs_review`.
 - `Các lịch đã tạo` also renames and deletes timetables. The edit screen's right column adds, renames and deletes categories; an event by hand needs one first.

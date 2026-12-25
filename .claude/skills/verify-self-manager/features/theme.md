@@ -27,7 +27,7 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed, studi
   Result: `[data-id=cd-giao-dien-xem-truoc]` appears and `getComputedStyle(document.body).backgroundColor` is still `rgb(255, 251, 242)`.
   Click `[data-id=cd-gd-ap-dung]`. The colour becomes `rgb(5, 10, 7)` and
   `verify.ps1 db "select id, json_extract(value,'$.meta.name') n from setting where id like 'theme%'"` returns `theme_laptop`, `Hacker`.
-- **AI on this computer.** In `[data-id=cd-ai-tren-may]` click `Quét AI trên máy`, then the button of an AI. Click `[data-id=cd-giao-dien-laptop]` again: a studio that was already open does not notice the choice and has no `cd-gd-thiet-ke` yet. In the studio fill `[data-id=cd-gd-mo-ta]` and click `[data-id=cd-gd-thiet-ke]`.
+- **AI on this computer.** In `[data-id=cd-ai-tren-may]` click `Quét AI trên máy`, then the button of an AI. An open studio gets `[data-id=cd-gd-thiet-ke]` by itself. In the studio fill `[data-id=cd-gd-mo-ta]` and click `[data-id=cd-gd-thiet-ke]`.
   Result: the preview's `aria-label` carries the new name, or `[data-id=cd-gd-loi]` says why not. This is a real request to the AI the user is signed in to.
 - **Picture.** Click `'label:has([data-id=cd-gd-them-anh])'`, then `playwright-cli -s=a upload <file>`. Open `[data-id=cd-gd-mo-chinh-tay]` and `select '[data-id=cd-gd-nen]' image`.
   Result: the preview shows the picture. An SVG is refused in `[data-id=cd-gd-loi]`.
@@ -45,6 +45,8 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed, studi
 
 ## Gotchas
 
+- Answer every file chooser with the CLI's `click` and `upload`. Setting files inside `run-code` leaves the chooser open and the script never returns.
+- `cd-gd-nen` and `cd-gd-nhap` are in the page before their sections open, but cannot be used: click `cd-gd-mo-chinh-tay` or `cd-gd-mo-phien-ban` first.
 - The `[data-id=cd-giao-dien-khoi-phuc]` button resets one device's look; Ctrl+Alt+0 works from any page.
 - `Xuất ra file` opens a native save dialog that CDP cannot drive.
 - After a reset the `theme_laptop` row stays with the value `null`.

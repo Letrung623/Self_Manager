@@ -35,20 +35,21 @@ Keep implementation details out. Name only user paths, handles, state, commands 
 
 | Feature | Covers | Last proven end to end |
 | --- | --- | --- |
-| [Actually Output](./actually-output.md) | quick add, drag to a quadrant with due date, cancel, detail, note on hover, done, restore, delete | 2026-12-24 (all sub-features) |
-| [Pomodoro](./pomodoro.md) | small tasks, run, pause and resume, back to phase start, durations, reorder, tick and undo, mode, new day | 2026-12-24 (all but the new day, last proven 2026-12-23 by editing the test database; `focus_session` needs a real phase end, not driven) |
-| [Diary](./diary.md) | PIN setup, write today's page, lock, wrong PIN, unlock, lock on leaving the page, recovery code, encrypted at rest, past pages | 2026-12-24 (all sub-features, the past page seeded; staying open in front and locking when away, after the fix of that day) |
-| [Device pairing](./device-pairing.md) | rename, QR pairing between two instances, live sync, one-sided revoke | 2026-12-24 (all sub-features) |
-| [AI picture reading setup](./ai-reading.md) | API key save and change, model, wrong PIN, delete; scan and choose installed AI | 2026-12-24 (offline paths; real AI reads not driven) |
-| [Timetable import](./timetable-import.md) | drop a file, review, activate the week, route back to import, events by hand | 2026-12-24 (all sub-features) |
-| [Phone shell](./phone-shell.md) | phone layout, quick add, move sheet, swipe boards, drag to a board, tabs, diary on the sixth digit; Android widgets, background sync, self-update | 2026-12-24 (desktop override: everything but the Android-only parts); 2026-12-21 (Android-only parts on the emulator) |
-| [AI apps (MCP)](./ai-apps.md) | tools through the real bridge, refusals, timetable undo, auto-connect, dialog requests | 2026-12-24 (all sub-features; native pickers after a dialog request not driven) |
-| [Own look](./theme.md) | samples, AI design, manual pickers, pictures, versions, import, reset | 2026-12-24 (all but `theme-ai` and the native export dialog; `theme-ai` last proven 2026-12-23) |
-| [Reminders](./reminders.md) | switches and minutes, deadline and event notifications, tray on close, start with Windows, Android alarms | 2026-12-25, debug app and emulator; toast on screen and autostart not yet |
-| [App update (Windows)](./app-update.md) | background download, notice, later, Settings, refusal while Pomodoro runs, switch off | 2026-12-24 (all but the installer itself; that and the daily copy were proven the same day with a separately named test app) |
+| [Actually Output](./actually-output.md) | quick add, drag to a quadrant with due date, cancel, detail, note on hover, done, restore, delete | 2026-12-25 (all sub-features) |
+| [Pomodoro](./pomodoro.md) | small tasks, run, pause and resume, back to phase start, durations, reorder, tick and undo, mode, new day | 2026-12-25 (all but the new day, last proven 2026-12-23 by editing the test database; `focus_session` needs a real phase end, not driven) |
+| [Diary](./diary.md) | PIN setup, write today's page, lock, wrong PIN, unlock, lock on leaving the page, recovery code, encrypted at rest, past pages | 2026-12-25 (all sub-features, the past page seeded) |
+| [Device pairing](./device-pairing.md) | rename, QR pairing between two instances, live sync, one-sided revoke | 2026-12-25 (all sub-features) |
+| [AI picture reading setup](./ai-reading.md) | API key save and change, model, wrong PIN, delete; scan and choose installed AI | 2026-12-25 (offline paths; real AI reads not driven) |
+| [Timetable import](./timetable-import.md) | drop a file, review, activate the week, route back to import, events by hand | 2026-12-25 (all sub-features) |
+| [Phone shell](./phone-shell.md) | phone layout, quick add, move sheet, swipe boards, drag to a board, tabs, diary on the sixth digit; Android widgets, background sync, self-update | 2026-12-25 (desktop override; on the emulator the small widget and the background sync switch); 2026-12-21 (large widget, sync with the screen off, Android self-update) |
+| [AI apps (MCP)](./ai-apps.md) | tools through the real bridge, refusals, timetable edits, auto-connect, dialog requests | 2026-12-25 (all sub-features; native pickers after a dialog request not driven) |
+| [Own look](./theme.md) | samples, AI design, manual pickers, pictures, versions, import, reset | 2026-12-25 (all but `theme-ai` and the native export dialog; `theme-ai` last proven 2026-12-23) |
+| [Reminders](./reminders.md) | switches and minutes, deadline and event notifications, tray on close, start with Windows, Android alarms | 2026-12-25 (debug app and emulator; toast on screen, autostart and alarms after a reboot not driven) |
+| [App update (Windows)](./app-update.md) | background download, notice, later, Settings, refusal while Pomodoro runs, switch off | 2026-12-25 (all but the installer itself, last proven 2026-12-24 with a separately named test app) |
 | [Data copies](./data-copies.md) | nothing asked of a new user, offer after a loss, restore, decline | 2026-12-25 (all sub-features) |
+| [Backup](./backup.md) | save to Downloads, refused passwords, restore | 2026-12-25 (all sub-features; restore on the emulator only) |
 
 Not mapped yet: Roadmap (Lộ trình dài hạn, `menu-lo-trinh`), Goals (Mục tiêu,
 `menu-muc-tieu`), and the other Settings sections (Thưởng – Phạt, Thời gian làm
-việc & Tên, Bảo mật Nhật ký). Backup export and restore and the `Chọn file` /
-`Chọn ảnh` buttons open native Windows dialogs that CDP cannot drive.
+việc & Tên, Bảo mật Nhật ký). Restoring a backup on Windows and the
+`Chọn file` / `Chọn ảnh` buttons open native Windows dialogs that CDP cannot drive.

@@ -49,7 +49,7 @@ Preconditions:
   `verify.ps1 db "select status, phase, cycle from timer_state"` returns `waiting`, `prep`, `1`, and `focus_session` has no new row.
   `Chạy` then gives `running`, `prep`.
 - **Back to work and rest.** Click `label:has([data-id=phan-lam-nghi])` (and `Bỏ và chuyển` if prep was started). The row is `idle` with no phase, and the ring reads `Làm · phiên 1/4`.
-- **Tick done.** Run `playwright-cli -s=a check '[data-id=danh-sach-viec-nho] [role=group] input[type=checkbox]'`.
+- **Tick done.** Run `playwright-cli -s=a check '[data-id=danh-sach-viec-nho] [role=group]:has-text("B1") input[type=checkbox]'` (every row has a checkbox, so name the row).
   Result: the row gets the class `da-xong` and `[data-id=nut-undo]` becomes enabled.
   `verify.ps1 db "select count(*) as done from daily_completion where deleted_at is null"` returns `1`.
 - **Undo.** Click `[data-id=nut-undo]`. The same query returns `0`.
