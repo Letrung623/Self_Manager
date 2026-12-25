@@ -15,6 +15,7 @@ Tài liệu này dành cho người dùng: cài app, dùng từng tính năng, g
 6. [Sao lưu, cập nhật, báo lỗi](#6-sao-lưu-cập-nhật-báo-lỗi)
 7. [Câu hỏi thường gặp](#7-câu-hỏi-thường-gặp)
 8. [Dành cho lập trình viên](#8-dành-cho-lập-trình-viên)
+9. [Giấy phép](#9-giấy-phép)
 
 ---
 
@@ -390,3 +391,10 @@ Tài liệu kỹ thuật (tiếng Việt) nằm trong thư mục `docs/`:
 - [docs/README.md](docs/README.md) — bản đồ tài liệu, bắt đầu từ đây.
 - [docs/spec/](docs/spec/) — đặc tả chi tiết hành vi từng tính năng, dữ liệu, commands, build & phát hành.
 - [docs/design/](docs/design/) — triết lý thiết kế, màu sắc, component, checklist khi thêm tính năng mới.
+
+---
+
+## 9. Giấy phép
+
+Mã nguồn dùng giấy phép [PolyForm Noncommercial 1.0.0](LICENSE.md): được xem, dùng, sửa và chia sẻ cho mục đích **phi thương mại**.
+Không được bán hay dùng để kinh doanh nếu chưa có sự đồng ý của tác giả. Thư viện, font và biểu tượng của bên thứ ba giữ giấy phép riêng của chúng.
