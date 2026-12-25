@@ -36,7 +36,6 @@ pub struct UpdateStatus {
     pub version: String,
     /// The page may ask for a check now and install when the user says so (Windows).
     pub can_check: bool,
-    /// Downloaded and ready to install.
     pub ready_version: Option<String>,
 }
 

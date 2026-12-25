@@ -107,7 +107,6 @@ export function styleText(vars: Record<string, string>): string {
 
 let applied: string[] = [];
 
-/** Puts a look on the page, or takes the last one off. */
 export function paint(look: Look | null) {
   const root = document.documentElement.style;
   const vars = look ? lookVars(look) : {};

@@ -1,5 +1,3 @@
-//! The bridge's side of the pipe.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -66,7 +64,6 @@ async fn open(pipe: &str) -> Result<NamedPipeClient, ConnectError> {
     }
 }
 
-/// Reads the endpoint file in `data_dir`, connects and says hello.
 pub async fn connect(data_dir: &Path, bridge_version: &str) -> Result<Connection, ConnectError> {
     let ep = match endpoint::read(data_dir) {
         Ok(ep) => ep,

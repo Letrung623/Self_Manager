@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self Manager bản điện thoại</title>
+<meta name="claude:search" content="Bản dựng thử giao diện điện thoại của app Self Manager để bấm thử trước khi làm thật. Có thanh tab ở đáy gồm Hôm nay, Pomodoro, Lịch và Thêm, trong Thêm có Mục tiêu, cùng ô thêm việc trượt lên từ đáy. Giống một app quản lý việc và lịch học trên điện thoại, nền kem, màu xanh ngọc và vàng chanh.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--nen:light-dark(#FFFBF2,#141B1C);--mat:light-dark(#FFFFFF,#1E2829);--mat2:light-dark(#FBF6EA,#253031);
+--chu:light-dark(#1C2B2D,#EEF2EF);--phu:light-dark(#66716F,#A9B3AF);--nhat:light-dark(#9AA3A0,#6E7875);
+--vien:light-dark(#ECE4D2,#2F3B3C);--vien2:light-dark(#D9CFBA,#3C4A4B);
+--chinh:#0EA593;--chinh-dam:#0A7F72;--chinh-nhat:light-dark(#D7F5EF,#163E39);
+--nhan:#DDF24A;--nhan-nhat:light-dark(#F5FBC9,#33391A);
+--do:#EF4638;--do-nhat:light-dark(#FFE8E5,#43211E);--cam:#F59A0B;--cam-nhat:light-dark(#FFF1D3,#41321A);
+--lam:#3D7FF2;--lam-nhat:light-dark(#E4EEFF,#1C2A45);--xam:#8C949B;--xam-nhat:light-dark(#EEF0F2,#2A3133);
+--mo:rgba(20,30,31,.45);--font:"Be Vietnam Pro","Segoe UI",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:15px/1.5 var(--font);color:var(--chu);background:var(--nen);overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.san{min-height:100vh;display:grid;place-items:center;gap:18px;padding:24px 16px}
+.ghi-chu-san{max-width:390px;text-align:center;color:var(--phu);font-size:13.5px}
+.ghi-chu-san b{color:var(--chu)}
+.dt{position:relative;width:390px;height:820px;max-height:calc(100vh - 110px);min-height:640px;background:var(--nen);border-radius:44px;border:10px solid #1C2B2D;box-shadow:0 30px 80px -30px rgba(0,0,0,.45);overflow:hidden;display:flex;flex-direction:column}
+.dt::before{content:"";position:absolute;top:8px;left:50%;translate:-50% 0;width:110px;height:28px;border-radius:20px;background:#1C2B2D;z-index:60}
+@media (max-width:520px){.san{padding:0;display:block}.ghi-chu-san{display:none}.dt{width:100%;height:100dvh;max-height:none;min-height:0;border:0;border-radius:0;box-shadow:none}.dt::before{display:none}.dt .dau{padding-top:max(14px,env(safe-area-inset-top))}.dt .tab{padding-bottom:max(8px,env(safe-area-inset-bottom))}}
+
+.dau{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:46px 18px 10px;background:var(--nen);border-bottom:1.5px solid var(--vien);flex:none}
+.dau .ngay{font-weight:800;font-size:15px;line-height:1.2}
+.dau .ngay small{display:block;font-weight:500;font-size:12px;color:var(--phu)}
+.huy-hieu{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:99px;background:var(--nhan-nhat);border:1.5px solid var(--nhan);font-size:12.5px;font-weight:700;color:var(--chu)}
+
+.cuon{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.tieu-de h1{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.tieu-de p{color:var(--phu);font-size:13.5px;margin-top:2px}
+.the{background:var(--mat);border:1.5px solid var(--vien);border-radius:16px;padding:14px}
+.the h3{font-size:15px;font-weight:700}
+.nut{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--chinh-dam);background:var(--chinh);color:#fff;font-weight:700;cursor:pointer;box-shadow:0 3px 0 var(--chinh-dam)}
+.nut:active{translate:0 2px;box-shadow:0 1px 0 var(--chinh-dam)}
+.nut-phu{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid var(--vien2);background:var(--mat);font-weight:700;cursor:pointer}
+.nut-vang{background:var(--nhan);color:#1C2B2D;border-color:#1C2B2D;box-shadow:0 3px 0 #1C2B2D}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--chinh);outline-offset:2px}
+.o{width:100%;min-height:46px;padding:10px 13px;border-radius:12px;border:1.5px solid var(--vien2);background:var(--mat);font-size:16px;outline:none}
+.o:focus{border-color:var(--chinh)}
+
+.tab{flex:none;display:grid;grid-template-columns:repeat(4,1fr);background:var(--mat);border-top:1.5px solid var(--vien);padding:6px 6px 8px}
+.tab button{border:0;background:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;min-height:52px;color:var(--phu);font-size:11.5px;font-weight:600;border-radius:14px}
+.tab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tab .bt{display:grid;place-items:center;width:48px;height:28px;border-radius:99px;transition:background .15s}
+.tab button.chon{color:var(--chu)}
+.tab button.chon .bt{background:var(--nhan)}
+.tab button.chon svg{stroke:#1C2B2D}
+</style>
+
+<div class="san">
+<div class="dt" id="dt">
+  <header class="dau" data-id="dau-trang" data-feature="chung">
+    <div class="ngay">Thứ Tư, 16/12<small>Tuần 51 · đã đồng bộ</small></div>
+    <span class="huy-hieu" id="hh-phien">⏱ 2/4 phiên</span>
+  </header>
+
+  <main class="cuon" id="cuon">
+
+<style>
+.phat{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:var(--do-nhat);border:1.5px solid var(--do);border-radius:12px;padding:9px 12px;font-size:13.5px;cursor:pointer;min-height:44px}
+.phat .g{flex:1}.phat .mui{color:var(--do);font-size:20px;line-height:1}
+.ma-tran{--m:var(--do);--mn:var(--do-nhat);background:var(--mn);border:2px solid var(--m);border-radius:20px;padding:6px 6px 10px;display:flex;flex-direction:column;gap:8px;box-shadow:4px 4px 0 var(--m);margin-bottom:6px;transition:background .2s,border-color .2s,box-shadow .2s}
+.phan-o{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.phan-o button{border:0;background:transparent;border-radius:14px;min-height:58px;padding:6px 2px;font-size:11.5px;font-weight:700;color:var(--chu);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;gap:4px;opacity:.75}
+.phan-o button i{font-style:normal;font-size:17px;font-weight:800;min-width:30px;height:26px;display:grid;place-items:center;border-radius:99px;color:var(--mau);background:var(--mat)}
+.phan-o button.chon{background:var(--mau);color:#fff;opacity:1}
+.phan-o button.chon i{background:rgba(255,255,255,.25);color:#fff}
+.dau-o{display:flex;justify-content:space-between;align-items:center;padding:4px 8px 0}
+.dau-o h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
+.dau-o span{font-size:12.5px;color:var(--phu);font-weight:600}
+.ds-viec{display:flex;flex-direction:column;gap:8px;padding:0 4px}
+#ds-xong{padding:0}
+.viec{display:flex;gap:11px;align-items:flex-start;background:var(--mat);border:1.5px solid var(--vien);border-left:5px solid var(--mau);border-radius:14px;padding:12px}
+.hop{flex:none;width:24px;height:24px;border-radius:7px;border:2px solid var(--vien2);background:var(--mat);cursor:pointer;display:grid;place-items:center;color:#fff;font-size:14px;margin-top:1px}
+.viec.xong .hop{background:var(--chinh);border-color:var(--chinh)}
+.viec.xong .ten{text-decoration:line-through;color:var(--nhat)}
+.viec .ten{font-weight:600;font-size:14.5px;line-height:1.35}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px;font-size:12px;color:var(--phu);align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:var(--mat2);font-weight:600;font-size:11.5px}
+.chip.do{background:var(--do);color:#fff}
+.viec .them{margin-left:auto;flex:none;border:0;background:none;width:32px;height:32px;border-radius:9px;color:var(--phu);cursor:pointer;font-size:18px}
+.rong{text-align:center;color:var(--phu);font-size:13px;padding:14px;border:1.5px dashed var(--vien2);border-radius:14px;background:var(--mat)}
+.nhap-nhanh{background:var(--mat2)}
+.nhap{display:flex;gap:8px}
+.nhap .nut{flex:none;width:46px;padding:0;font-size:22px}
+.cho-xep{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.cho-xep button{border:1.5px dashed var(--vien2);background:var(--mat);border-radius:99px;padding:6px 11px;font-size:13px;font-weight:600;cursor:pointer;min-height:34px}
+.da-xong{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:var(--mat2);border-radius:14px;padding:12px 14px;min-height:46px;font-weight:700;cursor:pointer}
+</style>
+<section data-page data-id="trang-hom-nay" data-feature="actually-output" data-tab="hom-nay">
+  <div class="tieu-de"><h1>Hôm nay</h1><p>Chỉ ghi việc có đầu ra kiểm chứng được.</p></div>
+  <button class="phat" data-id="the-dang-chiu-phat" data-tb="Phạt vì “Nộp nhật ký tự học An ninh mạng tuần 14” quá hạn">
+    <span>⚡</span><span class="g">Đang chịu phạt: <b>không xem YouTube 2 ngày</b></span><span class="mui">›</span>
+  </button>
+  <div class="ma-tran" id="ma-tran" data-id="khu-ma-tran">
+    <div class="phan-o" id="phan-o" data-id="chuyen-o" role="tablist"></div>
+    <div class="dau-o" id="dau-o"></div>
+    <div class="ds-viec" id="ds-viec"></div>
+  </div>
+  <div class="the nhap-nhanh" data-id="khoi-nhap-nhanh">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><h3>Nhập nhanh</h3><span style="font-size:12px;color:var(--phu)">chạm việc chờ để xếp ô</span></div>
+    <form class="nhap" id="f-nhap" style="margin-top:8px">
+      <input class="o" id="o-nhap" placeholder="Ví dụ: Gửi CV thực tập FPT" autocomplete="off">
+      <button class="nut" aria-label="Thêm việc">＋</button>
+    </form>
+    <div class="cho-xep" id="cho-xep"></div>
+  </div>
+  <button class="da-xong" id="nut-da-xong"><span>✓ Đã xong hôm nay <span id="so-xong" style="color:var(--chinh-dam)"></span></span><span id="mui-ten-xong">▾</span></button>
+  <div class="ds-viec" id="ds-xong" hidden></div>
+</section>
+
+<style>
+.thuong{display:flex;gap:10px;align-items:center;background:var(--nhan);color:#1C2B2D;border:1.5px solid #1C2B2D;border-radius:14px;padding:10px 12px;font-size:13.5px;box-shadow:3px 3px 0 #1C2B2D}
+.thuong b{display:block}
+.dong-ho{display:grid;place-items:center;padding:8px 0 4px}
+.vong{position:relative;width:236px;height:236px}
+.vong svg{width:100%;height:100%;rotate:-90deg}
+.vong circle{fill:none;stroke-width:14}
+.vong .giua{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.vong .pha{font-size:11.5px;font-weight:800;background:var(--nhan);color:#1C2B2D;border-radius:99px;padding:3px 10px;justify-self:center}
+.vong .so{font-size:54px;font-weight:800;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.dang-lam{text-align:center}
+.dang-lam small{color:var(--phu);font-size:12px}
+.dang-lam b{display:block;font-size:17px;line-height:1.3}
+.ba-o{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ba-o div{background:var(--mat2);border:1.5px solid var(--vien);border-radius:12px;padding:8px 10px;font-size:12px;color:var(--phu)}
+.ba-o div b{display:block;font-size:20px;color:var(--chu)}
+.ba-o div.chon{background:var(--chinh-nhat);border-color:var(--chinh)}
+.dieu-khien{position:sticky;bottom:-24px;margin:0 -16px -24px;padding:12px 16px 16px;background:linear-gradient(transparent,var(--nen) 30%);display:grid;grid-template-columns:auto 1fr;gap:8px}
+.vn-nho{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid var(--vien)}
+.vn-nho:last-child{border:0}
+.vn-nho .stt{width:22px;height:22px;border-radius:50%;background:var(--mat2);display:grid;place-items:center;font-size:11.5px;font-weight:700;flex:none}
+.vn-nho.dang .stt{background:var(--chinh);color:#fff}
+.vn-nho.xong .t{text-decoration:line-through;color:var(--nhat)}
+.vn-nho .t{flex:1;font-size:14px;font-weight:600}
+</style>
+<section data-page data-id="trang-pomodoro" data-feature="pomodoro" data-tab="pomodoro" hidden>
+  <div class="thuong" data-id="the-phan-thuong"><span style="font-size:20px">🎁</span><div>Xong hết hôm nay để nhận:<b>Tối nay chơi game 1 tiếng, không áy náy</b></div></div>
+  <div class="dong-ho">
+    <div class="vong">
+      <svg viewBox="0 0 236 236"><circle cx="118" cy="118" r="104" stroke="var(--chinh-nhat)"/><circle id="vong-tien" cx="118" cy="118" r="104" stroke="var(--chinh)" stroke-linecap="round" stroke-dasharray="653.5" stroke-dashoffset="0"/></svg>
+      <div class="giua"><span class="pha" id="pha">LÀM · PHIÊN 3/4</span><span class="so" id="so-gio">25:00</span><small style="color:var(--phu)">còn lại</small></div>
+    </div>
+  </div>
+  <div class="dang-lam"><small>Đang làm</small><b>Viết mục 3.2 Đặc tả use case</b></div>
+  <div class="ba-o"><div>Chuẩn bị<b>10</b></div><div class="chon">Làm<b>25</b></div><div>Nghỉ<b>5</b></div></div>
+  <div class="the" style="padding:4px 4px">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 10px 4px"><h3>Việc nhỏ hôm nay</h3><span style="font-size:12px;color:var(--phu)">chạy từ trên xuống</span></div>
+    <div id="ds-nho"></div>
+  </div>
+  <div class="dieu-khien">
+    <button class="nut-phu" id="nut-lai" aria-label="Quay lại">↺</button>
+    <button class="nut" id="nut-chay">▶ Chạy</button>
+  </div>
+</section>
+
+<style>
+.dai-ngay{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dai-ngay button{border:1.5px solid var(--vien);background:var(--mat);border-radius:12px;min-height:56px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--phu);font-weight:600;position:relative}
+.dai-ngay button b{font-size:16px;color:var(--chu)}
+.dai-ngay button.nay::after{content:"";position:absolute;bottom:5px;width:5px;height:5px;border-radius:50%;background:var(--chinh)}
+.dai-ngay button.chon{background:var(--chu);border-color:var(--chu);color:var(--nen)}
+.dai-ngay button.chon b{color:var(--nen)}
+.chuyen-che-do{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--mat2);border:1.5px solid var(--vien);border-radius:12px;padding:4px}
+.chuyen-che-do button{border:0;background:none;border-radius:9px;min-height:40px;font-weight:700;color:var(--phu);cursor:pointer}
+.chuyen-che-do button.chon{background:var(--mat);color:var(--chu);box-shadow:0 2px 6px -3px rgba(0,0,0,.25)}
+.buoi{display:grid;grid-template-columns:58px 1fr;gap:10px}
+.buoi>span{font-size:12px;font-weight:700;color:var(--phu);padding-top:12px;line-height:1.25}
+.buoi>span small{display:block;font-weight:500}
+.buoi .o-buoi{display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:14px;background:var(--bg)}
+.su-kien{border-radius:12px;padding:10px 12px;color:#fff;background:var(--m)}
+.su-kien b{display:block;font-size:14.5px;line-height:1.3}
+.su-kien span{font-size:12px;opacity:.92}
+.su-kien.tu-xep{background:var(--mat);color:var(--chu);border:2px dashed var(--m)}
+.trong-buoi{font-size:12.5px;color:var(--phu);padding:8px 4px}
+.sk-sua{display:flex;align-items:center;gap:12px;padding:12px;background:var(--mat);border:1.5px solid var(--vien);border-radius:14px;cursor:pointer;width:100%;text-align:left}
+.sk-sua .cham{width:10px;height:40px;border-radius:6px;background:var(--m);flex:none}
+.sk-sua .g{flex:1}
+.sk-sua b{display:block;font-size:14.5px}
+.sk-sua span{font-size:12.5px;color:var(--phu)}
+.nhom-thu{font-size:12.5px;font-weight:800;color:var(--phu);margin:6px 2px -2px}
+</style>
+<section data-page data-id="trang-lich" data-feature="thoi-khoa-bieu" data-tab="lich" hidden>
+  <div class="tieu-de"><h1>Thời khóa biểu</h1><p>Lịch lặp lại mỗi tuần.</p></div>
+  <div class="chuyen-che-do" id="che-do-lich"><button class="chon" data-cd="xem">Xem lịch</button><button data-cd="sua">Rà soát &amp; sửa</button></div>
+  <div id="lich-xem">
+    <div class="dai-ngay" id="dai-ngay"></div>
+    <div id="ds-buoi" style="display:flex;flex-direction:column;gap:10px;margin-top:14px"></div>
+    <p style="font-size:12px;color:var(--phu);margin-top:12px">Ô viền đứt là app tự xếp từ Lộ trình.</p>
+  </div>
+  <div id="lich-sua" hidden style="display:flex;flex-direction:column;gap:8px">
+    <button class="nut" id="nut-them-sk">＋ Thêm sự kiện</button>
+    <div id="ds-sua" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+</section>
+
+<style>
+.mt{border-left:2px solid var(--vien2);margin-left:11px;padding-left:12px;display:flex;flex-direction:column;gap:8px}
+.mt-dong{background:var(--mat);border:1.5px solid var(--vien);border-radius:14px;padding:11px 12px}
+.mt-dau{display:flex;gap:10px;align-items:flex-start}
+.mo-rong{flex:none;width:28px;height:28px;border:0;background:var(--mat2);border-radius:8px;cursor:pointer;font-size:11px;transition:rotate .15s}
+.mo-rong.mo{rotate:90deg}
+.tang{display:inline-block;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:99px;margin-bottom:3px}
+.t-nam{background:var(--chu);color:var(--nhan)}.t-quy{background:var(--chinh-nhat);color:var(--chinh-dam)}.t-tuan{background:var(--nhan-nhat);color:var(--chu);border:1px solid var(--nhan)}
+.mt-ten{font-weight:700;font-size:14.5px;line-height:1.35}
+.thanh{height:6px;border-radius:99px;background:var(--mat2);margin-top:8px;overflow:hidden}
+.thanh i{display:block;height:100%;background:var(--chinh);border-radius:99px}
+.mt-nut{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.mt-nut button{border:1.5px solid var(--vien);background:var(--mat);border-radius:9px;min-height:34px;padding:0 10px;font-size:12.5px;font-weight:600;cursor:pointer}
+</style>
+<section data-page data-id="trang-muc-tieu" data-feature="muc-tieu" data-tab="them" hidden>
+  <button class="nut-phu" data-ve="them" style="align-self:flex-start;min-height:38px">← Thêm</button>
+  <div class="tieu-de"><h1>Mục tiêu</h1><p>Năm → 3 tháng → tuần. Mục tiêu tuần chạm một cái là thành việc.</p></div>
+  <div id="cay" style="display:flex;flex-direction:column;gap:10px"></div>
+  <button class="nut" data-mo-sheet="muc-tieu">＋ Mục tiêu năm</button>
+</section>
+
+<style>
+.lt{display:flex;gap:12px}
+.lt .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:20px;flex:none;background:var(--m);color:#fff}
+.vach{display:flex;gap:3px;margin-top:3px}.vach i{width:7px;height:13px;border-radius:2px;background:var(--vien2)}.vach i.d{background:var(--chu)}
+.lt-cho{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.lt-cho span{font-size:12px;font-weight:600;padding:4px 9px;border-radius:9px;border:1.5px dashed var(--cam);background:var(--cam-nhat)}
+.quy .dai{display:flex;height:12px;border-radius:99px;overflow:hidden;background:var(--mat2);margin:10px 0}
+.quy .hang{display:flex;justify-content:space-between;font-size:13px;padding:3px 0}
+</style>
+<section data-page data-id="trang-lo-trinh" data-feature="lo-trinh" data-tab="them" hidden>
+  <button class="nut-phu" data-ve="them" style="align-self:flex-start;min-height:38px">← Thêm</button>
+  <div class="tieu-de"><h1>Lộ trình dài hạn</h1><p>App tự tìm ô trống trong lịch để ép tiến độ mỗi tuần.</p></div>
+  <div id="ds-lt" style="display:flex;flex-direction:column;gap:10px"></div>
+  <div class="the quy"><h3>Quỹ giờ trong tuần</h3>
+    <div class="dai"><i style="width:24%;background:var(--chinh)"></i><i style="width:15%;background:var(--cam)"></i></div>
+    <div class="hang"><span>Lịch cố định</span><b>19g 50p</b></div><div class="hang"><span>Lộ trình đã xếp</span><b>12g</b></div><div class="hang"><span>Còn trống</span><b>49g 15p</b></div>
+  </div>
+  <button class="nut" data-mo-sheet="lo-trinh">＋ Thêm việc dài hạn</button>
+</section>
+
+<style>
+.pin{display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:10px}
+.pin .khoa{width:64px;height:64px;border-radius:18px;background:#1C2B2D;display:grid;place-items:center;font-size:28px;box-shadow:4px 4px 0 var(--nhan)}
+.cham-pin{display:flex;gap:12px}.cham-pin i{width:14px;height:14px;border-radius:50%;border:2px solid var(--chu)}.cham-pin i.d{background:var(--chu)}
+.ban-phim{display:grid;grid-template-columns:repeat(3,72px);gap:12px}
+.ban-phim button{height:62px;border-radius:50%;border:1.5px solid var(--vien2);background:var(--mat);font-size:24px;font-weight:600;cursor:pointer}
+.ban-phim button:active{background:var(--nhan)}
+.vo{background:var(--mat);border:1.5px solid var(--vien);border-left:5px solid var(--chinh);border-radius:14px;padding:14px 14px 18px}
+.vo .ngay-vo{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.vo .ngay-vo b{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.vo textarea{width:100%;border:0;background:repeating-linear-gradient(transparent 0 31px,var(--vien) 31px 32px);line-height:32px;min-height:320px;resize:none;outline:none;font-size:16px;margin-top:8px}
+.trang-cu{display:block;width:100%;text-align:left;background:var(--mat);border:1.5px solid var(--vien);border-radius:14px;padding:12px;cursor:pointer}
+.trang-cu b{font-size:14px}.trang-cu p{font-size:13px;color:var(--phu);margin-top:2px}
+</style>
+<section data-page data-id="trang-nhat-ky" data-feature="nhat-ky" data-tab="them" hidden>
+  <button class="nut-phu" data-ve="them" style="align-self:flex-start;min-height:38px">← Thêm</button>
+  <div id="nk-khoa" class="pin">
+    <div class="khoa">🔒</div>
+    <div style="text-align:center"><h2 style="font-size:19px">Nhật ký đang khóa</h2><p style="color:var(--phu);font-size:13.5px">Nhập mã PIN 6 số để mở. Thử gõ số bất kỳ.</p></div>
+    <div class="cham-pin" id="cham-pin"></div>
+    <div class="ban-phim" id="ban-phim"></div>
+  </div>
+  <div id="nk-mo" hidden style="display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;gap:8px"><button class="nut-phu" id="nut-xem-lai" style="flex:1">📚 Xem lại</button><button class="nut-phu" id="nut-khoa-lai" style="flex:1">🔒 Khóa lại</button></div>
+    <div class="vo"><div class="ngay-vo"><b>16/12/2026</b><span style="color:var(--phu)">Thứ Tư</span><span class="chip" style="background:var(--chinh-nhat);color:var(--chinh-dam);margin-left:auto">✎ đã lưu 13:42</span></div>
+      <textarea id="o-nhat-ky" aria-label="Nhật ký hôm nay">Sáng nay học Phát triển Web, chiều làm Mr.Eco. Đã xong 2/4 phiên Pomodoro, còn phần đặc tả use case.
+Mai phải nộp báo cáo PTTKHT, tối nay cố xong mục 3.2.</textarea></div>
+  </div>
+</section>
+
+<style>
+.dong-cd{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--vien)}
+.dong-cd:last-child{border:0;padding-bottom:0}
+.dong-cd .g{flex:1}.dong-cd b{display:block;font-size:14px}.dong-cd span{font-size:12.5px;color:var(--phu)}
+.cong-tac{width:50px;height:30px;border-radius:99px;border:0;background:var(--vien2);position:relative;cursor:pointer;flex:none}
+.cong-tac::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.cong-tac[aria-pressed=true]{background:var(--chinh)}.cong-tac[aria-pressed=true]::after{left:23px}
+</style>
+<section data-page data-id="trang-cai-dat" data-feature="cai-dat" data-tab="them" hidden>
+  <button class="nut-phu" data-ve="them" style="align-self:flex-start;min-height:38px">← Thêm</button>
+  <div class="tieu-de"><h1>Cài đặt</h1><p>Mọi thứ lưu trên máy, không cần tài khoản.</p></div>
+  <div class="the" style="background:var(--nhan-nhat);border-color:var(--nhan)"><h3>🎁 Thưởng</h3><p style="font-size:12.5px;color:var(--phu);margin:2px 0 8px">Khi xong hết danh sách Pomodoro trong ngày</p><input class="o" id="o-thuong" value="Tối nay chơi game 1 tiếng, không áy náy"></div>
+  <div class="the" style="background:var(--do-nhat);border-color:var(--do)"><h3>⚡ Phạt</h3><p style="font-size:12.5px;color:var(--phu);margin:2px 0 8px">Khi có việc quá hạn ở ô Deadline</p><input class="o" id="o-phat" value="Không xem YouTube 2 ngày"></div>
+  <div class="the">
+    <div class="dong-cd"><div class="g"><b>Mở rộng thời gian làm việc</b><span>Thêm buổi khuya 21:11–06:00 vào lưới lịch</span></div><button class="cong-tac" aria-pressed="false" aria-label="Mở rộng thời gian làm việc"></button></div>
+    <div class="dong-cd"><div class="g"><b>Mã PIN nhật ký</b><span>6 số</span></div><button class="nut-phu" data-tb="Mở màn đổi mã PIN">Đổi</button></div>
+    <div class="dong-cd"><div class="g"><b>Đồng bộ thiết bị</b><span>● Máy tính của Trung · 13:20</span></div><button class="nut-phu" data-tb="Mở mã QR để quét">Quét QR</button></div>
+  </div>
+</section>
+
+<style>
+.luoi-them{display:grid;grid-template-columns:1fr;gap:10px}
+.o-them{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--mat);border:1.5px solid var(--vien);border-radius:16px;padding:14px;cursor:pointer}
+.o-them .ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:21px;flex:none}
+.o-them b{display:block;font-size:15px}.o-them span{font-size:12.5px;color:var(--phu)}
+.o-them::after{content:"›";margin-left:auto;font-size:24px;color:var(--nhat)}
+</style>
+<section data-page data-id="trang-them" data-feature="chung" data-tab="them" hidden>
+  <div class="tieu-de"><h1>Thêm</h1><p>Những trang mở ít hơn.</p></div>
+  <div class="luoi-them">
+    <button class="o-them" data-di="trang-muc-tieu"><span class="ic" style="background:var(--nhan-nhat)">◎</span><div><b>Mục tiêu</b><span>3 mục tiêu năm · 4 mục tiêu tuần</span></div></button>
+    <button class="o-them" data-di="trang-lo-trinh"><span class="ic" style="background:var(--cam-nhat)">🧭</span><div><b>Lộ trình dài hạn</b><span>3 việc · 6 buổi đã xếp tuần này</span></div></button>
+    <button class="o-them" data-di="trang-nhat-ky"><span class="ic" style="background:var(--chinh-nhat)">✎</span><div><b>Nhật ký</b><span>Đang khóa · viết lần cuối 13:42</span></div></button>
+    <button class="o-them" data-di="trang-cai-dat"><span class="ic" style="background:var(--mat2)">⚙</span><div><b>Cài đặt</b><span>Thưởng phạt, buổi khuya, PIN, đồng bộ</span></div></button>
+  </div>
+</section>
+
+  </main>
+
+  <nav class="tab" id="tab" data-id="thanh-tab" data-feature="chung">
+    <button data-tab="hom-nay" data-di="trang-hom-nay"><span class="bt"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span>Hôm nay</button>
+    <button data-tab="pomodoro" data-di="trang-pomodoro"><span class="bt"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg></span>Pomodoro</button>
+    <button data-tab="lich" data-di="trang-lich"><span class="bt"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>Lịch</button>
+        <button data-tab="them" data-di="trang-them"><span class="bt"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg></span>Thêm</button>
+  </nav>
+
+<style>
+.man{position:absolute;inset:0;background:var(--mo);z-index:50;display:flex;align-items:flex-end;animation:hien .18s}
+.sheet{width:100%;background:var(--nen);border-radius:24px 24px 0 0;padding:10px 16px 20px;display:flex;flex-direction:column;gap:12px;max-height:86%;overflow-y:auto;animation:len .22s ease-out}
+.sheet::before{content:"";align-self:center;width:44px;height:5px;border-radius:99px;background:var(--vien2)}
+.sheet h2{font-size:19px;font-weight:800}
+.chon-o{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chon-o button{border:1.5px solid var(--vien);border-left:5px solid var(--mau);background:var(--mat);border-radius:12px;min-height:50px;padding:6px 10px;font-weight:700;font-size:13.5px;text-align:left;cursor:pointer}
+.chon-o button.chon{background:var(--chinh-nhat);border-color:var(--chinh);border-left-color:var(--mau)}
+.nhan-o{display:block;font-size:13px;font-weight:700;margin-bottom:5px}
+.hai{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@keyframes hien{from{opacity:0}}@keyframes len{from{translate:0 100%}}
+.thong-bao{position:absolute;left:16px;right:16px;bottom:92px;z-index:70;background:#1C2B2D;color:#fff;border-radius:14px;padding:12px 14px;font-size:14px;font-weight:600;animation:hien .15s}
+</style>
+  <div class="man" id="man" hidden>
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+  </div>
+  <div class="thong-bao" id="thong-bao" hidden></div>
+
+</div>
+<p class="ghi-chu-san"><b>Bản dựng thử để bấm.</b> Dữ liệu là mẫu. Mở link này trên điện thoại sẽ thấy toàn màn hình, không có khung máy.</p>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const O=[
+ {id:'deadline',ten:'Deadline',ngan:'Deadline',mau:'var(--do)',nhat:'var(--do-nhat)'},
+ {id:'quan-trong',ten:'Quan trọng',ngan:'Quan trọng',mau:'var(--cam)',nhat:'var(--cam-nhat)'},
+ {id:'khong-qt',ten:'Không quan trọng lắm',ngan:'Không QT',mau:'var(--lam)',nhat:'var(--lam-nhat)'},
+ {id:'nho',ten:'Nhờ người khác',ngan:'Nhờ người',mau:'var(--xam)',nhat:'var(--xam-nhat)'}];
+let viec=[
+ {t:'Nộp nhật ký tự học An ninh mạng tuần 14',o:'deadline',h:'15/12 23:59',qh:1,p:1},
+ {t:'Nộp báo cáo PTTKHT chương 3 cho cô',o:'deadline',h:'17/12 23:59',con:'còn 1 ngày',p:1},
+ {t:'Xong bài tập IPv4 phần 2',o:'deadline',h:'18/12 07:00',ghi:'↪ tự đẩy từ Quan trọng'},
+ {t:'Viết xong phần phương pháp bài báo NCKH',o:'quan-trong',h:'22/12 21:00',th:1},
+ {t:'Deploy NovaMind lên EC2 bằng script',o:'quan-trong',h:'28/12 17:00',th:1,p:1},
+ {t:'Học xong 3 câu tiếng Anh giao tiếp',o:'khong-qt',h:'20/12 22:00'},
+ {t:'Dọn lại dotfiles trên WSL',o:'khong-qt',h:'30/12 22:00'},
+ {t:'Nhờ Đức chạy lại dữ liệu cảm biến ao 2',o:'nho',ai:'Đức'},
+ {t:'Nhờ Thiện gửi bộ ảnh cá mẫu',o:'nho',ai:'Thiện'},
+ {t:'Gửi kế hoạch đầu tháng Mr.Eco',o:'quan-trong',x:1},
+ {t:'Ôn xong chương DNS',o:'khong-qt',x:1},
+ {t:'Đăng ký lớp Rust buổi tối',o:'deadline',x:1}];
+let cho=['Gửi CV thực tập FPT Software','Mua sổ tay ghi chép Linux','Làm slide thuyết trình DNS'];
+let oChon='deadline', moXong=false;
+
+function tb(t){const b=$('#thong-bao');b.textContent=t;b.hidden=false;clearTimeout(tb.h);tb.h=setTimeout(()=>b.hidden=true,2200)}
+
+function veViec(v,i){const o=O.find(x=>x.id===v.o);
+ return `<div class="viec${v.x?' xong':''}" style="--mau:${o.mau}" data-i="${i}">
+  <button class="hop" data-xong="${i}" aria-label="Đánh dấu xong">${v.x?'✓':''}</button>
+  <div style="flex:1"><div class="ten">${esc(v.t)}</div>${v.x?`<div class="meta">từ ${o.ten}</div>`:`<div class="meta">
+   ${v.qh?'<span class="chip do">Quá hạn</span>':''}${v.p?'<span title="có phạt">⚡</span>':''}${v.th?'<span title="có thưởng">🎁</span>':''}
+   ${v.h?`<span>⏰ ${v.h}</span>`:''}${v.con?`<span class="chip">${v.con}</span>`:''}${v.ai?`<span class="chip">👤 ${v.ai}</span>`:''}${v.ghi?`<span>${v.ghi}</span>`:''}</div>`}</div>
+  ${v.x?`<button class="nut-phu" data-hoan="${i}" style="min-height:34px;padding:0 10px;font-size:12.5px">↩ Hoàn</button>`:`<button class="them" data-chuyen="${i}" aria-label="Chuyển ô">⋯</button>`}</div>`}
+
+function veHomNay(){
+ $('#phan-o').innerHTML=O.map(o=>{const n=viec.filter(v=>v.o===o.id&&!v.x).length;
+  return `<button role="tab" aria-selected="${o.id===oChon}" class="${o.id===oChon?'chon':''}" style="--mau:${o.mau}" data-o="${o.id}"><i>${n}</i>${o.ngan}</button>`}).join('');
+ const oc=O.find(o=>o.id===oChon),mt=$('#ma-tran');mt.style.setProperty('--m',oc.mau);mt.style.setProperty('--mn',oc.nhat);
+ const ds=viec.map((v,i)=>[v,i]).filter(([v])=>v.o===oChon&&!v.x);
+ $('#dau-o').innerHTML=`<h2>${oc.ten}</h2><span>${ds.length} việc</span>`;
+ $('#ds-viec').innerHTML=ds.length?ds.map(([v,i])=>veViec(v,i)).join(''):'<div class="rong">Ô này trống. Thêm việc ở Nhập nhanh nhé.</div>';
+ const xs=viec.map((v,i)=>[v,i]).filter(([v])=>v.x);
+ $('#so-xong').textContent=xs.length; $('#ds-xong').innerHTML=xs.map(([v,i])=>veViec(v,i)).join('');
+ $('#ds-xong').hidden=!moXong; $('#mui-ten-xong').textContent=moXong?'▴':'▾';
+ $('#cho-xep').innerHTML=cho.map((c,i)=>`<button data-cho="${i}">${esc(c)}</button>`).join('');
+}
+
+/* Pomodoro */
+let nho=[{t:'Đọc lại góp ý của cô cho chương 3',x:1},{t:'Vẽ lại DFD mức 1',x:1},{t:'Viết mục 3.2 Đặc tả use case',d:1},{t:'Kiểm tra chính tả + xuất PDF'},{t:'Quét nhà · hằng ngày'},{t:'Dọn bàn học · hằng ngày'}];
+function veNho(){$('#ds-nho').innerHTML=nho.map((v,i)=>`<div class="vn-nho${v.x?' xong':''}${v.d?' dang':''}"><span class="stt">${v.x?'✓':i+1}</span><span class="t">${esc(v.t)}</span>${v.d?'<span class="chip" style="background:var(--chinh-nhat);color:var(--chinh-dam)">đang làm</span>':''}</div>`).join('')}
+const TONG=25*60; let con=TONG, chay=null;
+function veGio(){const m=String(Math.floor(con/60)).padStart(2,'0'),s=String(con%60).padStart(2,'0');$('#so-gio').textContent=`${m}:${s}`;$('#vong-tien').style.strokeDashoffset=653.5*(1-con/TONG)}
+$('#nut-chay').onclick=()=>{if(chay){clearInterval(chay);chay=null;$('#nut-chay').textContent='▶ Chạy tiếp';return}
+ chay=setInterval(()=>{con=Math.max(0,con-1);veGio();if(!con){clearInterval(chay);chay=null;tb('Hết phiên! Nghỉ 5 phút nhé.')}},1000);$('#nut-chay').textContent='⏸ Tạm dừng'};
+$('#nut-lai').onclick=()=>{clearInterval(chay);chay=null;con=TONG;veGio();$('#nut-chay').textContent='▶ Chạy'};
+
+/* Lịch */
+const M={mmt:'#19B3C9',pt:'#8B5CF6',web:'#EC4899',ann:'#4F5BD5',nckh:'#22A55B',aws:'#F59E0B',hm:'#F2643D',eco:'#9BB51A',ta:'#0EA5E9'};
+const NGAY=[['T2',14],['T3',15],['T4',16],['T5',17],['T6',18],['T7',19],['CN',20]];
+const TEN_THU=['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','Chủ Nhật'];
+let sk=[[0,'07:00','09:30','Mạng máy tính','G3.201','mmt'],[0,'13:00','15:30','Học máy','Lab A','hm'],[1,'07:00','09:30','PT&TK hệ thống','G2.104','pt'],[1,'13:00','15:00','Học AWS','tự xếp','aws',1],
+ [2,'07:00','09:00','NCKH thủy sản','tự xếp','nckh',1],[2,'09:45','11:35','Phát triển ứng dụng Web','Lab B','web'],[2,'14:00','16:30','Mr.Eco','Online','eco'],[3,'07:00','09:30','An ninh mạng','G3.305','ann'],
+ [3,'15:00','17:30','Mạng máy tính','Lab C · thực hành','mmt'],[4,'08:00','11:00','NCKH thủy sản','Phòng thầy','nckh'],[4,'13:00','15:00','NCKH thủy sản','tự xếp','nckh',1],[5,'08:00','10:00','Học AWS','tự xếp','aws',1],
+ [5,'13:00','15:00','NCKH thủy sản','tự xếp','nckh',1],[6,'14:00','16:00','Tiếng Anh giao tiếp','tự xếp','ta',1]];
+let ngayChon=2;
+const BUOI=[['Sáng','07:00–11:35','var(--cam-nhat)',h=>h<'12'],['Chiều','13:00–17:30','var(--chinh-nhat)',h=>h>='12'&&h<'18'],['Tối','18:30–21:00','var(--lam-nhat)',h=>h>='18']];
+function veLich(){
+ $('#dai-ngay').innerHTML=NGAY.map(([t,d],i)=>`<button class="${i===ngayChon?'chon':''} ${i===2?'nay':''}" data-ngay="${i}">${t}<b>${d}</b></button>`).join('');
+ const hom=sk.map((s,i)=>[s,i]).filter(([s])=>s[0]===ngayChon);
+ $('#ds-buoi').innerHTML=BUOI.map(([b,g,bg,f])=>{const ds=hom.filter(([s])=>f(s[1]));
+  return `<div class="buoi"><span>${b}<small>${g}</small></span><div class="o-buoi" style="--bg:${bg}">${ds.length?ds.map(([s,i])=>`<div class="su-kien${s[6]?' tu-xep':''}" style="--m:${M[s[5]]}" data-sua="${i}"><b>${s[6]?'🧭 ':''}${esc(s[3])}</b><span>${s[1]}–${s[2]} · ${esc(s[4])}</span></div>`).join(''):'<div class="trong-buoi">Trống</div>'}</div></div>`}).join('');
+ let h='',tr=-1;sk.map((s,i)=>[s,i]).sort((a,b)=>a[0][0]-b[0][0]||a[0][1].localeCompare(b[0][1])).forEach(([s,i])=>{if(s[0]!==tr){tr=s[0];h+=`<div class="nhom-thu">${TEN_THU[tr]}</div>`}
+  h+=`<button class="sk-sua" style="--m:${M[s[5]]}" data-sua="${i}"><span class="cham"></span><span class="g"><b>${s[6]?'🧭 ':''}${esc(s[3])}</b><span>${s[1]}–${s[2]} · ${esc(s[4])}</span></span><span style="color:var(--nhat);font-size:20px">›</span></button>`});
+ $('#ds-sua').innerHTML=h;
+}
+
+/* Mục tiêu */
+const CAY=[{t:'Được biết tới như dân System · DevOps · Security, có suất thực tập hè 2027',c:[
+  {t:'Deploy 2 project lên AWS cho portfolio (T1–T3/2027)',p:33,c:[{t:'Dựng VPC + EC2 cho NovaMind bằng script'},{t:'Viết README kiến trúc NovaMind'},{t:'Có pipeline CI/CD chạy được lần đầu'}]},
+  {t:'Tự tin vận hành Linux server từ con số 0',p:60,c:[{t:'Xong bài tập bash scripting phần 2'}]}]},
+ {t:'Hoàn thành NCKH nuôi trồng thủy sản thông minh',c:[{t:'Hoàn thiện ontology OWL/SWRL + nộp bài báo',p:45,c:[{t:'Viết xong phần phương pháp'}]}]},
+ {t:'Nói tiếng Anh tự tin trong phỏng vấn kỹ thuật',c:[{t:'Giao tiếp được 100 câu tình huống công việc',p:20,c:[{t:'Học xong 3 câu giao tiếp mỗi ngày'}]}]}];
+const mo=new Set(['0','0-0']);
+function veMT(n,k,lv){const tang=['<span class="tang t-nam">1 năm</span>','<span class="tang t-quy">3 tháng</span>','<span class="tang t-tuan">Tuần</span>'][lv];
+ const coCon=n.c&&n.c.length,dangMo=mo.has(k);
+ return `<div class="mt-dong"><div class="mt-dau">${coCon?`<button class="mo-rong${dangMo?' mo':''}" data-mo="${k}" aria-label="Mở rộng">▶</button>`:''}<div style="flex:1">${tang}<div class="mt-ten">${esc(n.t)}</div>
+  ${n.p!=null?`<div class="thanh"><i style="width:${n.p}%"></i></div><div style="font-size:12px;color:var(--phu);margin-top:3px">${n.p}%</div>`:''}
+  <div class="mt-nut">${lv===2?'<button data-tb="Đã đưa vào Hôm nay">→ Hôm nay</button><button data-tb="Đã đưa vào Lộ trình">→ Lộ trình</button>':`<button data-tb="Thêm mục tiêu con">＋ Mục tiêu ${lv?'tuần':'3 tháng'}</button>`}</div></div></div></div>
+  ${coCon&&dangMo?`<div class="mt">${n.c.map((c,j)=>veMT(c,k+'-'+j,lv+1)).join('')}</div>`:''}`}
+function veCay(){$('#cay').innerHTML=CAY.map((n,i)=>veMT(n,String(i),0)).join('')}
+
+/* Lộ trình */
+const LT=[['☁','Học AWS','var(--cam)',2,'Quan trọng · 2 buổi/tuần',['Thứ 3 · 13:00–15:00','Thứ 7 · 08:00–10:00']],['Aa','Tiếng Anh giao tiếp','var(--lam)',1,'Ít quan trọng · 1 buổi/tuần',['Chủ Nhật · 14:00–16:00']],['🐟','Viết bài báo NCKH thủy sản','var(--chinh)',3,'Rất quan trọng · 3 buổi/tuần',['Thứ 4 · 07:00–09:00','Thứ 6 · 13:00–15:00','Thứ 7 · 13:00–15:00']]];
+$('#ds-lt').innerHTML=LT.map(([ic,t,m,n,g,c])=>`<div class="the lt"><span class="ic" style="--m:${m}">${ic}</span><div style="flex:1"><h3>${t}</h3><div class="vach">${[1,2,3].map(x=>`<i class="${x<=n?'d':''}"></i>`).join('')}</div><div style="font-size:12.5px;color:var(--phu);margin-top:3px">${g} · 120 phút/buổi</div><div class="lt-cho">${c.map(x=>`<span>🧭 ${x}</span>`).join('')}</div></div></div>`).join('');
+
+/* Nhật ký */
+let pin='';
+$('#ban-phim').innerHTML=['1','2','3','4','5','6','7','8','9','','0','⌫'].map(k=>k?`<button data-phim="${k}" aria-label="${k==='⌫'?'Xóa':k}">${k}</button>`:'<span></span>').join('');
+function vePin(){$('#cham-pin').innerHTML=[0,1,2,3,4,5].map(i=>`<i class="${i<pin.length?'d':''}"></i>`).join('')}
+
+/* Chuyển trang */
+function di(id){$$('[data-page]').forEach(p=>p.hidden=p.dataset.id!==id);const tab=$(`[data-id="${id}"]`).dataset.tab;
+ $$('#tab button').forEach(b=>b.classList.toggle('chon',b.dataset.tab===tab));$('#cuon').scrollTop=0}
+
+/* Ô trượt lên */
+function moSheet(html){$('#sheet').innerHTML=html;$('#man').hidden=false}
+function dongSheet(){$('#man').hidden=true}
+function sheetViec(ten,chiSo){moSheet(`<h2>${chiSo!=null?'Chuyển sang ô nào?':'Thêm việc'}</h2>
+ <div><label class="nhan-o" for="s-ten">Tên việc</label><input class="o" id="s-ten" value="${esc(ten||'')}" placeholder="Có đầu ra kiểm chứng được"></div>
+ <div><span class="nhan-o">Ô</span><div class="chon-o">${O.map(o=>`<button style="--mau:${o.mau}" data-s-o="${o.id}" class="${o.id===oChon?'chon':''}">${o.ten}</button>`).join('')}</div></div>
+ <div class="hai"><div><label class="nhan-o" for="s-ngay">Hạn chót</label><input class="o" id="s-ngay" type="date"></div><div><label class="nhan-o" for="s-gio">Giờ</label><input class="o" id="s-gio" type="time" value="23:59"></div></div>
+ <div class="hai"><button class="nut-phu" data-dong>Hủy</button><button class="nut" id="s-luu">Lưu</button></div>`);
+ let o=oChon;$$('[data-s-o]').forEach(b=>b.onclick=()=>{o=b.dataset.sO;$$('[data-s-o]').forEach(x=>x.classList.toggle('chon',x===b))});
+ $('#s-luu').onclick=()=>{const t=$('#s-ten').value.trim();if(!t){$('#s-ten').focus();return}
+  const d=$('#s-ngay').value,h=d?`${d.slice(8,10)}/${d.slice(5,7)} ${$('#s-gio').value}`:'';
+  if(chiSo!=null&&typeof chiSo==='number'){viec[chiSo].o=o;viec[chiSo].t=t;if(h)viec[chiSo].h=h}else{viec.unshift({t,o,h});if(typeof chiSo==='string')cho.splice(+chiSo.slice(1),1)}
+  oChon=o;dongSheet();veHomNay();tb('Đã xếp vào ô '+O.find(x=>x.id===o).ten)}}
+function sheetSK(i){const s=i!=null?sk[i]:[ngayChon,'','','','','mmt'];moSheet(`<h2>${i!=null?'Sửa sự kiện':'Thêm sự kiện'}</h2>
+ <div><label class="nhan-o" for="k-ten">Đầu việc</label><input class="o" id="k-ten" value="${esc(s[3])}"></div>
+ <div><span class="nhan-o">Thứ</span><div class="dai-ngay" id="k-thu">${NGAY.map(([t],j)=>`<button data-k="${j}" class="${j===s[0]?'chon':''}" style="min-height:44px">${t}</button>`).join('')}</div></div>
+ <div class="hai"><div><label class="nhan-o" for="k-bd">Bắt đầu</label><input class="o" id="k-bd" type="time" value="${s[1]}"></div><div><label class="nhan-o" for="k-kt">Kết thúc</label><input class="o" id="k-kt" type="time" value="${s[2]}"></div></div>
+ <div><label class="nhan-o" for="k-gc">Ghi chú</label><input class="o" id="k-gc" value="${esc(s[4])}" placeholder="Phòng, link…"></div>
+ <div class="hai">${i!=null?'<button class="nut-phu" id="k-xoa" style="color:var(--do)">Xóa</button>':'<button class="nut-phu" data-dong>Hủy</button>'}<button class="nut" id="k-luu">Lưu</button></div>`);
+ let thu=s[0];$$('[data-k]').forEach(b=>b.onclick=()=>{thu=+b.dataset.k;$$('[data-k]').forEach(x=>x.classList.toggle('chon',x===b))});
+ $('#k-luu').onclick=()=>{const n=[thu,$('#k-bd').value||'07:00',$('#k-kt').value||'09:00',$('#k-ten').value.trim()||'Sự kiện mới',$('#k-gc').value,s[5],s[6]];
+  if(i!=null)sk[i]=n;else sk.push(n);ngayChon=thu;dongSheet();veLich();tb('Đã lưu sự kiện')};
+ $('#k-xoa')&&($('#k-xoa').onclick=()=>{sk.splice(i,1);dongSheet();veLich();tb('Đã xóa sự kiện')})}
+
+/* Sự kiện bấm */
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-sua]');if(!t)return;const d=t.dataset;
+ if(d.di)di(d.di);
+ else if(d.ve)di('trang-them');
+ else if(d.o){oChon=d.o;veHomNay()}
+ else if(d.xong!=null){const v=viec[+d.xong];v.x=1;veHomNay();tb('Xong! "'+v.t+'"')}
+ else if(d.hoan!=null){viec[+d.hoan].x=0;veHomNay()}
+ else if(d.chuyen!=null)sheetViec(viec[+d.chuyen].t,+d.chuyen);
+ else if(d.cho!=null)sheetViec(cho[+d.cho],'c'+d.cho);
+ else if(d.ngay!=null){ngayChon=+d.ngay;veLich()}
+ else if(d.cd){$$('#che-do-lich button').forEach(b=>b.classList.toggle('chon',b===t));$('#lich-xem').hidden=d.cd!=='xem';$('#lich-sua').hidden=d.cd!=='sua'}
+ else if(d.sua!=null)sheetSK(+d.sua);
+ else if(d.mo){mo.has(d.mo)?mo.delete(d.mo):mo.add(d.mo);veCay()}
+ else if(d.phim){pin=d.phim==='⌫'?pin.slice(0,-1):(pin+d.phim).slice(0,6);vePin();if(pin.length===6)setTimeout(()=>{$('#nk-khoa').hidden=true;$('#nk-mo').hidden=false;pin='';vePin()},200)}
+ else if(d.moSheet)moSheet(`<h2>${d.moSheet==='lo-trinh'?'Thêm việc dài hạn':'Thêm mục tiêu năm'}</h2><div><label class="nhan-o" for="m-ten">Tên</label><input class="o" id="m-ten"></div><div class="hai"><button class="nut-phu" data-dong>Hủy</button><button class="nut" data-dong data-tb="Đã thêm">Lưu</button></div>`);
+ if(d.dong!=null)dongSheet();
+ if(d.tb)tb(d.tb);
+ if(t.classList.contains('cong-tac'))t.setAttribute('aria-pressed',t.getAttribute('aria-pressed')!=='true');
+});
+$('#nut-da-xong').onclick=()=>{moXong=!moXong;veHomNay()};
+$('#nut-them-sk').onclick=()=>sheetSK(null);
+$('#nut-khoa-lai').onclick=()=>{$('#nk-mo').hidden=true;$('#nk-khoa').hidden=false};
+$('#nut-xem-lai').onclick=()=>tb('Mở danh sách các ngày cũ');
+$('#man').addEventListener('click',e=>{if(e.target.id==='man')dongSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')dongSheet()});
+$('#f-nhap').onsubmit=e=>{e.preventDefault();const v=$('#o-nhap').value.trim();if(!v)return;cho.push(v);$('#o-nhap').value='';veHomNay();tb('Đã thêm vào chờ xếp')};
+
+veHomNay();veNho();veGio();veLich();veCay();vePin();di('trang-hom-nay');
+}
+</script>
+</body>
+</html>

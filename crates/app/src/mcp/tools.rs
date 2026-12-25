@@ -43,7 +43,6 @@ impl Tool {
         (self.schema)()
     }
 
-    /// The entry `tools/list` sends for this tool.
     pub fn listing(&self) -> Value {
         json!({
             "name": self.name,
@@ -63,8 +62,6 @@ impl Tool {
 pub fn find(name: &str) -> Option<&'static Tool> {
     TOOLS.iter().find(|t| t.name == name)
 }
-
-// ---------- schema helpers ----------
 
 fn object(props: Value, required: &[&str]) -> Value {
     json!({
@@ -91,8 +88,6 @@ const QUADRANTS: [&str; 5] = ["inbox", "deadline", "important", "minor", "delega
 const DUE_AT: &str = "Deadline as Unix time in milliseconds (local time from get_current_time). \
 Required and in the future for 'important' and 'minor'.";
 
-// ---------- the list ----------
-
 pub static TOOLS: &[Tool] = &[
     Tool {
         name: "get_current_time",
@@ -102,7 +97,6 @@ Use it before computing any deadline or date.",
         effect: Effect::Read,
         schema: no_args,
     },
-    // --- Actually Output ---
     Tool {
         name: "list_tasks",
         title: "List tasks",
@@ -212,7 +206,6 @@ task's current one is used if omitted). The answer has the quadrant the task rea
         effect: Effect::Write,
         schema: id_only,
     },
-    // --- Pomodoro ---
     Tool {
         name: "get_pomodoro",
         title: "Pomodoro status",
@@ -311,7 +304,6 @@ sessions stay. Selecting the current one changes nothing.",
         effect: Effect::Write,
         schema: no_args,
     },
-    // --- Timetable ---
     Tool {
         name: "list_timetables",
         title: "List timetables",
@@ -420,7 +412,6 @@ minutes, inside an enabled part of the day (the night part only if night_enabled
         effect: Effect::Delete,
         schema: id_only,
     },
-    // --- Roadmap ---
     Tool {
         name: "list_roadmap",
         title: "List the roadmap",
@@ -460,7 +451,6 @@ session_minutes 30–240 in steps of 15. The app places its sessions into free t
         effect: Effect::Delete,
         schema: id_only,
     },
-    // --- Goals ---
     Tool {
         name: "list_goals",
         title: "List goals",
@@ -514,7 +504,6 @@ error says the right number. Tell the user that number before deleting.",
             )
         },
     },
-    // --- Settings ---
     Tool {
         name: "get_settings",
         title: "Read settings",
@@ -552,7 +541,6 @@ prep_minutes 0 makes preparation impossible to select. remind_events notifies re
             )
         },
     },
-    // --- Dialogs the user finishes in the app ---
     Tool {
         name: "ask_user_to_save_backup",
         title: "Ask the user to save a backup",
@@ -588,8 +576,6 @@ later to see it.",
         schema: no_args,
     },
 ];
-
-// ---------- arguments ----------
 
 fn args<T: DeserializeOwned>(value: Value) -> AppResult<T> {
     let value = if value.is_null() { Value::Object(Map::new()) } else { value };
@@ -787,8 +773,6 @@ struct UpdateSettings {
     remind_deadlines: Option<bool>,
 }
 
-// ---------- calls ----------
-
 /// Which timetable state to snapshot before a tool changes it, for the undo button.
 fn undo_target(name: &str, input: &Value) -> Option<UndoTarget> {
     let text = |key: &str| input.get(key).and_then(Value::as_str).map(String::from);
@@ -805,7 +789,6 @@ fn undo_target(name: &str, input: &Value) -> Option<UndoTarget> {
     }
 }
 
-/// Checks that a tool that takes nothing was given nothing.
 pub fn no_arguments(input: Value) -> AppResult<()> {
     let _: NoArgs = args(input)?;
     Ok(())

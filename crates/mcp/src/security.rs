@@ -181,7 +181,6 @@ unsafe fn dacl_text(descriptor: PSECURITY_DESCRIPTOR) -> std::io::Result<String>
     Ok(unsafe { take_local_string(text) })
 }
 
-/// The DACL of a file as SDDL, for tests and checks.
 pub fn file_dacl(path: &Path) -> std::io::Result<String> {
     let path_w = wide_path(path);
     let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();

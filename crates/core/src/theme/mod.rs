@@ -41,7 +41,6 @@ fn image_key(id: &str) -> String {
     format!("{PREFIX}_image:{id}")
 }
 
-/// A checked theme with the CSS values the page sets.
 #[derive(Debug, Clone, Serialize)]
 pub struct Look {
     pub theme: Theme,
@@ -177,7 +176,6 @@ impl CoreService {
         Ok(())
     }
 
-    /// Puts `theme` in use, or the app's own look for None.
     async fn put_theme(&self, tx: &mut Transaction<'_, Sqlite>, device: Device, theme: Option<&Theme>) -> AppResult<()> {
         // A look that came by sync was never applied here; keep it before it is replaced.
         if let Some(old) = current(tx, device).await? {
@@ -202,14 +200,12 @@ impl CoreService {
         presets::all().iter().filter_map(|p| Theme::read(p, device, &[]).ok()).map(Look::from).collect()
     }
 
-    /// What `theme` becomes after every check, without putting it in use.
     pub async fn theme_check(&self, device: Device, theme: &Value) -> AppResult<Look> {
         let mut tx = self.pool.begin().await?;
         let ids = image_ids(&mut tx).await?;
         Theme::read(theme, device, &ids).map(Look::from).map_err(|p| invalid(&p))
     }
 
-    /// Checks `theme` and puts it in use on every device kind in `devices`.
     pub async fn theme_apply(&self, devices: &[Device], theme: &Value) -> AppResult<()> {
         {
             let _guard = self.write_lock.lock().await;
@@ -318,7 +314,6 @@ impl CoreService {
         Ok(())
     }
 
-    /// The theme in use with its pictures, as one file to share.
     pub async fn theme_export(&self, device: Device) -> AppResult<String> {
         let mut tx = self.pool.begin().await?;
         let theme = current(&mut tx, device)

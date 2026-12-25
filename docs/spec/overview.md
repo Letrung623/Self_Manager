@@ -76,7 +76,7 @@ Gom vào một app những thứ một sinh viên cần để làm việc có k�
 
 **Code là sự thật.** Spec mô tả code đang chạy. Khi thấy spec và code lệch nhau: sửa spec cho đúng code,
 hoặc sửa code rồi cập nhật spec trong cùng commit. Chỗ code khác `WebNOcode_ideas.md` ghi vào
-[deviations.md](deviations.md). Các file `WebNOcode_*` là spec gốc cố định, không sửa.
+[deviations.md](deviations.md). Các file `WebNOcode_*` trong `webNOcode_for_SM/` là spec gốc cố định, không sửa.
 
 **Khung file tính năng.** Mỗi file trong `features/` có front-matter (khối metadata đầu file) gồm
 `summary`, `code`, `tables`, `related`, rồi đúng các mục H2 theo thứ tự:

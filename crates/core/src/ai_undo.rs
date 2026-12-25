@@ -16,34 +16,25 @@ use crate::service::CoreService;
 use crate::settings;
 use crate::timetable::{self, EventSaveInput, EventSource};
 
-/// Snapshots older than this are dropped: 5 days.
 pub const KEEP_MS: i64 = 5 * 24 * 3600 * 1000;
 
-/// What the AI is about to change.
 #[derive(Debug, Clone)]
 pub enum UndoTarget {
-    /// An existing timetable (rename, activate, delete).
     Timetable(String),
-    /// The timetable that holds this event (edit or delete the event).
     Event(String),
     /// A timetable that does not exist yet; its id is set with [`CoreService::ai_undo_set_timetable`].
     NewTimetable,
-    /// An event added to this timetable.
     EventIn(String),
-    /// Categories only.
     Categories,
 }
 
-/// One undo the user can still use, for the timetable page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct AiUndo {
     pub id: String,
     pub created_at: i64,
     pub expires_at: i64,
-    /// Name of the AI app, as it introduced itself.
     pub client: String,
-    /// The MCP tool it called, like `save_event`.
     pub action: String,
     pub timetable_name: Option<String>,
 }
@@ -80,7 +71,6 @@ struct Snapshot {
     active_id: Option<String>,
 }
 
-/// What a restore could not bring back.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct AiUndoResult {
@@ -111,7 +101,6 @@ fn not_found() -> AppError {
 }
 
 impl CoreService {
-    /// Stores a snapshot before an AI change and returns its id.
     pub async fn ai_undo_capture(&self, client: &str, action: &str, target: UndoTarget) -> AppResult<String> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
@@ -193,14 +182,12 @@ impl CoreService {
         Ok(())
     }
 
-    /// Drops a snapshot whose change did not happen.
     pub async fn ai_undo_discard(&self, id: &str) -> AppResult<()> {
         let _guard = self.write_lock.lock().await;
         sqlx::query("DELETE FROM ai_undo WHERE id = ?").bind(id).execute(&self.pool).await?;
         Ok(())
     }
 
-    /// Undos still available, newest first.
     pub async fn ai_undo_list(&self) -> AppResult<Vec<AiUndo>> {
         let _guard = self.write_lock.lock().await;
         let since = self.plat.clock.now_ms() - KEEP_MS;
@@ -369,7 +356,6 @@ impl CoreService {
     }
 }
 
-/// Run by the scheduler: drops snapshots past their time.
 pub(crate) async fn purge_expired(tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>, now_ms: i64) -> AppResult<u64> {
     let done = sqlx::query("DELETE FROM ai_undo WHERE created_at <= ?")
         .bind(now_ms - KEEP_MS)

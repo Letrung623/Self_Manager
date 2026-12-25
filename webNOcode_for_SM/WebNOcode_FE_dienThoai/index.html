@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<div class="khung-trang" data-id="khung-trang" data-feature="chung">
+
+<aside class="thanh-ben" data-id="thanh-ben" data-feature="chung" hidden>
+  <div class="logo" data-id="logo" data-feature="chung">
+    <div class="logo-dau">SM</div>
+    <div class="logo-chu">Self Manager<small>Điểm Lê Trung</small></div>
+  </div>
+  <button class="muc-menu" data-id="menu-actually-output" data-feature="chung" data-action="chuyen-trang" data-target="trang-actually-output"><span class="bieu-tuong">◩</span>Actually Output</button>
+  <button class="muc-menu" data-id="menu-pomodoro" data-feature="chung" data-action="chuyen-trang" data-target="trang-pomodoro"><span class="bieu-tuong">⏱</span>Pomodoro</button>
+  <button class="muc-menu" data-id="menu-thoi-khoa-bieu" data-feature="chung" data-action="chuyen-trang" data-target="trang-tkb-xem"><span class="bieu-tuong">▦</span>Thời khóa biểu</button>
+  <button class="muc-menu" data-id="menu-lo-trinh" data-feature="chung" data-action="chuyen-trang" data-target="trang-lo-trinh"><span class="bieu-tuong">🧭</span>Lộ trình dài hạn</button>
+  <button class="muc-menu" data-id="menu-muc-tieu" data-feature="chung" data-action="chuyen-trang" data-target="trang-muc-tieu"><span class="bieu-tuong">◎</span>Mục tiêu</button>
+  <button class="muc-menu" data-id="menu-nhat-ky" data-feature="chung" data-action="chuyen-trang" data-target="trang-nhat-ky-khoa"><span class="bieu-tuong">✎</span>Nhật ký</button>
+  <button class="muc-menu" data-id="menu-cai-dat" data-feature="chung" data-action="chuyen-trang" data-target="trang-cai-dat"><span class="bieu-tuong">⚙</span>Cài đặt</button>
+  <div class="chan-menu" data-id="chan-menu-dong-bo" data-feature="chung cai-dat"><b>● Đã đồng bộ</b>với Điện thoại của Trung · 13:20</div>
+</aside>
+<main class="vung-chinh" data-id="vung-chinh" data-feature="chung">
+
+<header class="dau-trang" data-id="dau-trang" data-feature="chung">
+  <div class="hang">
+    <button class="nut-icon nut-menu-dt" data-id="nut-mo-menu" data-feature="chung" data-action="bat-tat" data-target="thanh-ben">☰</button>
+    <div data-id="ngay-hom-nay" data-feature="chung"><span class="ngay">Thứ Tư, 16/12/2026</span> <span class="nho an-dt">· Tuần 51</span></div>
+  </div>
+  <div class="hang">
+    <span class="chip chip-xanh an-dt" data-id="trang-thai-dong-bo" data-feature="chung cai-dat"><span class="den den-xanh"></span> Đã đồng bộ</span>
+    <span class="chip chip-vang" data-id="chip-dem-pomo" data-feature="chung pomodoro">⏱ 2/4 phiên</span>
+  </div>
+</header>
+
+<section data-page data-id="trang-actually-output" data-feature="actually-output">
+<div class="trang">
+  <div class="tieu-de-trang" data-id="ao-tieu-de" data-feature="actually-output">
+    <div><h1>Actually Output</h1><p class="mo-ta">Chỉ ghi việc có đầu ra kiểm chứng được. “Học tiếng Anh” không tính, “Học xong 3 câu giao tiếp” mới tính.</p></div>
+  </div>
+
+  <div class="dai dai-phat" data-id="dai-dang-chiu-phat" data-feature="actually-output cai-dat">
+    <span class="bieu">⚡</span>
+    <div class="gian">Đang chịu phạt: <b>Không xem YouTube 2 ngày</b> <span class="nho">· vì “Nộp nhật ký tự học An ninh mạng tuần 14” quá hạn</span></div>
+    <button class="nut-nho" data-id="nut-xem-phat" data-feature="actually-output" data-action="mo" data-target="o-phat-kich-hoat">Chi tiết</button>
+    <button class="nut-nho" data-id="nut-da-chiu-phat" data-feature="actually-output" data-action="dong" data-target="dai-dang-chiu-phat">✓ Đã chịu phạt</button>
+  </div>
+
+  <div class="ao-bo-cuc">
+    <div class="ma-tran" data-id="ma-tran" data-feature="actually-output">
+      
+<section class="o-ma-tran mt-deadline" data-id="o-deadline" data-feature="actually-output">
+  <div class="o-ma-tran-dau"><span class="vach"></span><h3>Deadline</h3><span class="dem">3</span></div>
+  
+<div class="the-viec qua-han" draggable="true" data-id="viec-nhat-ky-ann" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span>
+  <input type="checkbox" class="o-tick" data-id="viec-nhat-ky-ann-tick" data-feature="actually-output" title="Đánh dấu xong">
+  <div class="noi">
+    <button class="ten-viec" data-id="viec-nhat-ky-ann-ten" data-feature="actually-output" data-action="mo" data-target="o-chi-tiet-viec">Nộp nhật ký tự học An ninh mạng tuần 14</button>
+    <div class="phu"><span class="chip chip-do">Quá hạn</span><span title="Có phạt">⚡</span><span>⏰ 15/12 23:59</span></div>
+    <div class="chuyen-o" data-id="viec-nhat-ky-ann-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="viec-nhat-ky-ann-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="viec-nhat-ky-ann-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="viec-nhat-ky-ann-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="viec-nhat-ky-ann-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div>
+  </div>
+</div>
+<div class="the-viec" draggable="true" data-id="viec-bao-cao-pttkht" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span>
+  <input type="checkbox" class="o-tick" data-id="viec-bao-cao-pttkht-tick" data-feature="actually-output" title="Đánh dấu xong">
+  <div class="noi">
+    <button class="ten-viec" data-id="viec-bao-cao-pttkht-ten" data-feature="actually-output" data-action="mo" data-target="o-chi-tiet-viec">Nộp báo cáo PTTKHT chương 3 cho cô</button>
+    <div class="phu"><span title="Có phạt">⚡</span><span>⏰ 17/12 23:59</span><span class="chip">còn 1 ngày</span></div>
+    <div class="chuyen-o" data-id="viec-bao-cao-pttkht-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="viec-bao-cao-pttkht-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="viec-bao-cao-pttkht-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="viec-bao-cao-pttkht-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="viec-bao-cao-pttkht-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div>
+  </div>
+</div>
+<div class="the-viec" draggable="true" data-id="viec-ipv4" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span>
+  <input type="checkbox" class="o-tick" data-id="viec-ipv4-tick" data-feature="actually-output" title="Đánh dấu xong">
+  <div class="noi">
+    <button class="ten-viec" data-id="viec-ipv4-ten" data-feature="actually-output" data-action="mo" data-target="o-chi-tiet-viec">Xong bài tập IPv4 phần 2</button>
+    <div class="phu"><span>⏰ 18/12 07:00</span><span class="chip">↪ tự đẩy từ Quan trọng</span></div>
+    <div class="chuyen-o" data-id="viec-ipv4-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="viec-ipv4-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="viec-ipv4-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="viec-ipv4-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="viec-ipv4-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div>
+  </div>
+</div>
+  <div class="goi-y-tha">Kéo việc vào đây</div>
+</section>
+<section class="o-ma-tran mt-quan-trong" data-id="o-quan-trong" data-feature="actually-output">
+  <div class="o-ma-tran-dau"><span class="vach"></span><h3>Quan trọng</h3><span class="dem">2</span></div>
+  
+<div class="the-viec" draggable="true" data-id="viec-phuong-phap-nckh" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span>
+  <input type="checkbox" class="o-tick" data-id="viec-phuong-phap-nckh-tick" data-feature="actually-output" title="Đánh dấu xong">
+  <div class="noi">
+    <button class="ten-viec" data-id="viec-phuong-phap-nckh-ten" data-feature="actually-output" data-action="mo" data-target="o-chi-tiet-viec">Viết xong phần phương pháp bài báo NCKH</button>
+    <div class="phu"><span title="Có thưởng">🎁</span><span>⏰ 22/12 21:00</span></div>
+    <div class="chuyen-o" data-id="viec-phuong-phap-nckh-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="viec-phuong-phap-nckh-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="viec-phuong-phap-nckh-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="viec-phuong-phap-nckh-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="viec-phuong-phap-nckh-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div>
+  </div>
+</div>
+<div class="the-viec" draggable="true" data-id="viec-deploy-novamind" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span>
+  <input type="checkbox" class="o-tick" data-id="viec-deploy-novamind-tick" data-feature="actually-output" title="Đánh dấu xong">
+  <div class="noi">
+    <button class="ten-viec" data-id="viec-deploy-novamind-ten" data-feature="actually-output" data-action="mo" data-target="o-chi-tiet-viec">Deploy NovaMind lên EC2 bằng script</button>
+    <div class="phu"><span title="Có thưởng">🎁</span><span title="Có phạt">⚡</span><span>⏰ 28/12 17:00</span></div>
+    <div class="chuyen-o" data-id="viec-deploy-novamind-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="viec-deploy-novamind-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="viec-deploy-novamind-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="viec-deploy-novamind-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="viec-deploy-novamind-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div>
+  </div>
+</div>
+  <div class="goi-y-tha">Kéo vào đây · sẽ hỏi hạn chót</div>
+</section>
+<section class="o-ma-tran mt-khong-qt" data-id="o-khong-qt" data-feature="actually-output">
+  <div class="o-ma-tran-dau"><span class="vach"></span><h3>Không quan trọng lắm</h3><span class="dem">2</span></div>
+  
+<div class="the-viec" draggable="true" data-id="viec-tieng-anh-3-cau" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span>
+  <input type="checkbox" class="o-tick" data-id="viec-tieng-anh-3-cau-tick" data-feature="actually-output" title="Đánh dấu xong">
+  <div class="noi">
+    <button class="ten-viec" data-id="viec-tieng-anh-3-cau-ten" data-feature="actually-output" data-action="mo" data-target="o-chi-tiet-viec">Học xong 3 câu tiếng Anh giao tiếp</button>
+    <div class="phu"><span>⏰ 20/12 22:00</span></div>
+    <div class="chuyen-o" data-id="viec-tieng-anh-3-cau-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="viec-tieng-anh-3-cau-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="viec-tieng-anh-3-cau-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="viec-tieng-anh-3-cau-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="viec-tieng-anh-3-cau-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div>
+  </div>
+</div>
+<div class="the-viec" draggable="true" data-id="viec-dotfiles" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span>
+  <input type="checkbox" class="o-tick" data-id="viec-dotfiles-tick" data-feature="actually-output" title="Đánh dấu xong">
+  <div class="noi">
+    <button class="ten-viec" data-id="viec-dotfiles-ten" data-feature="actually-output" data-action="mo" data-target="o-chi-tiet-viec">Dọn lại dotfiles trên WSL</button>
+    <div class="phu"><span>⏰ 30/12 22:00</span></div>
+    <div class="chuyen-o" data-id="viec-dotfiles-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="viec-dotfiles-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="viec-dotfiles-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="viec-dotfiles-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="viec-dotfiles-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div>
+  </div>
+</div>
+  <div class="goi-y-tha">Kéo vào đây · sẽ hỏi hạn chót</div>
+</section>
+<section class="o-ma-tran mt-nho" data-id="o-nho" data-feature="actually-output">
+  <div class="o-ma-tran-dau"><span class="vach"></span><h3>Nhờ người khác</h3><span class="dem">2</span></div>
+  
+<div class="the-viec" draggable="true" data-id="viec-nho-duc" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span>
+  <input type="checkbox" class="o-tick" data-id="viec-nho-duc-tick" data-feature="actually-output" title="Đánh dấu xong">
+  <div class="noi">
+    <button class="ten-viec" data-id="viec-nho-duc-ten" data-feature="actually-output" data-action="mo" data-target="o-chi-tiet-viec">Nhờ Đức chạy lại dữ liệu cảm biến ao 2</button>
+    <div class="phu"><span>👤 Đức</span></div>
+    <div class="chuyen-o" data-id="viec-nho-duc-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="viec-nho-duc-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="viec-nho-duc-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="viec-nho-duc-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="viec-nho-duc-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div>
+  </div>
+</div>
+<div class="the-viec" draggable="true" data-id="viec-nho-thien" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span>
+  <input type="checkbox" class="o-tick" data-id="viec-nho-thien-tick" data-feature="actually-output" title="Đánh dấu xong">
+  <div class="noi">
+    <button class="ten-viec" data-id="viec-nho-thien-ten" data-feature="actually-output" data-action="mo" data-target="o-chi-tiet-viec">Nhờ Thiện gửi bộ ảnh cá mẫu</button>
+    <div class="phu"><span>👤 Thiện</span></div>
+    <div class="chuyen-o" data-id="viec-nho-thien-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="viec-nho-thien-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="viec-nho-thien-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="viec-nho-thien-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="viec-nho-thien-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div>
+  </div>
+</div>
+  <div class="goi-y-tha">Kéo việc vào đây</div>
+</section>
+    </div>
+    <aside class="cot-nhap" data-id="cot-nhap-nhanh" data-feature="actually-output">
+      <div class="the">
+        <h3>Nhập nhanh</h3>
+        <p class="nho" style="margin:2px 0 12px">Gõ tên việc, rồi kéo vào ô phù hợp.</p>
+        <div class="hang" style="flex-wrap:nowrap">
+          <input class="o-dien" placeholder="Ví dụ: Gửi CV thực tập FPT" data-id="o-nhap-nhanh" data-feature="actually-output">
+          <button class="nut" style="padding:9px 13px" data-id="nut-them-nhanh" data-feature="actually-output" data-action="thong-bao" data-message="Đã thêm vào cột nhập nhanh">＋</button>
+        </div>
+        <div class="danh-sach-manh">
+          
+<div class="manh-nhap" draggable="true" data-id="manh-cv-fpt" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span><div style="flex:1">Gửi CV thực tập FPT Software<div class="chuyen-o" data-id="manh-cv-fpt-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="manh-cv-fpt-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="manh-cv-fpt-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="manh-cv-fpt-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="manh-cv-fpt-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div></div>
+</div>
+          
+<div class="manh-nhap" draggable="true" data-id="manh-so-tay" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span><div style="flex:1">Mua sổ tay ghi chép Linux<div class="chuyen-o" data-id="manh-so-tay-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="manh-so-tay-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="manh-so-tay-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="manh-so-tay-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="manh-so-tay-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div></div>
+</div>
+          
+<div class="manh-nhap" draggable="true" data-id="manh-slide-dns" data-feature="actually-output">
+  <span class="tay-nam">⋮⋮</span><div style="flex:1">Làm slide thuyết trình DNS<div class="chuyen-o" data-id="manh-slide-dns-chuyen-o" data-feature="actually-output"><button class="nen-deadline" title="Chuyển sang Deadline" data-id="manh-slide-dns-sang-deadline" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Deadline"></button><button class="nen-quan-trong" title="Chuyển sang Quan trọng" data-id="manh-slide-dns-sang-quan-trong" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" data-id="manh-slide-dns-sang-khong-qt" data-feature="actually-output" data-action="mo" data-target="o-chon-han"></button><button class="nen-nho" title="Chuyển sang Nhờ người khác" data-id="manh-slide-dns-sang-nho" data-feature="actually-output" data-action="thong-bao" data-message="Đã chuyển sang ô Nhờ người khác"></button></div></div>
+</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="khu-da-xong" data-id="khu-da-xong" data-feature="actually-output">
+    <button class="khu-da-xong-dau" data-id="nut-mo-da-xong" data-feature="actually-output" data-action="bat-tat" data-target="khu-da-xong-noi-dung">
+      <span class="chip chip-xanh">✓ 3</span><h3>Những việc đã xong</h3><span class="nho">Bấm để mở · kéo lên lại hoặc Hoàn lại</span><span>▾</span>
+    </button>
+    <div data-id="khu-da-xong-noi-dung" data-feature="actually-output" hidden>
+  <div class="dong-xong" draggable="true" data-id="xong-1" data-feature="actually-output">
+    <input type="checkbox" class="o-tick" checked data-id="xong-1-tick" data-feature="actually-output">
+    <span class="ten">Gửi kế hoạch đầu tháng Mr.Eco</span><span class="chip an-dt">từ Quan trọng</span>
+    <button class="nut-nho" data-id="xong-1-hoan-lai" data-feature="actually-output" data-action="thong-bao" data-message="Đã trả “Gửi kế hoạch đầu tháng Mr.Eco” về ô Quan trọng">↩ Hoàn lại</button>
+  </div>
+  <div class="dong-xong" draggable="true" data-id="xong-2" data-feature="actually-output">
+    <input type="checkbox" class="o-tick" checked data-id="xong-2-tick" data-feature="actually-output">
+    <span class="ten">Ôn xong chương DNS</span><span class="chip an-dt">từ Không quan trọng lắm</span>
+    <button class="nut-nho" data-id="xong-2-hoan-lai" data-feature="actually-output" data-action="thong-bao" data-message="Đã trả “Ôn xong chương DNS” về ô Không quan trọng lắm">↩ Hoàn lại</button>
+  </div>
+  <div class="dong-xong" draggable="true" data-id="xong-3" data-feature="actually-output">
+    <input type="checkbox" class="o-tick" checked data-id="xong-3-tick" data-feature="actually-output">
+    <span class="ten">Đăng ký lớp Rust buổi tối</span><span class="chip an-dt">từ Deadline</span>
+    <button class="nut-nho" data-id="xong-3-hoan-lai" data-feature="actually-output" data-action="thong-bao" data-message="Đã trả “Đăng ký lớp Rust buổi tối” về ô Deadline">↩ Hoàn lại</button>
+  </div></div>
+  </section>
+</div>
+</section>
+
+<section data-page data-id="trang-pomodoro" data-feature="pomodoro" hidden>
+<div class="trang">
+  <div class="tieu-de-trang" data-id="pomo-tieu-de" data-feature="pomodoro">
+    <div><h1>Pomodoro</h1><p class="mo-ta">10 phút chuẩn bị để chia nhỏ việc, rồi 25 phút làm · 5 phút nghỉ.</p></div>
+  </div>
+
+  <div class="dai dai-thuong" data-id="dai-phan-thuong" data-feature="pomodoro cai-dat">
+    <span class="bieu">🎁</span>
+    <div class="gian">Xong hết hôm nay để nhận: <b>Tối nay chơi game 1 tiếng, không áy náy</b></div>
+    <span class="chip" style="background:var(--be-mat)">2/6 việc</span>
+  </div>
+
+  <section class="the" data-id="khu-dong-ho" data-feature="pomodoro">
+    <div class="pomo-dong-ho">
+      <div class="vong-dong-ho" data-id="dong-ho-tron" data-feature="pomodoro">
+        <svg viewBox="0 0 280 280"><circle class="vong-nen" cx="140" cy="140" r="120"/><circle class="vong-chay" cx="140" cy="140" r="120" stroke-dasharray="754.0" stroke-dashoffset="316.7"/></svg>
+        <div class="vong-giua"><span class="phien-chip">Làm · phiên 3/4</span><span class="so-lon">10:30</span><span class="nho" style="margin-top:6px">còn lại</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <div data-id="viec-dang-lam" data-feature="pomodoro"><span class="nho">Đang làm</span><h2 style="font-size:22px">Viết mục 3.2 Đặc tả use case</h2></div>
+        <div class="cac-phien" data-id="chinh-thoi-luong" data-feature="pomodoro">
+          <div class="phien"><span class="nhan-o">Chuẩn bị</span><div class="phien-so"><input value="10" data-id="tl-chuan-bi" data-feature="pomodoro"><span class="nho">phút</span></div></div>
+          <div class="phien dang-chay"><span class="nhan-o">Làm</span><div class="phien-so"><input value="25" data-id="tl-lam" data-feature="pomodoro"><span class="nho">phút</span></div></div>
+          <div class="phien"><span class="nhan-o">Nghỉ</span><div class="phien-so"><input value="5" data-id="tl-nghi" data-feature="pomodoro"><span class="nho">phút</span></div></div>
+        </div>
+        <div class="hang">
+          <div class="chon-che-do" data-id="chon-che-do" data-feature="pomodoro">
+            <label><input type="radio" name="che-do" checked data-id="che-do-lien-mach" data-feature="pomodoro"><span>Liền mạch</span></label>
+            <label><input type="radio" name="che-do" data-id="che-do-ngat-quang" data-feature="pomodoro"><span>Ngắt quãng</span></label>
+          </div>
+          <span class="nho">Tự chạy 4 phiên theo thứ tự danh sách, tự đổ chuông.</span>
+        </div>
+        <div class="hang">
+          <button class="nut-phu" data-id="nut-quay-lai" data-feature="pomodoro" data-action="thong-bao" data-message="Đã quay lại đầu phiên">↺ Quay lại</button>
+          <button class="nut" data-id="nut-chay" data-feature="pomodoro" data-action="thong-bao" data-message="Bắt đầu chạy">▶ Chạy</button>
+          <button class="nut-phu" data-id="nut-tam-dung" data-feature="pomodoro" data-action="thong-bao" data-message="Đã tạm dừng">⏸ Tạm dừng</button>
+        </div>
+        <div class="bo-dem" data-id="bo-dem-phien" data-feature="pomodoro">
+          <div class="cac-cham"><span class="xong"></span><span class="xong"></span><span></span><span></span></div>
+          <span><b>Hôm nay: 2/4 phiên</b> · 50 phút tập trung</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="the" data-id="danh-sach-viec-nho" data-feature="pomodoro">
+    <div class="the-tieu-de">
+      <h2>Việc nhỏ hôm nay</h2>
+      <button class="nut-phu" data-id="nut-undo" data-feature="pomodoro" data-action="thong-bao" data-message="Đã hoàn tác lần tick gần nhất">↶ Undo</button>
+    </div>
+    <div class="hang" style="flex-wrap:nowrap;margin-bottom:8px">
+      <input class="o-dien" placeholder="Gõ việc nhỏ rồi Enter, ví dụ: Viết mục 3.3" data-id="o-them-viec-nho" data-feature="pomodoro">
+      <button class="nut" data-id="nut-them-viec-nho" data-feature="pomodoro" data-action="thong-bao" data-message="Đã thêm việc nhỏ">Thêm</button>
+    </div>
+    <p class="nho an-dt" style="margin-bottom:4px">Kéo ⋮⋮ để sắp thứ tự. Chế độ Liền mạch chạy từ trên xuống.</p>
+    
+  <div class="dong-viec-nho da-xong" draggable="true" data-id="vn-1" data-feature="pomodoro">
+    <span class="tay-nam">⋮⋮</span><span class="so-thu-tu">1</span>
+    <input type="checkbox" class="o-tick" checked data-id="vn-1-tick" data-feature="pomodoro">
+    <span class="ten">Đọc lại góp ý của cô cho chương 3</span>
+    <span class="len-xuong"><button class="nut-icon" data-id="vn-1-len" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa lên trên">↑</button><button class="nut-icon" data-id="vn-1-xuong" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa xuống dưới">↓</button></span>
+    <button class="nut-icon" data-id="vn-1-them" data-feature="pomodoro" data-action="mo" data-target="o-viec-nho">…</button>
+  </div>
+  <div class="dong-viec-nho da-xong" draggable="true" data-id="vn-2" data-feature="pomodoro">
+    <span class="tay-nam">⋮⋮</span><span class="so-thu-tu">2</span>
+    <input type="checkbox" class="o-tick" checked data-id="vn-2-tick" data-feature="pomodoro">
+    <span class="ten">Vẽ lại DFD mức 1</span>
+    <span class="len-xuong"><button class="nut-icon" data-id="vn-2-len" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa lên trên">↑</button><button class="nut-icon" data-id="vn-2-xuong" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa xuống dưới">↓</button></span>
+    <button class="nut-icon" data-id="vn-2-them" data-feature="pomodoro" data-action="mo" data-target="o-viec-nho">…</button>
+  </div>
+  <div class="dong-viec-nho dang-lam" draggable="true" data-id="vn-3" data-feature="pomodoro">
+    <span class="tay-nam">⋮⋮</span><span class="so-thu-tu">3</span>
+    <input type="checkbox" class="o-tick"  data-id="vn-3-tick" data-feature="pomodoro">
+    <span class="ten">Viết mục 3.2 Đặc tả use case</span><span class="chip chip-xanh">▶ đang làm</span>
+    <span class="len-xuong"><button class="nut-icon" data-id="vn-3-len" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa lên trên">↑</button><button class="nut-icon" data-id="vn-3-xuong" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa xuống dưới">↓</button></span>
+    <button class="nut-icon" data-id="vn-3-them" data-feature="pomodoro" data-action="mo" data-target="o-viec-nho">…</button>
+  </div>
+  <div class="dong-viec-nho" draggable="true" data-id="vn-4" data-feature="pomodoro">
+    <span class="tay-nam">⋮⋮</span><span class="so-thu-tu">4</span>
+    <input type="checkbox" class="o-tick"  data-id="vn-4-tick" data-feature="pomodoro">
+    <span class="ten">Kiểm tra chính tả + xuất PDF</span>
+    <span class="len-xuong"><button class="nut-icon" data-id="vn-4-len" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa lên trên">↑</button><button class="nut-icon" data-id="vn-4-xuong" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa xuống dưới">↓</button></span>
+    <button class="nut-icon" data-id="vn-4-them" data-feature="pomodoro" data-action="mo" data-target="o-viec-nho">…</button>
+  </div>
+  <div class="dong-viec-nho" draggable="true" data-id="vn-5" data-feature="pomodoro">
+    <span class="tay-nam">⋮⋮</span><span class="so-thu-tu">5</span>
+    <input type="checkbox" class="o-tick"  data-id="vn-5-tick" data-feature="pomodoro">
+    <span class="ten">Quét nhà</span><span class="chip" title="Lặp lại hằng ngày">🔁 hằng ngày</span>
+    <span class="len-xuong"><button class="nut-icon" data-id="vn-5-len" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa lên trên">↑</button><button class="nut-icon" data-id="vn-5-xuong" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa xuống dưới">↓</button></span>
+    <button class="nut-icon" data-id="vn-5-them" data-feature="pomodoro" data-action="mo" data-target="o-viec-nho">…</button>
+  </div>
+  <div class="dong-viec-nho" draggable="true" data-id="vn-6" data-feature="pomodoro">
+    <span class="tay-nam">⋮⋮</span><span class="so-thu-tu">6</span>
+    <input type="checkbox" class="o-tick"  data-id="vn-6-tick" data-feature="pomodoro">
+    <span class="ten">Dọn bàn học</span><span class="chip" title="Lặp lại hằng ngày">🔁 hằng ngày</span>
+    <span class="len-xuong"><button class="nut-icon" data-id="vn-6-len" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa lên trên">↑</button><button class="nut-icon" data-id="vn-6-xuong" data-feature="pomodoro" data-action="thong-bao" data-message="Đã đưa xuống dưới">↓</button></span>
+    <button class="nut-icon" data-id="vn-6-them" data-feature="pomodoro" data-action="mo" data-target="o-viec-nho">…</button>
+  </div>
+  </section>
+</div>
+</section>
+
+<section data-page data-id="trang-tkb-nhap" data-menu="trang-tkb-xem" data-feature="thoi-khoa-bieu" hidden>
+<div class="trang">
+  <div class="buoc" data-id="buoc-tkb-1" data-feature="thoi-khoa-bieu"><span class="dang"><b>1</b>Nhập dữ liệu</span><i></i><span class=""><b>2</b>Rà soát & chỉnh sửa</span><i></i><span class=""><b>3</b>Xem lịch</span></div>
+  <div class="tieu-de-trang"><div><h1>Nhập thời khóa biểu</h1><p class="mo-ta">Đưa lịch học vào bằng file, bằng ảnh chụp, hoặc tự gõ tay.</p></div></div>
+  <div class="lua-chon-nhap" data-id="lua-chon-nhap" data-feature="thoi-khoa-bieu">
+    <div class="the" data-id="nhap-file" data-feature="thoi-khoa-bieu">
+      <div class="bieu-lon">📄</div><h2>Tải file lịch</h2><p class="mo-ta">File Excel hoặc file lịch xuất từ trang đào tạo.</p>
+      <div class="vung-tha-file">Kéo file vào đây<br><span class="nho">.xlsx · .csv · .ics</span></div>
+      <button class="nut" data-id="nut-chon-file" data-feature="thoi-khoa-bieu" data-action="chuyen-trang" data-target="trang-tkb-sua">Chọn file</button>
+    </div>
+    <div class="the" data-id="nhap-anh" data-feature="thoi-khoa-bieu">
+      <div class="bieu-lon">📷</div><h2>Tải ảnh chụp</h2><p class="mo-ta">Chụp màn hình thời khóa biểu, app tự đọc chữ trong ảnh.</p>
+      <div class="vung-tha-file">Kéo ảnh vào đây<br><span class="nho">.png · .jpg</span></div>
+      <button class="nut" data-id="nut-chon-anh" data-feature="thoi-khoa-bieu" data-action="chuyen-trang" data-target="trang-tkb-sua">Chọn ảnh</button>
+    </div>
+    <div class="the" data-id="nhap-tay" data-feature="thoi-khoa-bieu">
+      <div class="bieu-lon">⌨</div><h2>Tự nhập tay</h2><p class="mo-ta">Bỏ qua bước đọc file, vào thẳng màn hình chỉnh sửa để gõ từng buổi.</p>
+      <div style="flex:1"></div>
+      <button class="nut-phu" data-id="nut-tu-nhap-tay" data-feature="thoi-khoa-bieu" data-action="chuyen-trang" data-target="trang-tkb-sua">Tự nhập tay →</button>
+    </div>
+  </div>
+</div>
+</section>
+
+<section data-page data-id="trang-tkb-sua" data-menu="trang-tkb-xem" data-feature="thoi-khoa-bieu" hidden>
+<div class="trang">
+  <div class="buoc" data-id="buoc-tkb-2" data-feature="thoi-khoa-bieu"><span class="xong"><b>✓</b>Nhập dữ liệu</span><i></i><span class="dang"><b>2</b>Rà soát & chỉnh sửa</span><i></i><span class=""><b>3</b>Xem lịch</span></div>
+  <div class="tieu-de-trang">
+    <div><h1>Rà soát & chỉnh sửa</h1><p class="mo-ta">Kiểm tra lại chỗ app đọc sai, thêm hoặc sửa sự kiện. Giờ ghi dạng 24h.</p></div>
+    <div class="hang">
+      <button class="nut-phu" data-id="nut-nhap-lai-lich" data-feature="thoi-khoa-bieu" data-action="chuyen-trang" data-target="trang-tkb-nhap">⟲ Nhập lại lịch</button>
+      <button class="nut" data-id="nut-xong-xem-lich" data-feature="thoi-khoa-bieu" data-action="chuyen-trang" data-target="trang-tkb-xem">Xong → Xem lịch</button>
+    </div>
+  </div>
+  <div class="sua-bo-cuc">
+    <section class="the" data-id="bang-su-kien" data-feature="thoi-khoa-bieu">
+      <div class="the-tieu-de"><h2>Sự kiện trong tuần <span class="chip">14</span></h2><button class="nut" data-id="nut-them-su-kien" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">+ Thêm sự kiện</button></div>
+      <div class="bang-cuon"><table class="bang"><thead><tr><th>Thứ</th><th>Bắt đầu</th><th>Kết thúc</th><th>Đầu việc</th><th>Ghi chú</th><th></th></tr></thead><tbody>
+  <tr data-id="sk-0" data-feature="thoi-khoa-bieu">
+    <td><b>Thứ 2</b></td><td>07:00</td><td>09:30</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-1"></span>Mạng máy tính</span></td>
+    <td class="nho">G3.201</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-0-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-0-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-1" data-feature="thoi-khoa-bieu">
+    <td><b>Thứ 2</b></td><td>13:00</td><td>15:30</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-7"></span>Học máy</span></td>
+    <td class="nho">Lab A</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-1-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-1-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-2" data-feature="thoi-khoa-bieu">
+    <td><b>Thứ 3</b></td><td>07:00</td><td>09:30</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-2"></span>PT&TK hệ thống</span></td>
+    <td class="nho">G2.104</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-2-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-2-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-3" data-feature="thoi-khoa-bieu lo-trinh">
+    <td><b>Thứ 3</b></td><td>13:00</td><td>15:00</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-6"></span>🧭 Học AWS</span></td>
+    <td class="nho">tự xếp từ Lộ trình</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-3-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-3-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-4" data-feature="thoi-khoa-bieu lo-trinh">
+    <td><b>Thứ 4</b></td><td>07:00</td><td>09:00</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-5"></span>🧭 NCKH thủy sản</span></td>
+    <td class="nho">tự xếp từ Lộ trình</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-4-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-4-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-5" data-feature="thoi-khoa-bieu">
+    <td><b>Thứ 4</b></td><td>09:45</td><td>11:35</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-3"></span>Phát triển ứng dụng Web</span></td>
+    <td class="nho">Lab B</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-5-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-5-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-6" data-feature="thoi-khoa-bieu">
+    <td><b>Thứ 4</b></td><td>14:00</td><td>16:30</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-8"></span>Mr.Eco</span></td>
+    <td class="nho">Online</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-6-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-6-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-7" data-feature="thoi-khoa-bieu">
+    <td><b>Thứ 5</b></td><td>07:00</td><td>09:30</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-4"></span>An ninh mạng</span></td>
+    <td class="nho">G3.305</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-7-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-7-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-8" data-feature="thoi-khoa-bieu">
+    <td><b>Thứ 5</b></td><td>15:00</td><td>17:30</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-1"></span>Mạng máy tính</span></td>
+    <td class="nho">Lab C · thực hành</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-8-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-8-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-9" data-feature="thoi-khoa-bieu">
+    <td><b>Thứ 6</b></td><td>08:00</td><td>11:00</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-5"></span>NCKH thủy sản</span></td>
+    <td class="nho">Phòng thầy</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-9-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-9-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-10" data-feature="thoi-khoa-bieu lo-trinh">
+    <td><b>Thứ 6</b></td><td>13:00</td><td>15:00</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-5"></span>🧭 NCKH thủy sản</span></td>
+    <td class="nho">tự xếp từ Lộ trình</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-10-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-10-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-11" data-feature="thoi-khoa-bieu lo-trinh">
+    <td><b>Thứ 7</b></td><td>08:00</td><td>10:00</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-6"></span>🧭 Học AWS</span></td>
+    <td class="nho">tự xếp từ Lộ trình</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-11-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-11-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-12" data-feature="thoi-khoa-bieu lo-trinh">
+    <td><b>Thứ 7</b></td><td>13:00</td><td>15:00</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-5"></span>🧭 NCKH thủy sản</span></td>
+    <td class="nho">tự xếp từ Lộ trình</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-12-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-12-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr>
+  <tr data-id="sk-13" data-feature="thoi-khoa-bieu lo-trinh">
+    <td><b>Chủ Nhật</b></td><td>14:00</td><td>16:00</td>
+    <td><span class="hang" style="gap:8px"><span class="cham dm-9"></span>🧭 Tiếng Anh giao tiếp</span></td>
+    <td class="nho">tự xếp từ Lộ trình</td>
+    <td style="text-align:right;white-space:nowrap"><button class="nut-icon" data-id="sk-13-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-su-kien">✎</button><button class="nut-icon" data-id="sk-13-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa sự kiện">🗑</button></td>
+  </tr></tbody></table></div>
+    </section>
+    <aside class="the" data-id="danh-muc-dau-viec" data-feature="thoi-khoa-bieu">
+      <div class="the-tieu-de"><h2>Danh mục đầu việc</h2></div>
+      <div class="nhom-o" style="gap:8px;margin-bottom:12px">
+        <input class="o-dien" placeholder="Tên đầu việc mới, ví dụ: Học Rust" data-id="o-ten-dau-viec" data-feature="thoi-khoa-bieu">
+        <div class="mau-chon" data-id="dv-moi-mau" data-feature="thoi-khoa-bieu"><button class="dm-1" data-id="dv-moi-mau-1" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-2" data-id="dv-moi-mau-2" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-3" data-id="dv-moi-mau-3" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-4 dang-chon" data-id="dv-moi-mau-4" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-5" data-id="dv-moi-mau-5" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-6" data-id="dv-moi-mau-6" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-7" data-id="dv-moi-mau-7" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-8" data-id="dv-moi-mau-8" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-9" data-id="dv-moi-mau-9" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button></div>
+        <button class="nut-phu" data-id="nut-them-dau-viec" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã thêm đầu việc">+ Thêm đầu việc</button>
+      </div>
+      <div class="dong-danh-muc" data-id="dm-dong-1" data-feature="thoi-khoa-bieu"><span class="cham dm-1" style="width:16px;height:16px;border-radius:5px"></span><span class="ten">Mạng máy tính</span><button class="nut-icon" data-id="dm-1-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-danh-muc">✎</button></div><div class="dong-danh-muc" data-id="dm-dong-2" data-feature="thoi-khoa-bieu"><span class="cham dm-2" style="width:16px;height:16px;border-radius:5px"></span><span class="ten">PT&TK hệ thống</span><button class="nut-icon" data-id="dm-2-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-danh-muc">✎</button></div><div class="dong-danh-muc" data-id="dm-dong-3" data-feature="thoi-khoa-bieu"><span class="cham dm-3" style="width:16px;height:16px;border-radius:5px"></span><span class="ten">Phát triển ứng dụng Web</span><button class="nut-icon" data-id="dm-3-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-danh-muc">✎</button></div><div class="dong-danh-muc" data-id="dm-dong-4" data-feature="thoi-khoa-bieu"><span class="cham dm-4" style="width:16px;height:16px;border-radius:5px"></span><span class="ten">An ninh mạng</span><button class="nut-icon" data-id="dm-4-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-danh-muc">✎</button></div><div class="dong-danh-muc" data-id="dm-dong-5" data-feature="thoi-khoa-bieu"><span class="cham dm-5" style="width:16px;height:16px;border-radius:5px"></span><span class="ten">NCKH thủy sản</span><button class="nut-icon" data-id="dm-5-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-danh-muc">✎</button></div><div class="dong-danh-muc" data-id="dm-dong-6" data-feature="thoi-khoa-bieu"><span class="cham dm-6" style="width:16px;height:16px;border-radius:5px"></span><span class="ten">Học AWS</span><button class="nut-icon" data-id="dm-6-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-danh-muc">✎</button></div><div class="dong-danh-muc" data-id="dm-dong-7" data-feature="thoi-khoa-bieu"><span class="cham dm-7" style="width:16px;height:16px;border-radius:5px"></span><span class="ten">Học máy</span><button class="nut-icon" data-id="dm-7-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-danh-muc">✎</button></div><div class="dong-danh-muc" data-id="dm-dong-8" data-feature="thoi-khoa-bieu"><span class="cham dm-8" style="width:16px;height:16px;border-radius:5px"></span><span class="ten">Mr.Eco</span><button class="nut-icon" data-id="dm-8-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-danh-muc">✎</button></div><div class="dong-danh-muc" data-id="dm-dong-9" data-feature="thoi-khoa-bieu"><span class="cham dm-9" style="width:16px;height:16px;border-radius:5px"></span><span class="ten">Tiếng Anh giao tiếp</span><button class="nut-icon" data-id="dm-9-sua" data-feature="thoi-khoa-bieu" data-action="mo" data-target="o-danh-muc">✎</button></div>
+    </aside>
+  </div>
+</div>
+</section>
+
+<section data-page data-id="trang-tkb-xem" data-feature="thoi-khoa-bieu" hidden>
+<div class="trang">
+  <div class="tieu-de-trang">
+    <div><h1>Thời khóa biểu tuần</h1><p class="mo-ta">Lịch lặp lại mỗi tuần. Muốn đổi gì thì bấm Chỉnh sửa.</p></div>
+    <button class="nut-phu" data-id="nut-chinh-sua-tkb" data-feature="thoi-khoa-bieu" data-action="chuyen-trang" data-target="trang-tkb-sua">✎ Chỉnh sửa thời khóa biểu</button>
+  </div>
+  <div class="chu-giai" data-id="chu-giai-lich" data-feature="thoi-khoa-bieu">
+    <span><span class="cham" style="background:var(--buoi-sang);border:1px solid var(--vien-dam)"></span>Sáng 07:00–11:35</span>
+    <span><span class="cham" style="background:var(--buoi-chieu);border:1px solid var(--vien-dam)"></span>Chiều 13:00–17:30</span>
+    <span><span class="cham" style="background:var(--buoi-toi);border:1px solid var(--vien-dam)"></span>Tối 18:30–21:00 (trống)</span>
+    <span>🧭 viền đứt = app tự xếp từ Lộ trình</span>
+  </div>
+  <div class="lich" data-id="luoi-lich-tuan" data-feature="thoi-khoa-bieu"><div class="lich-cuon"><div class="lich-trong"><div class="lich-dau"><div>Buổi</div><div>Giờ</div><div>Thứ 2 · 14/12</div><div>Thứ 3 · 15/12</div><div class="hom-nay"><span>Thứ 4 · 16/12</span></div><div>Thứ 5 · 17/12</div><div>Thứ 6 · 18/12</div><div>Thứ 7 · 19/12</div><div>Chủ Nhật · 20/12</div></div><div class="lich-buoi buoi-sang" data-id="buoi-sang" data-feature="thoi-khoa-bieu"><div class="ten-buoi">Sáng<small>07:00–11:35</small></div><div class="truc-gio" style="height:316px"><span class="dau" style="top:3px">07:00</span><span style="top:69px">08:00</span><span style="top:138px">09:00</span><span style="top:207px">10:00</span><span style="top:276px">11:00</span></div><div class="cot-ngay" style="height:316px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich dm-1" style="top:0px;height:170px" data-id="khoi-sang-0-0" data-feature="thoi-khoa-bieu"><b>Mạng máy tính</b>07:00–09:30 · G3.201</div></div><div class="cot-ngay" style="height:316px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich dm-2" style="top:0px;height:170px" data-id="khoi-sang-1-1" data-feature="thoi-khoa-bieu"><b>PT&TK hệ thống</b>07:00–09:30 · G2.104</div></div><div class="cot-ngay hom-nay" style="height:316px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich dm-3" style="top:190px;height:123px" data-id="khoi-sang-2-2" data-feature="thoi-khoa-bieu"><b>Phát triển ứng dụng Web</b>09:45–11:35 · Lab B</div><div class="khoi-lich lo-trinh dm-5" style="top:0px;height:135px" data-id="khoi-sang-2-11" data-feature="thoi-khoa-bieu lo-trinh"><b>🧭 NCKH thủy sản</b>07:00–09:00 · tự xếp</div></div><div class="cot-ngay" style="height:316px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich dm-4" style="top:0px;height:170px" data-id="khoi-sang-3-3" data-feature="thoi-khoa-bieu"><b>An ninh mạng</b>07:00–09:30 · G3.305</div></div><div class="cot-ngay" style="height:316px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich dm-5" style="top:69px;height:204px" data-id="khoi-sang-4-4" data-feature="thoi-khoa-bieu"><b>NCKH thủy sản</b>08:00–11:00 · Phòng thầy</div></div><div class="cot-ngay" style="height:316px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich lo-trinh dm-6" style="top:69px;height:135px" data-id="khoi-sang-5-5" data-feature="thoi-khoa-bieu lo-trinh"><b>🧭 Học AWS</b>08:00–10:00 · tự xếp</div></div><div class="cot-ngay" style="height:316px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div></div></div><div class="lich-buoi buoi-chieu" data-id="buoi-chieu" data-feature="thoi-khoa-bieu"><div class="ten-buoi">Chiều<small>13:00–17:30</small></div><div class="truc-gio" style="height:310px"><span class="dau" style="top:3px">13:00</span><span style="top:69px">14:00</span><span style="top:138px">15:00</span><span style="top:207px">16:00</span><span style="top:276px">17:00</span></div><div class="cot-ngay" style="height:310px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich dm-7" style="top:0px;height:170px" data-id="khoi-chieu-0-6" data-feature="thoi-khoa-bieu"><b>Học máy</b>13:00–15:30 · Lab A</div></div><div class="cot-ngay" style="height:310px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich lo-trinh dm-6" style="top:0px;height:135px" data-id="khoi-chieu-1-7" data-feature="thoi-khoa-bieu lo-trinh"><b>🧭 Học AWS</b>13:00–15:00 · tự xếp</div></div><div class="cot-ngay hom-nay" style="height:310px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich dm-8" style="top:69px;height:170px" data-id="khoi-chieu-2-8" data-feature="thoi-khoa-bieu"><b>Mr.Eco</b>14:00–16:30 · Online</div></div><div class="cot-ngay" style="height:310px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich dm-1" style="top:138px;height:170px" data-id="khoi-chieu-3-9" data-feature="thoi-khoa-bieu"><b>Mạng máy tính</b>15:00–17:30 · Lab C · thực hành</div></div><div class="cot-ngay" style="height:310px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich lo-trinh dm-5" style="top:0px;height:135px" data-id="khoi-chieu-4-12" data-feature="thoi-khoa-bieu lo-trinh"><b>🧭 NCKH thủy sản</b>13:00–15:00 · tự xếp</div></div><div class="cot-ngay" style="height:310px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich lo-trinh dm-5" style="top:0px;height:135px" data-id="khoi-chieu-5-13" data-feature="thoi-khoa-bieu lo-trinh"><b>🧭 NCKH thủy sản</b>13:00–15:00 · tự xếp</div></div><div class="cot-ngay" style="height:310px"><div class="ke" style="top:69px"></div><div class="ke" style="top:138px"></div><div class="ke" style="top:207px"></div><div class="ke" style="top:276px"></div><div class="khoi-lich lo-trinh dm-9" style="top:69px;height:135px" data-id="khoi-chieu-6-10" data-feature="thoi-khoa-bieu lo-trinh"><b>🧭 Tiếng Anh giao tiếp</b>14:00–16:00 · tự xếp</div></div></div><div class="lich-buoi buoi-toi buoi-thu-gon" data-id="buoi-toi" data-feature="thoi-khoa-bieu"><div class="ten-buoi">Tối <small>18:30–21:00</small></div><div class="truc-gio"></div><div class="cot-ngay"></div><div class="cot-ngay"></div><div class="cot-ngay hom-nay"></div><div class="cot-ngay"></div><div class="cot-ngay"></div><div class="cot-ngay"></div><div class="cot-ngay"></div></div></div></div></div>
+</div>
+</section>
+
+<section data-page data-id="trang-lo-trinh" data-feature="lo-trinh" hidden>
+<div class="trang">
+  <div class="tieu-de-trang">
+    <div><h1>Lộ trình dài hạn</h1><p class="mo-ta">Những việc không có quái vật Deadline. App tự tìm ô trống trong thời khóa biểu để ép tiến độ mỗi tuần.</p></div>
+    <button class="nut" data-id="nut-them-lo-trinh" data-feature="lo-trinh" data-action="mo" data-target="o-them-lo-trinh">+ Thêm việc dài hạn</button>
+  </div>
+  <div class="lo-trinh-bo-cuc">
+    <div class="luoi" data-id="danh-sach-lo-trinh" data-feature="lo-trinh">
+      <div class="the the-lo-trinh" data-id="lt-aws" data-feature="lo-trinh">
+        <div class="bieu-lon dm-6">☁</div>
+        <div class="noi">
+          <div class="hang-gian"><h2>Học AWS</h2><button class="nut-icon" data-id="lt-aws-sua" data-feature="lo-trinh" data-action="mo" data-target="o-them-lo-trinh">✎</button></div>
+          <div class="hang nho"><span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i class=""></i></span> <b class="chu-dm-6">Quan trọng</b> · 2 buổi/tuần · 120 phút/buổi</div>
+          <div class="cac-buoi-xep"><span class="buoi-xep">🧭 Thứ 3 · 13:00–15:00</span><span class="buoi-xep">🧭 Thứ 7 · 08:00–10:00</span></div>
+        </div>
+      </div>
+      <div class="the the-lo-trinh" data-id="lt-tieng-anh" data-feature="lo-trinh">
+        <div class="bieu-lon dm-9">Aa</div>
+        <div class="noi">
+          <div class="hang-gian"><h2>Tiếng Anh giao tiếp</h2><button class="nut-icon" data-id="lt-tieng-anh-sua" data-feature="lo-trinh" data-action="mo" data-target="o-them-lo-trinh">✎</button></div>
+          <div class="hang nho"><span class="muc-uu-tien"><i class="bat"></i><i class=""></i><i class=""></i></span> <b class="chu-dm-9">Ít quan trọng</b> · 1 buổi/tuần · 120 phút/buổi</div>
+          <div class="cac-buoi-xep"><span class="buoi-xep">🧭 Chủ Nhật · 14:00–16:00</span></div>
+        </div>
+      </div>
+      <div class="the the-lo-trinh" data-id="lt-nckh" data-feature="lo-trinh">
+        <div class="bieu-lon dm-5">🐟</div>
+        <div class="noi">
+          <div class="hang-gian"><h2>Viết bài báo NCKH thủy sản</h2><button class="nut-icon" data-id="lt-nckh-sua" data-feature="lo-trinh" data-action="mo" data-target="o-them-lo-trinh">✎</button></div>
+          <div class="hang nho"><span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i class="bat"></i></span> <b class="chu-dm-5">Rất quan trọng</b> · 3 buổi/tuần · 120 phút/buổi</div>
+          <div class="cac-buoi-xep"><span class="buoi-xep">🧭 Thứ 4 · 07:00–09:00</span><span class="buoi-xep">🧭 Thứ 6 · 13:00–15:00</span><span class="buoi-xep">🧭 Thứ 7 · 13:00–15:00</span></div>
+        </div>
+      </div>
+    </div>
+    <aside class="the" data-id="quy-gio-trong" data-feature="lo-trinh">
+      <h3>Quỹ giờ trong tuần</h3>
+      <p class="nho" style="margin:4px 0 12px">Tính trên buổi Sáng, Chiều, Tối.</p>
+      <div class="thanh-quy-gio"><span class="dm-1" style="width:24.5%"></span><span class="dm-6" style="width:14.8%"></span></div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;font-size:13.5px">
+        <div class="hang-gian"><span class="hang" style="gap:7px"><span class="cham dm-1"></span>Lịch cố định</span><b>19g 50p</b></div>
+        <div class="hang-gian"><span class="hang" style="gap:7px"><span class="cham dm-6"></span>Lộ trình đã xếp</span><b>12g</b></div>
+        <div class="hang-gian"><span class="hang" style="gap:7px"><span class="cham" style="background:var(--be-mat-2);border:1px solid var(--vien-dam)"></span>Còn trống</span><b>49g 15p</b></div>
+      </div>
+      <div class="canh-bao-full" style="margin-top:14px" data-id="vi-du-full" data-feature="lo-trinh">⚠ Khi hết ô trống, app báo: “Lịch của bạn đã full”
+      </div>
+      <button class="nut-nho" style="margin-top:8px" data-id="nut-mo-rong-gio" data-feature="lo-trinh cai-dat" data-action="chuyen-trang" data-target="trang-cai-dat">Bật Buổi khuya trong Cài đặt →</button>
+      <hr style="border:0;border-top:1px solid var(--vien);margin:16px 0">
+      <h3 style="margin-bottom:8px">Mức ưu tiên</h3>
+      <div class="nho" style="display:flex;flex-direction:column;gap:6px">
+        <span class="hang"><span class="muc-uu-tien"><i class="bat"></i><i class=""></i><i class=""></i></span> Ít quan trọng · 1 buổi/tuần</span>
+        <span class="hang"><span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i class=""></i></span> Quan trọng · 2 buổi/tuần</span>
+        <span class="hang"><span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i class="bat"></i></span> Rất quan trọng · 3 buổi/tuần</span>
+      </div>
+    </aside>
+  </div>
+</div>
+</section>
+
+<section data-page data-id="trang-muc-tieu" data-feature="muc-tieu" hidden>
+<div class="trang">
+  <div class="tieu-de-trang">
+    <div><h1>Mục tiêu</h1><p class="mo-ta">Năm → 3 tháng → tuần. Mục tiêu tuần bấm một cái là thành việc cụ thể.</p></div>
+    <button class="nut" data-id="nut-them-muc-tieu-nam" data-feature="muc-tieu" data-action="mo" data-target="o-them-muc-tieu">+ Mục tiêu năm</button>
+  </div>
+  <div class="cay" data-id="cay-muc-tieu" data-feature="muc-tieu">
+<details class="muc-nam" open data-id="mt-nam-devops" data-feature="muc-tieu">
+  <summary class="dong-muc-tieu"><span class="mui-ten">▶</span><input type="checkbox" class="o-tick" data-id="mt-nam-devops-tick" data-feature="muc-tieu"><span class="tang tang-nam">1 năm</span><span class="ten">Được biết tới như dân System · DevOps · Security, có suất thực tập hè 2027</span>
+    <button class="nut-icon" title="Thêm mục tiêu 3 tháng" data-id="mt-nam-devops-them" data-feature="muc-tieu" data-action="mo" data-target="o-them-muc-tieu">＋</button></summary>
+  <div class="con">
+  <details open data-id="mt-quy-aws" data-feature="muc-tieu">
+    <summary class="dong-muc-tieu"><span class="mui-ten">▶</span><input type="checkbox" class="o-tick"  data-id="mt-quy-aws-tick" data-feature="muc-tieu"><span class="tang tang-quy">3 tháng</span><span class="ten">Deploy 2 project lên AWS cho portfolio (T1–T3/2027)</span>
+      <span class="tien-do-nho an-dt"><i><span style="width:33%"></span></i>33%</span>
+      <button class="nut-icon" title="Thêm mục tiêu tuần" data-id="mt-quy-aws-them" data-feature="muc-tieu" data-action="mo" data-target="o-them-muc-tieu">＋</button></summary>
+    <div class="con">
+  <div class="dong-muc-tieu dat" data-id="mt-tuan-vpc" data-feature="muc-tieu">
+    <input type="checkbox" class="o-tick" checked data-id="mt-tuan-vpc-tick" data-feature="muc-tieu"><span class="tang tang-tuan">Tuần</span><span class="ten">Dựng VPC + EC2 cho NovaMind bằng script</span>
+    <span class="nut-tat">
+      <button class="nut-nho" data-id="mt-tuan-vpc-sang-ao" data-feature="muc-tieu actually-output" data-action="thong-bao" data-message="Đã tạo việc ở Actually Output">→ Actually Output</button>
+      <button class="nut-nho" data-id="mt-tuan-vpc-sang-lt" data-feature="muc-tieu lo-trinh" data-action="mo" data-target="o-them-lo-trinh">→ Lộ trình</button>
+    </span>
+  </div>
+  <div class="dong-muc-tieu" data-id="mt-tuan-readme" data-feature="muc-tieu">
+    <input type="checkbox" class="o-tick"  data-id="mt-tuan-readme-tick" data-feature="muc-tieu"><span class="tang tang-tuan">Tuần</span><span class="ten">Viết README kiến trúc NovaMind</span>
+    <span class="nut-tat">
+      <button class="nut-nho" data-id="mt-tuan-readme-sang-ao" data-feature="muc-tieu actually-output" data-action="thong-bao" data-message="Đã tạo việc ở Actually Output">→ Actually Output</button>
+      <button class="nut-nho" data-id="mt-tuan-readme-sang-lt" data-feature="muc-tieu lo-trinh" data-action="mo" data-target="o-them-lo-trinh">→ Lộ trình</button>
+    </span>
+  </div>
+  <div class="dong-muc-tieu" data-id="mt-tuan-cicd" data-feature="muc-tieu">
+    <input type="checkbox" class="o-tick"  data-id="mt-tuan-cicd-tick" data-feature="muc-tieu"><span class="tang tang-tuan">Tuần</span><span class="ten">Có pipeline CI/CD chạy được lần đầu</span>
+    <span class="nut-tat">
+      <button class="nut-nho" data-id="mt-tuan-cicd-sang-ao" data-feature="muc-tieu actually-output" data-action="thong-bao" data-message="Đã tạo việc ở Actually Output">→ Actually Output</button>
+      <button class="nut-nho" data-id="mt-tuan-cicd-sang-lt" data-feature="muc-tieu lo-trinh" data-action="mo" data-target="o-them-lo-trinh">→ Lộ trình</button>
+    </span>
+  </div></div>
+  </details>
+  <details  data-id="mt-quy-linux" data-feature="muc-tieu">
+    <summary class="dong-muc-tieu"><span class="mui-ten">▶</span><input type="checkbox" class="o-tick"  data-id="mt-quy-linux-tick" data-feature="muc-tieu"><span class="tang tang-quy">3 tháng</span><span class="ten">Tự tin vận hành Linux server từ con số 0</span>
+      <span class="tien-do-nho an-dt"><i><span style="width:60%"></span></i>60%</span>
+      <button class="nut-icon" title="Thêm mục tiêu tuần" data-id="mt-quy-linux-them" data-feature="muc-tieu" data-action="mo" data-target="o-them-muc-tieu">＋</button></summary>
+    <div class="con">
+  <div class="dong-muc-tieu" data-id="mt-tuan-bash" data-feature="muc-tieu">
+    <input type="checkbox" class="o-tick"  data-id="mt-tuan-bash-tick" data-feature="muc-tieu"><span class="tang tang-tuan">Tuần</span><span class="ten">Xong bài tập bash scripting phần 2</span>
+    <span class="nut-tat">
+      <button class="nut-nho" data-id="mt-tuan-bash-sang-ao" data-feature="muc-tieu actually-output" data-action="thong-bao" data-message="Đã tạo việc ở Actually Output">→ Actually Output</button>
+      <button class="nut-nho" data-id="mt-tuan-bash-sang-lt" data-feature="muc-tieu lo-trinh" data-action="mo" data-target="o-them-lo-trinh">→ Lộ trình</button>
+    </span>
+  </div></div>
+  </details></div>
+</details>
+<details class="muc-nam"  data-id="mt-nam-nckh" data-feature="muc-tieu">
+  <summary class="dong-muc-tieu"><span class="mui-ten">▶</span><input type="checkbox" class="o-tick" data-id="mt-nam-nckh-tick" data-feature="muc-tieu"><span class="tang tang-nam">1 năm</span><span class="ten">Hoàn thành NCKH nuôi trồng thủy sản thông minh</span>
+    <button class="nut-icon" title="Thêm mục tiêu 3 tháng" data-id="mt-nam-nckh-them" data-feature="muc-tieu" data-action="mo" data-target="o-them-muc-tieu">＋</button></summary>
+  <div class="con">
+  <details  data-id="mt-quy-bai-bao" data-feature="muc-tieu">
+    <summary class="dong-muc-tieu"><span class="mui-ten">▶</span><input type="checkbox" class="o-tick"  data-id="mt-quy-bai-bao-tick" data-feature="muc-tieu"><span class="tang tang-quy">3 tháng</span><span class="ten">Hoàn thiện ontology OWL/SWRL + nộp bài báo</span>
+      <span class="tien-do-nho an-dt"><i><span style="width:45%"></span></i>45%</span>
+      <button class="nut-icon" title="Thêm mục tiêu tuần" data-id="mt-quy-bai-bao-them" data-feature="muc-tieu" data-action="mo" data-target="o-them-muc-tieu">＋</button></summary>
+    <div class="con">
+  <div class="dong-muc-tieu" data-id="mt-tuan-phuong-phap" data-feature="muc-tieu">
+    <input type="checkbox" class="o-tick"  data-id="mt-tuan-phuong-phap-tick" data-feature="muc-tieu"><span class="tang tang-tuan">Tuần</span><span class="ten">Viết xong phần phương pháp</span>
+    <span class="nut-tat">
+      <button class="nut-nho" data-id="mt-tuan-phuong-phap-sang-ao" data-feature="muc-tieu actually-output" data-action="thong-bao" data-message="Đã tạo việc ở Actually Output">→ Actually Output</button>
+      <button class="nut-nho" data-id="mt-tuan-phuong-phap-sang-lt" data-feature="muc-tieu lo-trinh" data-action="mo" data-target="o-them-lo-trinh">→ Lộ trình</button>
+    </span>
+  </div></div>
+  </details></div>
+</details>
+<details class="muc-nam"  data-id="mt-nam-tieng-anh" data-feature="muc-tieu">
+  <summary class="dong-muc-tieu"><span class="mui-ten">▶</span><input type="checkbox" class="o-tick" data-id="mt-nam-tieng-anh-tick" data-feature="muc-tieu"><span class="tang tang-nam">1 năm</span><span class="ten">Nói tiếng Anh tự tin trong phỏng vấn kỹ thuật</span>
+    <button class="nut-icon" title="Thêm mục tiêu 3 tháng" data-id="mt-nam-tieng-anh-them" data-feature="muc-tieu" data-action="mo" data-target="o-them-muc-tieu">＋</button></summary>
+  <div class="con">
+  <details  data-id="mt-quy-b1" data-feature="muc-tieu">
+    <summary class="dong-muc-tieu"><span class="mui-ten">▶</span><input type="checkbox" class="o-tick"  data-id="mt-quy-b1-tick" data-feature="muc-tieu"><span class="tang tang-quy">3 tháng</span><span class="ten">Giao tiếp được 100 câu tình huống công việc</span>
+      <span class="tien-do-nho an-dt"><i><span style="width:20%"></span></i>20%</span>
+      <button class="nut-icon" title="Thêm mục tiêu tuần" data-id="mt-quy-b1-them" data-feature="muc-tieu" data-action="mo" data-target="o-them-muc-tieu">＋</button></summary>
+    <div class="con">
+  <div class="dong-muc-tieu" data-id="mt-tuan-3-cau" data-feature="muc-tieu">
+    <input type="checkbox" class="o-tick"  data-id="mt-tuan-3-cau-tick" data-feature="muc-tieu"><span class="tang tang-tuan">Tuần</span><span class="ten">Học xong 3 câu giao tiếp mỗi ngày</span>
+    <span class="nut-tat">
+      <button class="nut-nho" data-id="mt-tuan-3-cau-sang-ao" data-feature="muc-tieu actually-output" data-action="thong-bao" data-message="Đã tạo việc ở Actually Output">→ Actually Output</button>
+      <button class="nut-nho" data-id="mt-tuan-3-cau-sang-lt" data-feature="muc-tieu lo-trinh" data-action="mo" data-target="o-them-lo-trinh">→ Lộ trình</button>
+    </span>
+  </div></div>
+  </details></div>
+</details></div>
+</div>
+</section>
+
+<section data-page data-id="trang-nhat-ky-khoa" data-menu="trang-nhat-ky-khoa" data-feature="nhat-ky" hidden>
+<div class="trang"><div class="man-khoa">
+  <div class="hop-khoa" data-id="man-khoa-pin" data-feature="nhat-ky">
+    <div class="o-khoa">🔒</div>
+    <div><h1 style="font-size:22px">Nhật ký đang khóa</h1><p class="mo-ta">Nhập mã PIN 6 số để mở.</p></div>
+    <div class="cham-pin" data-id="cham-pin" data-feature="nhat-ky"><span class="co"></span><span class="co"></span><span class="co"></span><span></span><span></span><span></span></div>
+    <div class="ban-phim" data-id="ban-phim-pin" data-feature="nhat-ky"><button data-id="phim-1" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 1">1</button><button data-id="phim-2" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 2">2</button><button data-id="phim-3" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 3">3</button><button data-id="phim-4" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 4">4</button><button data-id="phim-5" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 5">5</button><button data-id="phim-6" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 6">6</button><button data-id="phim-7" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 7">7</button><button data-id="phim-8" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 8">8</button><button data-id="phim-9" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 9">9</button><span></span><button data-id="phim-0" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm 0">0</button><button data-id="phim-xoa" data-feature="nhat-ky" data-action="thong-bao" data-message="Đã bấm ⌫">⌫</button></div>
+    <button class="nut nut-vang" style="width:100%" data-id="nut-mo-khoa" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky">Mở khóa</button>
+    <button class="nut-nho" data-id="nut-quen-pin" data-feature="nhat-ky cai-dat" data-action="mo" data-target="o-dung-ma-khoi-phuc">Quên PIN? Dùng mã khôi phục</button>
+  </div>
+</div></div>
+</section>
+
+<section data-page data-id="trang-nhat-ky" data-menu="trang-nhat-ky-khoa" data-feature="nhat-ky" hidden>
+<div class="trang">
+  <div class="tieu-de-trang">
+    <div><h1>Nhật ký</h1><p class="mo-ta">Mã hóa và chỉ lưu trên máy của bạn.</p></div>
+    <div class="hang">
+      <button class="nut-phu nut-xem-lai-dt" data-id="nut-xem-lai-nay" data-feature="nhat-ky" data-action="bat-tat" data-target="xem-lai-nay">📚 Xem lại</button>
+      <button class="nut-phu" data-id="nut-khoa-lai" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-khoa">🔒 Khóa lại</button>
+    </div>
+  </div>
+  <div class="nk-bo-cuc">
+    <div class="trang-vo" data-id="trang-vo-hom-nay" data-feature="nhat-ky">
+      <div class="trang-vo-ngay"><span class="so">16/12/2026</span><span class="thu">Thứ Tư</span><span class="chip chip-xanh" style="margin-left:auto">✎ Đang viết · đã lưu 13:42</span></div>
+      <textarea class="giay-ke" data-id="o-viet-nhat-ky" data-feature="nhat-ky" placeholder="Hôm nay thế nào?">Sáng nay học Phát triển Web, chiều làm Mr.Eco. Đã xong 2/4 phiên Pomodoro, còn phần đặc tả use case.
+Mai phải nộp báo cáo PTTKHT, tối nay cố xong mục 3.2.</textarea>
+    </div>
+    
+    <aside class="the xem-lai-cot" data-id="xem-lai-nay" data-feature="nhat-ky" hidden style="padding:12px">
+      <h3 style="padding:4px 12px 8px">Xem lại</h3><button class="dong-xem-lai" data-id="xl-h-0" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>15/12/2026 · Thứ Ba</b><span>Hôm nay họp NCKH hơi căng, thầy góp ý phần luật SWRL…</span></button><button class="dong-xem-lai" data-id="xl-h-1" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>14/12/2026 · Thứ Hai</b><span>Chạy được script dựng EC2 lần đầu, vui ghê…</span></button><button class="dong-xem-lai" data-id="xl-h-2" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>12/12/2026 · Thứ Bảy</b><span>Ngủ quên mất buổi sáng, tối phải bù 2 phiên Pomodoro…</span></button><button class="dong-xem-lai" data-id="xl-h-3" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>10/12/2026 · Thứ Năm</b><span>Ôn xong DNS, cuối cùng cũng hiểu vụ resolver…</span></button><button class="dong-xem-lai" data-id="xl-h-4" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>08/12/2026 · Thứ Ba</b><span>Lên bài tuần cho Mr.Eco xong sớm hơn dự kiến…</span></button>
+    </aside>
+  </div>
+</div>
+</section>
+
+<section data-page data-id="trang-nhat-ky-cu" data-menu="trang-nhat-ky-khoa" data-feature="nhat-ky" hidden>
+<div class="trang">
+  <div class="tieu-de-trang">
+    <div><button class="nut-nho" data-id="trang-nhat-ky-cu-ve-hom-nay" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky">← Về hôm nay</button></div>
+    <div class="hang"><button class="nut-phu nut-xem-lai-dt" data-id="nut-xem-lai-cu" data-feature="nhat-ky" data-action="bat-tat" data-target="xem-lai-cu">📚 Xem lại</button>
+      <button class="nut-phu" data-id="nut-chinh-sua-ngay-cu" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu-sua">✎ Chỉnh sửa</button></div>
+  </div>
+  <div class="nk-bo-cuc">
+    <div class="trang-vo" data-id="trang-nhat-ky-cu-vo" data-feature="nhat-ky">
+      <div class="trang-vo-ngay"><span class="so">15/12/2026</span><span class="thu">Thứ Ba</span><span class="nhan-chi-xem" style="margin-left:auto">👁 Chỉ xem</span></div>
+      <div class="giay-ke chi-xem" data-id="noi-dung-ngay-cu" data-feature="nhat-ky" style="white-space:pre-wrap">Hôm nay họp NCKH hơi căng, thầy góp ý phần luật SWRL còn rối, phải tách lại phần suy luận.
+Tối về chạy thử lại bộ luật, ổn hơn chút. Mai sẽ viết tiếp phần phương pháp.</div>
+    </div>
+    
+    <aside class="the xem-lai-cot" data-id="xem-lai-cu" data-feature="nhat-ky" hidden style="padding:12px">
+      <h3 style="padding:4px 12px 8px">Xem lại</h3><button class="dong-xem-lai dang-chon" data-id="xl-0-0" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>15/12/2026 · Thứ Ba</b><span>Hôm nay họp NCKH hơi căng, thầy góp ý phần luật SWRL…</span></button><button class="dong-xem-lai" data-id="xl-0-1" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>14/12/2026 · Thứ Hai</b><span>Chạy được script dựng EC2 lần đầu, vui ghê…</span></button><button class="dong-xem-lai" data-id="xl-0-2" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>12/12/2026 · Thứ Bảy</b><span>Ngủ quên mất buổi sáng, tối phải bù 2 phiên Pomodoro…</span></button><button class="dong-xem-lai" data-id="xl-0-3" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>10/12/2026 · Thứ Năm</b><span>Ôn xong DNS, cuối cùng cũng hiểu vụ resolver…</span></button><button class="dong-xem-lai" data-id="xl-0-4" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu"><b>08/12/2026 · Thứ Ba</b><span>Lên bài tuần cho Mr.Eco xong sớm hơn dự kiến…</span></button>
+    </aside>
+  </div>
+</div>
+</section>
+
+<section data-page data-id="trang-nhat-ky-cu-sua" data-menu="trang-nhat-ky-khoa" data-feature="nhat-ky" hidden>
+<div class="trang">
+  <div class="tieu-de-trang">
+    <div><button class="nut-nho" data-id="trang-nhat-ky-cu-sua-ve-hom-nay" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky">← Về hôm nay</button></div>
+    <div class="hang"><button class="nut-phu" data-id="nut-huy-sua-cu" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu">Hủy</button>
+      <button class="nut" data-id="nut-luu-sua-cu" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky-cu">Lưu</button></div>
+  </div>
+  <div class="nk-bo-cuc">
+    <div class="trang-vo" data-id="trang-nhat-ky-cu-sua-vo" data-feature="nhat-ky">
+      <div class="trang-vo-ngay"><span class="so">15/12/2026</span><span class="thu">Thứ Ba</span><span class="chip chip-xanh" style="margin-left:auto">✎ Đang sửa</span></div>
+      <textarea class="giay-ke" data-id="o-sua-ngay-cu" data-feature="nhat-ky">Hôm nay họp NCKH hơi căng, thầy góp ý phần luật SWRL còn rối, phải tách lại phần suy luận.
+Tối về chạy thử lại bộ luật, ổn hơn chút. Mai sẽ viết tiếp phần phương pháp.</textarea>
+    </div>
+    
+  </div>
+</div>
+</section>
+
+<section data-page data-id="trang-cai-dat" data-feature="cai-dat" hidden>
+<div class="trang">
+  <div class="tieu-de-trang"><div><h1>Cài đặt</h1><p class="mo-ta">Mọi thứ lưu trên máy, không cần tài khoản, không có máy chủ.</p></div></div>
+  <div class="cai-dat-luoi">
+    <section class="the rong" data-id="cd-thuong-phat" data-feature="cai-dat">
+      <div class="the-tieu-de"><h2>Thưởng – Phạt mặc định</h2><span class="nho">Tự động áp dụng, không cần gắn từng việc</span></div>
+      <div class="cot-thuong-phat">
+        <div class="cot-thuong" data-id="cd-cot-thuong" data-feature="cai-dat pomodoro">
+          <h3>🎁 Thưởng</h3>
+          <div class="nhom-o"><label class="nhan-o">Khi xong hết danh sách Pomodoro trong ngày</label><input class="o-dien" value="Tối nay chơi game 1 tiếng, không áy náy" data-id="cd-thuong-pomo" data-feature="cai-dat pomodoro"></div>
+          <p class="nho">Phần thưởng này treo trên đầu trang Pomodoro.</p>
+        </div>
+        <div class="cot-phat" data-id="cd-cot-phat" data-feature="cai-dat actually-output pomodoro">
+          <h3>⚡ Phạt</h3>
+          <div class="nhom-o"><label class="nhan-o">Khi có việc Quá hạn ở ô Deadline</label><input class="o-dien" value="Không xem YouTube 2 ngày" data-id="cd-phat-qua-han" data-feature="cai-dat actually-output"></div>
+          <div class="nhom-o"><label class="nhan-o">Khi hết ngày chưa xong danh sách Pomodoro</label><input class="o-dien" value="Chống đẩy 50 cái trước khi ngủ" data-id="cd-phat-pomo" data-feature="cai-dat pomodoro"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="the" data-id="cd-thoi-gian" data-feature="cai-dat">
+      <div class="the-tieu-de"><h2>Thời gian làm việc</h2></div>
+      <div class="dong-cai-dat" data-id="cd-dong-buoi-khuya" data-feature="cai-dat thoi-khoa-bieu lo-trinh">
+        <div class="gian"><b>Mở rộng thời gian làm việc</b><p class="nho">Thêm Buổi khuya 21:11–06:00 vào lưới lịch để Lộ trình xếp được ban đêm.</p></div>
+        <input type="checkbox" class="cong-tac" data-id="cd-cong-tac-buoi-khuya" data-feature="cai-dat">
+      </div>
+      <div class="dong-cai-dat" data-id="cd-dong-cac-buoi" data-feature="cai-dat thoi-khoa-bieu">
+        <div class="gian nho">Sáng 07:00–11:35 · Chiều 13:00–17:30 · Tối 18:30–21:00</div>
+      </div>
+    </section>
+
+    <section class="the" data-id="cd-bao-mat" data-feature="cai-dat nhat-ky">
+      <div class="the-tieu-de"><h2>Bảo mật Nhật ký</h2></div>
+      <div class="dong-cai-dat"><div class="gian"><b>Mã PIN</b><p class="nho">6 số, dùng để mở Nhật ký.</p></div><button class="nut-phu" data-id="cd-doi-pin" data-feature="cai-dat" data-action="mo" data-target="o-doi-pin">Đổi mã PIN</button></div>
+      <div class="dong-cai-dat"><div class="gian"><b>Mã khôi phục</b><p class="nho">Phòng khi quên PIN. Chỉ hiện một lần, hãy chép lại.</p></div><button class="nut-phu" data-id="cd-tao-ma-khoi-phuc" data-feature="cai-dat" data-action="mo" data-target="o-ma-khoi-phuc">Tạo mã</button></div>
+    </section>
+
+    <section class="the rong" data-id="cd-dong-bo" data-feature="cai-dat">
+      <div class="the-tieu-de"><h2>Đồng bộ thiết bị</h2><span class="nho">Mã hóa đầu cuối · hai máy cùng có mạng là tự đồng bộ</span></div>
+      <div class="hang" style="align-items:flex-start;gap:22px">
+        <div class="qr" data-id="cd-ma-qr" data-feature="cai-dat"><svg viewBox="0 0 25 25" shape-rendering="crispEdges"><rect x="0" y="0" width="1" height="1"/><rect x="1" y="0" width="1" height="1"/><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="5" y="0" width="1" height="1"/><rect x="6" y="0" width="1" height="1"/><rect x="8" y="0" width="1" height="1"/><rect x="9" y="0" width="1" height="1"/><rect x="10" y="0" width="1" height="1"/><rect x="11" y="0" width="1" height="1"/><rect x="12" y="0" width="1" height="1"/><rect x="14" y="0" width="1" height="1"/><rect x="15" y="0" width="1" height="1"/><rect x="18" y="0" width="1" height="1"/><rect x="19" y="0" width="1" height="1"/><rect x="20" y="0" width="1" height="1"/><rect x="21" y="0" width="1" height="1"/><rect x="22" y="0" width="1" height="1"/><rect x="23" y="0" width="1" height="1"/><rect x="24" y="0" width="1" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="6" y="1" width="1" height="1"/><rect x="8" y="1" width="1" height="1"/><rect x="9" y="1" width="1" height="1"/><rect x="10" y="1" width="1" height="1"/><rect x="12" y="1" width="1" height="1"/><rect x="13" y="1" width="1" height="1"/><rect x="15" y="1" width="1" height="1"/><rect x="16" y="1" width="1" height="1"/><rect x="18" y="1" width="1" height="1"/><rect x="24" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="11" y="2" width="1" height="1"/><rect x="15" y="2" width="1" height="1"/><rect x="18" y="2" width="1" height="1"/><rect x="20" y="2" width="1" height="1"/><rect x="21" y="2" width="1" height="1"/><rect x="22" y="2" width="1" height="1"/><rect x="24" y="2" width="1" height="1"/><rect x="0" y="3" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="4" y="3" width="1" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="9" y="3" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/><rect x="11" y="3" width="1" height="1"/><rect x="13" y="3" width="1" height="1"/><rect x="14" y="3" width="1" height="1"/><rect x="18" y="3" width="1" height="1"/><rect x="20" y="3" width="1" height="1"/><rect x="21" y="3" width="1" height="1"/><rect x="22" y="3" width="1" height="1"/><rect x="24" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="15" y="4" width="1" height="1"/><rect x="18" y="4" width="1" height="1"/><rect x="20" y="4" width="1" height="1"/><rect x="21" y="4" width="1" height="1"/><rect x="22" y="4" width="1" height="1"/><rect x="24" y="4" width="1" height="1"/><rect x="0" y="5" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="8" y="5" width="1" height="1"/><rect x="9" y="5" width="1" height="1"/><rect x="12" y="5" width="1" height="1"/><rect x="13" y="5" width="1" height="1"/><rect x="14" y="5" width="1" height="1"/><rect x="15" y="5" width="1" height="1"/><rect x="16" y="5" width="1" height="1"/><rect x="18" y="5" width="1" height="1"/><rect x="24" y="5" width="1" height="1"/><rect x="0" y="6" width="1" height="1"/><rect x="1" y="6" width="1" height="1"/><rect x="2" y="6" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="12" y="6" width="1" height="1"/><rect x="13" y="6" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="18" y="6" width="1" height="1"/><rect x="19" y="6" width="1" height="1"/><rect x="20" y="6" width="1" height="1"/><rect x="21" y="6" width="1" height="1"/><rect x="22" y="6" width="1" height="1"/><rect x="23" y="6" width="1" height="1"/><rect x="24" y="6" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/><rect x="14" y="7" width="1" height="1"/><rect x="15" y="7" width="1" height="1"/><rect x="16" y="7" width="1" height="1"/><rect x="0" y="8" width="1" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/><rect x="11" y="8" width="1" height="1"/><rect x="12" y="8" width="1" height="1"/><rect x="15" y="8" width="1" height="1"/><rect x="16" y="8" width="1" height="1"/><rect x="17" y="8" width="1" height="1"/><rect x="20" y="8" width="1" height="1"/><rect x="24" y="8" width="1" height="1"/><rect x="1" y="9" width="1" height="1"/><rect x="2" y="9" width="1" height="1"/><rect x="7" y="9" width="1" height="1"/><rect x="10" y="9" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="12" y="9" width="1" height="1"/><rect x="13" y="9" width="1" height="1"/><rect x="15" y="9" width="1" height="1"/><rect x="16" y="9" width="1" height="1"/><rect x="17" y="9" width="1" height="1"/><rect x="19" y="9" width="1" height="1"/><rect x="20" y="9" width="1" height="1"/><rect x="23" y="9" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="4" y="10" width="1" height="1"/><rect x="5" y="10" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="9" y="10" width="1" height="1"/><rect x="12" y="10" width="1" height="1"/><rect x="16" y="10" width="1" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="19" y="10" width="1" height="1"/><rect x="0" y="11" width="1" height="1"/><rect x="5" y="11" width="1" height="1"/><rect x="7" y="11" width="1" height="1"/><rect x="12" y="11" width="1" height="1"/><rect x="16" y="11" width="1" height="1"/><rect x="17" y="11" width="1" height="1"/><rect x="18" y="11" width="1" height="1"/><rect x="19" y="11" width="1" height="1"/><rect x="20" y="11" width="1" height="1"/><rect x="21" y="11" width="1" height="1"/><rect x="0" y="12" width="1" height="1"/><rect x="3" y="12" width="1" height="1"/><rect x="6" y="12" width="1" height="1"/><rect x="8" y="12" width="1" height="1"/><rect x="12" y="12" width="1" height="1"/><rect x="13" y="12" width="1" height="1"/><rect x="15" y="12" width="1" height="1"/><rect x="16" y="12" width="1" height="1"/><rect x="17" y="12" width="1" height="1"/><rect x="19" y="12" width="1" height="1"/><rect x="21" y="12" width="1" height="1"/><rect x="22" y="12" width="1" height="1"/><rect x="23" y="12" width="1" height="1"/><rect x="1" y="13" width="1" height="1"/><rect x="5" y="13" width="1" height="1"/><rect x="6" y="13" width="1" height="1"/><rect x="7" y="13" width="1" height="1"/><rect x="9" y="13" width="1" height="1"/><rect x="10" y="13" width="1" height="1"/><rect x="11" y="13" width="1" height="1"/><rect x="14" y="13" width="1" height="1"/><rect x="15" y="13" width="1" height="1"/><rect x="19" y="13" width="1" height="1"/><rect x="20" y="13" width="1" height="1"/><rect x="22" y="13" width="1" height="1"/><rect x="23" y="13" width="1" height="1"/><rect x="2" y="14" width="1" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="6" y="14" width="1" height="1"/><rect x="7" y="14" width="1" height="1"/><rect x="10" y="14" width="1" height="1"/><rect x="11" y="14" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="14" y="14" width="1" height="1"/><rect x="15" y="14" width="1" height="1"/><rect x="16" y="14" width="1" height="1"/><rect x="17" y="14" width="1" height="1"/><rect x="18" y="14" width="1" height="1"/><rect x="19" y="14" width="1" height="1"/><rect x="21" y="14" width="1" height="1"/><rect x="23" y="14" width="1" height="1"/><rect x="24" y="14" width="1" height="1"/><rect x="0" y="15" width="1" height="1"/><rect x="1" y="15" width="1" height="1"/><rect x="2" y="15" width="1" height="1"/><rect x="5" y="15" width="1" height="1"/><rect x="6" y="15" width="1" height="1"/><rect x="8" y="15" width="1" height="1"/><rect x="10" y="15" width="1" height="1"/><rect x="13" y="15" width="1" height="1"/><rect x="17" y="15" width="1" height="1"/><rect x="21" y="15" width="1" height="1"/><rect x="22" y="15" width="1" height="1"/><rect x="23" y="15" width="1" height="1"/><rect x="24" y="15" width="1" height="1"/><rect x="0" y="16" width="1" height="1"/><rect x="2" y="16" width="1" height="1"/><rect x="3" y="16" width="1" height="1"/><rect x="4" y="16" width="1" height="1"/><rect x="8" y="16" width="1" height="1"/><rect x="9" y="16" width="1" height="1"/><rect x="10" y="16" width="1" height="1"/><rect x="11" y="16" width="1" height="1"/><rect x="12" y="16" width="1" height="1"/><rect x="13" y="16" width="1" height="1"/><rect x="14" y="16" width="1" height="1"/><rect x="18" y="16" width="1" height="1"/><rect x="20" y="16" width="1" height="1"/><rect x="21" y="16" width="1" height="1"/><rect x="22" y="16" width="1" height="1"/><rect x="23" y="16" width="1" height="1"/><rect x="24" y="16" width="1" height="1"/><rect x="8" y="17" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="10" y="17" width="1" height="1"/><rect x="17" y="17" width="1" height="1"/><rect x="18" y="17" width="1" height="1"/><rect x="20" y="17" width="1" height="1"/><rect x="23" y="17" width="1" height="1"/><rect x="0" y="18" width="1" height="1"/><rect x="1" y="18" width="1" height="1"/><rect x="2" y="18" width="1" height="1"/><rect x="3" y="18" width="1" height="1"/><rect x="4" y="18" width="1" height="1"/><rect x="5" y="18" width="1" height="1"/><rect x="6" y="18" width="1" height="1"/><rect x="14" y="18" width="1" height="1"/><rect x="15" y="18" width="1" height="1"/><rect x="16" y="18" width="1" height="1"/><rect x="17" y="18" width="1" height="1"/><rect x="18" y="18" width="1" height="1"/><rect x="0" y="19" width="1" height="1"/><rect x="6" y="19" width="1" height="1"/><rect x="8" y="19" width="1" height="1"/><rect x="9" y="19" width="1" height="1"/><rect x="10" y="19" width="1" height="1"/><rect x="12" y="19" width="1" height="1"/><rect x="16" y="19" width="1" height="1"/><rect x="17" y="19" width="1" height="1"/><rect x="22" y="19" width="1" height="1"/><rect x="23" y="19" width="1" height="1"/><rect x="24" y="19" width="1" height="1"/><rect x="0" y="20" width="1" height="1"/><rect x="2" y="20" width="1" height="1"/><rect x="3" y="20" width="1" height="1"/><rect x="4" y="20" width="1" height="1"/><rect x="6" y="20" width="1" height="1"/><rect x="9" y="20" width="1" height="1"/><rect x="11" y="20" width="1" height="1"/><rect x="12" y="20" width="1" height="1"/><rect x="13" y="20" width="1" height="1"/><rect x="15" y="20" width="1" height="1"/><rect x="18" y="20" width="1" height="1"/><rect x="19" y="20" width="1" height="1"/><rect x="22" y="20" width="1" height="1"/><rect x="23" y="20" width="1" height="1"/><rect x="24" y="20" width="1" height="1"/><rect x="0" y="21" width="1" height="1"/><rect x="2" y="21" width="1" height="1"/><rect x="3" y="21" width="1" height="1"/><rect x="4" y="21" width="1" height="1"/><rect x="6" y="21" width="1" height="1"/><rect x="11" y="21" width="1" height="1"/><rect x="14" y="21" width="1" height="1"/><rect x="15" y="21" width="1" height="1"/><rect x="17" y="21" width="1" height="1"/><rect x="18" y="21" width="1" height="1"/><rect x="19" y="21" width="1" height="1"/><rect x="20" y="21" width="1" height="1"/><rect x="21" y="21" width="1" height="1"/><rect x="23" y="21" width="1" height="1"/><rect x="0" y="22" width="1" height="1"/><rect x="2" y="22" width="1" height="1"/><rect x="3" y="22" width="1" height="1"/><rect x="4" y="22" width="1" height="1"/><rect x="6" y="22" width="1" height="1"/><rect x="10" y="22" width="1" height="1"/><rect x="11" y="22" width="1" height="1"/><rect x="12" y="22" width="1" height="1"/><rect x="13" y="22" width="1" height="1"/><rect x="14" y="22" width="1" height="1"/><rect x="16" y="22" width="1" height="1"/><rect x="18" y="22" width="1" height="1"/><rect x="19" y="22" width="1" height="1"/><rect x="21" y="22" width="1" height="1"/><rect x="22" y="22" width="1" height="1"/><rect x="0" y="23" width="1" height="1"/><rect x="6" y="23" width="1" height="1"/><rect x="8" y="23" width="1" height="1"/><rect x="11" y="23" width="1" height="1"/><rect x="12" y="23" width="1" height="1"/><rect x="14" y="23" width="1" height="1"/><rect x="15" y="23" width="1" height="1"/><rect x="16" y="23" width="1" height="1"/><rect x="17" y="23" width="1" height="1"/><rect x="20" y="23" width="1" height="1"/><rect x="22" y="23" width="1" height="1"/><rect x="24" y="23" width="1" height="1"/><rect x="0" y="24" width="1" height="1"/><rect x="1" y="24" width="1" height="1"/><rect x="2" y="24" width="1" height="1"/><rect x="3" y="24" width="1" height="1"/><rect x="4" y="24" width="1" height="1"/><rect x="5" y="24" width="1" height="1"/><rect x="6" y="24" width="1" height="1"/><rect x="8" y="24" width="1" height="1"/><rect x="9" y="24" width="1" height="1"/><rect x="10" y="24" width="1" height="1"/><rect x="11" y="24" width="1" height="1"/><rect x="12" y="24" width="1" height="1"/><rect x="13" y="24" width="1" height="1"/><rect x="14" y="24" width="1" height="1"/><rect x="15" y="24" width="1" height="1"/><rect x="19" y="24" width="1" height="1"/><rect x="20" y="24" width="1" height="1"/><rect x="22" y="24" width="1" height="1"/><rect x="23" y="24" width="1" height="1"/><rect x="24" y="24" width="1" height="1"/></svg></div>
+        <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:12px">
+          <p class="mo-ta">Mở Self Manager trên máy kia, vào Cài đặt → <b>Quét mã QR</b> rồi hướng camera vào mã bên cạnh. Hoặc dùng máy này quét mã của máy kia.</p>
+          <div><button class="nut" data-id="cd-quet-qr" data-feature="cai-dat" data-action="mo" data-target="o-quet-qr">📷 Quét mã QR</button></div>
+          <div class="dong-thiet-bi" data-id="tb-dien-thoai" data-feature="cai-dat">
+            <div class="bieu">📱</div>
+            <div class="gian"><b>Điện thoại của Trung</b><p class="nho"><span class="den den-xanh"></span> Đang kết nối · đồng bộ lần cuối 13:20</p></div>
+            <button class="nut-nho" data-id="tb-dien-thoai-go" data-feature="cai-dat" data-action="thong-bao" data-message="Đã gỡ ghép đôi">Gỡ</button>
+          </div>
+          <div class="dong-thiet-bi" data-id="tb-may-tinh-lab" data-feature="cai-dat">
+            <div class="bieu">💻</div>
+            <div class="gian"><b>Laptop phòng lab</b><p class="nho"><span class="den den-xam"></span> Mất kết nối · đồng bộ lần cuối 12/12 20:05</p></div>
+            <button class="nut-nho" data-id="tb-may-tinh-lab-go" data-feature="cai-dat" data-action="thong-bao" data-message="Đã gỡ ghép đôi">Gỡ</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+</section>
+</main>
+</div>
+
+<div class="o-bat-len" data-id="o-chon-han" data-feature="actually-output" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Chọn hạn chót</h2><button class="nut-icon" data-id="o-chon-han-dong" data-feature="actually-output" data-action="dong" data-target="o-chon-han">✕</button></div>
+    <div class="o-bat-len-noi">
+  <p class="mo-ta">Việc ở ô <b>Quan trọng</b> và <b>Không quan trọng lắm</b> bắt buộc có hạn chót. Còn 3 ngày tới hạn mà chưa xong, việc sẽ tự nhảy sang ô Deadline.</p>
+  <div class="luoi luoi-2">
+    <div class="nhom-o"><label class="nhan-o">Ngày</label><input type="date" class="o-dien" value="2026-12-22" data-id="o-han-ngay" data-feature="actually-output"></div>
+    <div class="nhom-o"><label class="nhan-o">Giờ (24h)</label><input type="time" class="o-dien" value="21:00" data-id="o-han-gio" data-feature="actually-output"></div>
+  </div></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu" data-id="o-chon-han-huy" data-feature="actually-output" data-action="dong" data-target="o-chon-han">Hủy</button>
+  <button class="nut" data-id="o-chon-han-xong" data-feature="actually-output" data-action="dong" data-target="o-chon-han">Đưa vào ô</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-chi-tiet-viec" data-feature="actually-output" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Chi tiết việc</h2><button class="nut-icon" data-id="o-chi-tiet-viec-dong" data-feature="actually-output" data-action="dong" data-target="o-chi-tiet-viec">✕</button></div>
+    <div class="o-bat-len-noi">
+  <div class="nhom-o"><label class="nhan-o">Tên việc</label><input class="o-dien" value="Viết xong phần phương pháp bài báo NCKH" data-id="ct-ten" data-feature="actually-output"></div>
+  <div class="luoi luoi-2">
+    <div class="nhom-o"><label class="nhan-o">Hạn chót</label><input type="date" class="o-dien" value="2026-12-22" data-id="ct-han-ngay" data-feature="actually-output"></div>
+    <div class="nhom-o"><label class="nhan-o">Giờ</label><input type="time" class="o-dien" value="21:00" data-id="ct-han-gio" data-feature="actually-output"></div>
+  </div>
+  <div class="nhom-o"><label class="nhan-o">Địa chỉ / Link</label><input class="o-dien" value="https://docs.google.com/document/d/nckh-thuy-san" data-id="ct-link" data-feature="actually-output"></div>
+  <div class="nhom-o"><label class="nhan-o">Ghi chú</label><textarea class="o-dien" data-id="ct-ghi-chu" data-feature="actually-output">Bám theo góp ý của cô Thúy: tách rõ luật SWRL và phần suy luận.</textarea></div>
+  <div class="luoi luoi-2">
+    <div class="nhom-o"><label class="nhan-o">🎁 Thưởng nếu xong</label><input class="o-dien" value="Một ly trà sữa size L" data-id="ct-thuong" data-feature="actually-output"></div>
+    <div class="nhom-o"><label class="nhan-o">⚡ Phạt nếu trễ</label><input class="o-dien" placeholder="Để trống nếu không phạt" data-id="ct-phat" data-feature="actually-output"></div>
+  </div></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu nut-nguy" style="margin-right:auto" data-id="ct-xoa" data-feature="actually-output" data-action="thong-bao" data-message="Đã xóa việc">Xóa</button>
+  <button class="nut" data-id="ct-luu" data-feature="actually-output" data-action="dong" data-target="o-chi-tiet-viec">Lưu</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-phat-kich-hoat" data-feature="actually-output cai-dat" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>⚡ Hình phạt đã kích hoạt</h2><button class="nut-icon" data-id="o-phat-kich-hoat-dong" data-feature="actually-output cai-dat" data-action="dong" data-target="o-phat-kich-hoat">✕</button></div>
+    <div class="o-bat-len-noi">
+  <div class="dai dai-phat" data-id="pk-viec" data-feature="actually-output"><span class="bieu">!</span><div class="gian">“Nộp nhật ký tự học An ninh mạng tuần 14” đã quá hạn lúc <b>15/12 23:59</b>.</div></div>
+  <div class="nhom-o"><span class="nhan-o">Hình phạt của bạn</span><div class="the" style="padding:14px;font-size:17px;font-weight:700" data-id="pk-noi-dung" data-feature="actually-output">Không xem YouTube 2 ngày</div></div>
+  <p class="nho">Phạt chỉ kích hoạt 1 lần cho việc này, tới khi bạn làm xong hoặc tự xóa việc.</p></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu" data-id="pk-de-sau" data-feature="actually-output" data-action="dong" data-target="o-phat-kich-hoat">Để sau</button>
+  <button class="nut" data-id="pk-da-chiu" data-feature="actually-output" data-action="thong-bao" data-message="Đã ghi nhận: bạn đã chịu phạt">Đã chịu phạt</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-viec-nho" data-feature="pomodoro" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Tùy chọn việc nhỏ</h2><button class="nut-icon" data-id="o-viec-nho-dong" data-feature="pomodoro" data-action="dong" data-target="o-viec-nho">✕</button></div>
+    <div class="o-bat-len-noi">
+  <div class="nhom-o"><label class="nhan-o">Tên việc</label><input class="o-dien" value="Quét nhà" data-id="vn-tuy-chon-ten" data-feature="pomodoro"></div>
+  <div class="dong-cai-dat" data-id="vn-tuy-chon-lap" data-feature="pomodoro"><div class="gian"><b>🔁 Lặp lại hằng ngày</b><p class="nho">Tự xuất hiện lại mỗi ngày, khỏi gõ lại.</p></div><input type="checkbox" class="cong-tac" checked data-id="vn-cong-tac-lap" data-feature="pomodoro"></div>
+  <div class="luoi luoi-2">
+    <div class="nhom-o"><label class="nhan-o">🎁 Thưởng</label><input class="o-dien" placeholder="Để trống" data-id="vn-thuong" data-feature="pomodoro"></div>
+    <div class="nhom-o"><label class="nhan-o">⚡ Phạt</label><input class="o-dien" placeholder="Để trống" data-id="vn-phat" data-feature="pomodoro"></div>
+  </div></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu nut-nguy" style="margin-right:auto" data-id="vn-xoa" data-feature="pomodoro" data-action="thong-bao" data-message="Đã xóa việc nhỏ">Xóa</button>
+  <button class="nut" data-id="vn-luu" data-feature="pomodoro" data-action="dong" data-target="o-viec-nho">Lưu</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-su-kien" data-feature="thoi-khoa-bieu" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Sự kiện</h2><button class="nut-icon" data-id="o-su-kien-dong" data-feature="thoi-khoa-bieu" data-action="dong" data-target="o-su-kien">✕</button></div>
+    <div class="o-bat-len-noi">
+  <div class="nhom-o"><label class="nhan-o">Đầu việc</label><select class="o-dien" data-id="sk-o-dau-viec" data-feature="thoi-khoa-bieu"><option>Mạng máy tính</option><option>PT&TK hệ thống</option><option>Phát triển ứng dụng Web</option><option>An ninh mạng</option><option>NCKH thủy sản</option><option>Học AWS</option><option>Học máy</option><option>Mr.Eco</option><option>Tiếng Anh giao tiếp</option></select></div>
+  <div class="nhom-o"><label class="nhan-o">Thứ</label><select class="o-dien" data-id="sk-o-thu" data-feature="thoi-khoa-bieu"><option>Thứ 2</option><option>Thứ 3</option><option>Thứ 4</option><option>Thứ 5</option><option>Thứ 6</option><option>Thứ 7</option><option>Chủ Nhật</option></select></div>
+  <div class="luoi luoi-2">
+    <div class="nhom-o"><label class="nhan-o">Bắt đầu (24h)</label><input type="time" class="o-dien" value="07:00" data-id="sk-o-bat-dau" data-feature="thoi-khoa-bieu"></div>
+    <div class="nhom-o"><label class="nhan-o">Kết thúc (24h)</label><input type="time" class="o-dien" value="09:30" data-id="sk-o-ket-thuc" data-feature="thoi-khoa-bieu"></div>
+  </div>
+  <div class="nhom-o"><label class="nhan-o">Ghi chú (phòng, link…)</label><input class="o-dien" value="G3.201" data-id="sk-o-ghi-chu" data-feature="thoi-khoa-bieu"></div></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu" data-id="sk-o-huy" data-feature="thoi-khoa-bieu" data-action="dong" data-target="o-su-kien">Hủy</button>
+  <button class="nut" data-id="sk-o-luu" data-feature="thoi-khoa-bieu" data-action="dong" data-target="o-su-kien">Lưu sự kiện</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-danh-muc" data-feature="thoi-khoa-bieu" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Sửa đầu việc</h2><button class="nut-icon" data-id="o-danh-muc-dong" data-feature="thoi-khoa-bieu" data-action="dong" data-target="o-danh-muc">✕</button></div>
+    <div class="o-bat-len-noi">
+  <div class="nhom-o"><label class="nhan-o">Tên đầu việc</label><input class="o-dien" value="Mạng máy tính" data-id="dm-o-ten" data-feature="thoi-khoa-bieu"></div>
+  <div class="nhom-o"><label class="nhan-o">Màu</label><div class="mau-chon" data-id="dm-o-mau" data-feature="thoi-khoa-bieu"><button class="dm-1 dang-chon" data-id="dm-o-mau-1" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-2" data-id="dm-o-mau-2" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-3" data-id="dm-o-mau-3" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-4" data-id="dm-o-mau-4" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-5" data-id="dm-o-mau-5" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-6" data-id="dm-o-mau-6" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-7" data-id="dm-o-mau-7" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-8" data-id="dm-o-mau-8" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button><button class="dm-9" data-id="dm-o-mau-9" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã chọn màu"></button></div></div></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu nut-nguy" style="margin-right:auto" data-id="dm-o-xoa" data-feature="thoi-khoa-bieu" data-action="thong-bao" data-message="Đã xóa đầu việc">Xóa</button>
+  <button class="nut" data-id="dm-o-luu" data-feature="thoi-khoa-bieu" data-action="dong" data-target="o-danh-muc">Lưu</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-them-lo-trinh" data-feature="lo-trinh" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Thêm việc dài hạn</h2><button class="nut-icon" data-id="o-them-lo-trinh-dong" data-feature="lo-trinh" data-action="dong" data-target="o-them-lo-trinh">✕</button></div>
+    <div class="o-bat-len-noi">
+  <div class="nhom-o"><label class="nhan-o">Tên việc</label><input class="o-dien" placeholder="Ví dụ: Học Docker cho DevOps" data-id="lt-o-ten" data-feature="lo-trinh"></div>
+  <div class="nhom-o"><span class="nhan-o">Mức ưu tiên</span>
+    <div class="chon-uu-tien" data-id="lt-o-uu-tien" data-feature="lo-trinh">
+      <label><input type="radio" name="ut" data-id="lt-ut-1" data-feature="lo-trinh"><span class="muc-uu-tien"><i class="bat"></i><i class=""></i><i class=""></i></span><b>Ít quan trọng</b><span class="nho">1 buổi/tuần</span></label>
+      <label><input type="radio" name="ut" checked data-id="lt-ut-2" data-feature="lo-trinh"><span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i class=""></i></span><b>Quan trọng</b><span class="nho">2 buổi/tuần</span></label>
+      <label><input type="radio" name="ut" data-id="lt-ut-3" data-feature="lo-trinh"><span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i class="bat"></i></span><b>Rất quan trọng</b><span class="nho">3 buổi/tuần</span></label>
+    </div>
+  </div>
+  <div class="nhom-o"><label class="nhan-o">Thời lượng mỗi buổi (phút)</label><input type="number" class="o-dien" value="120" step="15" data-id="lt-o-thoi-luong" data-feature="lo-trinh"></div>
+  <p class="nho">App chọn ngẫu nhiên ô trống trong thời khóa biểu. Xếp xong bạn vẫn đổi giờ được ở bước Chỉnh sửa.</p></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu" data-id="lt-o-huy" data-feature="lo-trinh" data-action="dong" data-target="o-them-lo-trinh">Hủy</button>
+  <button class="nut" data-id="lt-o-xep-lich" data-feature="lo-trinh" data-action="thong-bao" data-message="Đã thêm: Thứ 4 18:30–20:30, Thứ 6 18:30–20:30">🧭 Xếp lịch</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-them-muc-tieu" data-feature="muc-tieu" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Thêm mục tiêu</h2><button class="nut-icon" data-id="o-them-muc-tieu-dong" data-feature="muc-tieu" data-action="dong" data-target="o-them-muc-tieu">✕</button></div>
+    <div class="o-bat-len-noi">
+  <div class="nhom-o"><label class="nhan-o">Tầng</label><select class="o-dien" data-id="mt-o-tang" data-feature="muc-tieu"><option>Mục tiêu 1 năm</option><option selected>Mục tiêu 3 tháng</option><option>Mục tiêu 1 tuần</option></select></div>
+  <div class="nhom-o"><label class="nhan-o">Thuộc mục tiêu</label><select class="o-dien" data-id="mt-o-cha" data-feature="muc-tieu"><option>Được biết tới như dân System · DevOps · Security…</option><option>Hoàn thành NCKH nuôi trồng thủy sản thông minh</option></select></div>
+  <div class="nhom-o"><label class="nhan-o">Nội dung</label><input class="o-dien" placeholder="Ví dụ: Lấy chứng chỉ AWS Cloud Practitioner" data-id="mt-o-ten" data-feature="muc-tieu"></div></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu" data-id="mt-o-huy" data-feature="muc-tieu" data-action="dong" data-target="o-them-muc-tieu">Hủy</button>
+  <button class="nut" data-id="mt-o-luu" data-feature="muc-tieu" data-action="dong" data-target="o-them-muc-tieu">Thêm</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-dung-ma-khoi-phuc" data-feature="nhat-ky cai-dat" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Mở bằng mã khôi phục</h2><button class="nut-icon" data-id="o-dung-ma-khoi-phuc-dong" data-feature="nhat-ky cai-dat" data-action="dong" data-target="o-dung-ma-khoi-phuc">✕</button></div>
+    <div class="o-bat-len-noi">
+  <p class="mo-ta">Nhập mã khôi phục bạn đã chép lại khi tạo trong Cài đặt.</p>
+  <input class="o-dien" placeholder="XXXX-XXXX-XXXX-XXXX" style="font-family:ui-monospace,monospace;letter-spacing:.08em" data-id="o-nhap-ma-khoi-phuc" data-feature="nhat-ky"></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu" data-id="kp-huy" data-feature="nhat-ky" data-action="dong" data-target="o-dung-ma-khoi-phuc">Hủy</button>
+  <button class="nut" data-id="kp-mo" data-feature="nhat-ky" data-action="chuyen-trang" data-target="trang-nhat-ky">Mở khóa & đặt PIN mới</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-doi-pin" data-feature="cai-dat" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Đổi mã PIN</h2><button class="nut-icon" data-id="o-doi-pin-dong" data-feature="cai-dat" data-action="dong" data-target="o-doi-pin">✕</button></div>
+    <div class="o-bat-len-noi">
+  <div class="nhom-o"><label class="nhan-o">PIN hiện tại</label><input type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="pin-cu" data-feature="cai-dat"></div>
+  <div class="nhom-o"><label class="nhan-o">PIN mới (6 số)</label><input type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="pin-moi" data-feature="cai-dat"></div>
+  <div class="nhom-o"><label class="nhan-o">Nhập lại PIN mới</label><input type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="pin-moi-2" data-feature="cai-dat"></div></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu" data-id="pin-huy" data-feature="cai-dat" data-action="dong" data-target="o-doi-pin">Hủy</button>
+  <button class="nut" data-id="pin-luu" data-feature="cai-dat" data-action="dong" data-target="o-doi-pin">Lưu PIN</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-ma-khoi-phuc" data-feature="cai-dat" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Mã khôi phục của bạn</h2><button class="nut-icon" data-id="o-ma-khoi-phuc-dong" data-feature="cai-dat" data-action="dong" data-target="o-ma-khoi-phuc">✕</button></div>
+    <div class="o-bat-len-noi">
+  <p class="mo-ta">Chép mã này ra giấy hoặc lưu nơi an toàn. <b>Đóng lại là không xem được nữa.</b> Tạo mã mới thì mã cũ hết hiệu lực.</p>
+  <div class="ma-khoi-phuc" data-id="ma-khoi-phuc-hien" data-feature="cai-dat">K7QF-29XM-H4TD-8PZN</div></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu" data-id="kp-sao-chep" data-feature="cai-dat" data-action="thong-bao" data-message="Đã sao chép mã">Sao chép</button>
+  <button class="nut" data-id="kp-da-chep" data-feature="cai-dat" data-action="dong" data-target="o-ma-khoi-phuc">Tôi đã chép lại</button></div>
+  </div>
+</div>
+<div class="o-bat-len" data-id="o-quet-qr" data-feature="cai-dat" hidden>
+  <div class="o-bat-len-than">
+    <div class="o-bat-len-dau"><h2>Quét mã QR</h2><button class="nut-icon" data-id="o-quet-qr-dong" data-feature="cai-dat" data-action="dong" data-target="o-quet-qr">✕</button></div>
+    <div class="o-bat-len-noi">
+  <div class="khung-quet" data-id="khung-camera" data-feature="cai-dat"><span>Hướng camera vào mã QR trên máy kia</span></div></div>
+    <div class="o-bat-len-cuoi"><button class="nut-phu" data-id="qr-huy" data-feature="cai-dat" data-action="dong" data-target="o-quet-qr">Hủy</button>
+  <button class="nut" data-id="qr-gia-lap" data-feature="cai-dat" data-action="thong-bao" data-message="Đã ghép đôi với Điện thoại của Trung">Ghép đôi</button></div>
+  </div>
+</div>
+<script src="hanh-vi.js"></script>
+</body>
+</html>

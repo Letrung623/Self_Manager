@@ -125,7 +125,6 @@ export interface Timetable {
   is_active: boolean;
 }
 
-/** A timetable change made by an outside AI app (MCP) that can still be undone. */
 export interface AiUndo {
   id: string;
   created_at: number;
@@ -407,7 +406,6 @@ export interface Theme {
   effects: { sparkle: boolean; cursor_blink: boolean; level: 'none' | 'subtle' | 'lively' };
 }
 
-/** A checked theme and the CSS values the core worked out from it. */
 export interface Look {
   theme: Theme;
   tokens: Record<string, string>;

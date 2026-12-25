@@ -12,10 +12,8 @@ pub const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26
 /// Longest line either side accepts, newline excluded.
 pub const MAX_LINE: usize = 1024 * 1024;
 
-/// Longest hello line.
 pub const MAX_HELLO: usize = 4096;
 
-/// First line the bridge sends.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hello {

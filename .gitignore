@@ -10,3 +10,6 @@ ui/dist/
 # Local tool output
 graphify-out/
 .playwright-cli/
+
+# Written again by every build
+crates/app/gen/schemas/

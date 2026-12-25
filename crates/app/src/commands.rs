@@ -463,7 +463,6 @@ pub async fn event_delete(
     Ok(json!({}))
 }
 
-/// Undo entries for timetable changes made by an outside AI app (MCP), newest first.
 #[tauri::command]
 pub async fn aiUndo_list(state: State<'_, AppCoreState>) -> Result<Value, AppError> {
     let undos = state.svc.ai_undo_list().await?;

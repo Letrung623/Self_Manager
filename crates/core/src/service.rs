@@ -572,7 +572,6 @@ impl CoreService {
         Ok(res)
     }
 
-    /// Reminders that fall in the next `horizon_ms`, soonest first.
     pub async fn reminders_upcoming(&self, horizon_ms: i64) -> AppResult<Vec<Reminder>> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;

@@ -6,7 +6,6 @@ use serde_json::{json, Value};
 
 use self_manager_mcp::bridge::{self, Connector, Link};
 
-/// A pretend app: answers every request with the method it got.
 #[derive(Default)]
 struct FakeApp {
     open: bool,
@@ -62,7 +61,6 @@ impl Connector for FakeConnector {
     }
 }
 
-/// Feeds `lines` to the bridge and returns what it printed, one JSON value per line.
 async fn run(app: &Arc<Mutex<FakeApp>>, lines: &[Value]) -> Vec<Value> {
     let input: String = lines.iter().map(|l| format!("{l}\n")).collect();
     let mut output = Vec::new();
@@ -128,7 +126,6 @@ async fn a_broken_connection_is_replaced_once() {
     assert_eq!(app.lock().unwrap().connects, 3, "one fresh run plus one reconnect");
 }
 
-/// Input that opens the fake app after the first line has been read.
 struct SlowInput {
     data: Vec<u8>,
     pos: usize,

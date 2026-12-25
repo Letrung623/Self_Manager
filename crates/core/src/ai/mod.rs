@@ -470,7 +470,6 @@ impl CoreService {
         self.save_import(rows::parse(&answer)?).await
     }
 
-    /// One question to the chosen program, which is started for it and stopped after.
     pub(crate) async fn agent_call(&self, system: &str, text: &str, jpeg: Option<&[u8]>) -> AppResult<String> {
         let k = {
             let mut tx = self.pool.begin().await?;

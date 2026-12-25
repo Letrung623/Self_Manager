@@ -1,6 +1,6 @@
 ---
 summary: Triết lý sản phẩm và UX của Self Manager, mỗi nguyên tắc kèm hệ quả cụ thể khi làm tính năng mới.
-code: [WebNOcode_ideas.md, WebNOcode_FE/base.css, ui/src/base.css, ui/src/App.svelte, ui/src/mobile/MobileApp.svelte, ui/src/components/AiSettings.svelte, ui/src/components/UpdateSettings.svelte]
+code: [webNOcode_for_SM/WebNOcode_ideas.md, webNOcode_for_SM/WebNOcode_FE/base.css, ui/src/base.css, ui/src/App.svelte, ui/src/mobile/MobileApp.svelte, ui/src/components/AiSettings.svelte, ui/src/components/UpdateSettings.svelte]
 related: [colors.md, components.md, layout-motion.md, accessibility.md, new-feature-checklist.md, ../spec/overview.md]
 ---
 # Nguyên tắc thiết kế
@@ -106,9 +106,9 @@ Tên class CSS và `data-id` cũng là tiếng Việt không dấu (`nut-phu`, `
 
 ## 8. Mockup là nguồn sự thật về hình thức
 
-**Nghĩa là:** chủ app gắn bó với thiết kế trong `WebNOcode_FE/`. Spec gốc ghi: *reuse its HTML
+**Nghĩa là:** chủ app gắn bó với thiết kế trong `webNOcode_for_SM/WebNOcode_FE/`. Spec gốc ghi: *reuse its HTML
 structure and `base.css` as is; do not redesign*. [`ui/src/base.css`](../../ui/src/base.css) gần như
-chép nguyên [`WebNOcode_FE/base.css`](../../WebNOcode_FE/base.css) (chỉ khác logo ảnh và mục Cài đặt
+chép nguyên [`webNOcode_for_SM/WebNOcode_FE/base.css`](../../webNOcode_for_SM/WebNOcode_FE/base.css) (chỉ khác logo ảnh và mục Cài đặt
 cuối menu thay cho khối chân menu).
 
 **Hệ quả:**

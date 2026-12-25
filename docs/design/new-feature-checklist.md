@@ -12,7 +12,7 @@ related: [principles.md, colors.md, shape-type-spacing.md, components.md, layout
 - [ ] Đọc [principles.md](principles.md). Tính năng có cần mạng không? Có → phải là tuỳ chọn bật,
       mặc định tắt, nằm trong một `.dong-cai-dat` có giải thích. Không gửi gì ra ngoài ngầm.
 - [ ] Có đụng tới nhật ký, PIN, khoá API không? Có → không log, không đưa vào AI, không hiện đầy đủ.
-- [ ] Có mockup trong `WebNOcode_FE/` cho màn này không? Có → chép đúng cấu trúc HTML và class.
+- [ ] Có mockup trong `webNOcode_for_SM/WebNOcode_FE/` cho màn này không? Có → chép đúng cấu trúc HTML và class.
       Không → ghép từ class sẵn có ([components.md](components.md)), không vẽ phong cách mới.
 - [ ] Đã hỏi graphify (`graphify query "..."`) hoặc đọc spec tính năng gần nhất trong
       `docs/spec/features/` để dùng lại logic có sẵn.
@@ -93,4 +93,4 @@ related: [principles.md, colors.md, shape-type-spacing.md, components.md, layout
       [`features/README.md`](../../.claude/skills/verify-self-manager/features/README.md).
 - [ ] Có token/class/mẫu mới → cập nhật file tương ứng trong `docs/design/`.
 - [ ] Thay đổi lớn → `graphify update .`.
-- [ ] Không sửa `WebNOcode_*.md`, `WebNOcode_*.commands.json`, `WebNOcode_FE/` (spec gốc cố định).
+- [ ] Không sửa `WebNOcode_*.md`, `WebNOcode_*.commands.json`, `WebNOcode_FE/` trong `webNOcode_for_SM/` (spec gốc cố định).

@@ -1,6 +1,3 @@
-/* =========================================================================
-   BẢNG MÀU & DESIGN TOKENS (GIỮ NGUYÊN TỪ index_2.html)
-   ========================================================================= */
 :root {
   color-scheme: light;
   --bg: #FFFBF2;
@@ -58,9 +55,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--teal); outline-
   margin-inline: auto;
 }
 
-/* =========================================================================
-   HEADER
-   ========================================================================= */
 .header {
   height: 74px;
   display: flex;
@@ -151,9 +145,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--teal); outline-
   stroke-linejoin: round;
 }
 
-/* =========================================================================
-   MAIN & HERO
-   ========================================================================= */
 main {
   flex: 1;
   display: flex;
@@ -249,9 +240,6 @@ h1 {
   font-weight: 700;
 }
 
-/* =========================================================================
-   2 THẺ TẢI CHÍNH (KHÔNG CÓ SHA-256)
-   ========================================================================= */
 .downloads {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -383,9 +371,6 @@ h2 {
   box-shadow: 0 3px 0 #1C2B2D;
 }
 
-/* =========================================================================
-   DẢI TÍNH NĂNG CHẠY NGANG NỐI ĐUÔI NHAU (TRUE INFINITE MARQUEE)
-   ========================================================================= */
 .marquee-wrap {
   position: relative;
   width: 100%;
@@ -454,9 +439,6 @@ h2 {
   font-weight: 500;
 }
 
-/* =========================================================================
-   LƯU Ý CÀI ĐẶT & FOOTER
-   ========================================================================= */
 .install-note {
   display: grid;
   gap: 4px;
@@ -497,9 +479,6 @@ footer {
 
 .toast[hidden] { display: none; }
 
-/* =========================================================================
-   RESPONSIVE & REDUCED MOTION
-   ========================================================================= */
 @media (max-width: 650px) {
   .wrap { width: min(100% - 28px, 500px); }
   main { gap: 19px; padding-top: 16px; }
@@ -519,7 +498,6 @@ footer {
   }
 }
 
-/* Marquee accent colours */
 .accent-blue { --accent: var(--blue); }
 .accent-gray { --accent: var(--gray); }
 .accent-lime { --accent: var(--lime); }

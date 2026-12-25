@@ -235,7 +235,7 @@ Ngoài command của app, UI còn gọi plugin Tauri: `dialog` (`open`, `save` q
 
 ## Ghi chú lệch spec gốc
 
-- Thêm lệnh không có trong `WebNOcode_DesignSystem.commands.json`: `stash_dropped_file`,
+- Thêm lệnh không có trong `webNOcode_for_SM/WebNOcode_DesignSystem.commands.json`: `stash_dropped_file`,
   `ai.*`, `timetable.importAi`, `timetable.importAgent`, `update.*`, `backgroundSync.*`, `background.*`,
   `errors.record`, `errors.export`.
 - Lệnh `update.*`, `backgroundSync.*`, `background.*`, `errors.*` và `stash_dropped_file` không đi qua

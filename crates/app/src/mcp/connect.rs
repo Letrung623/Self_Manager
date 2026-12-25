@@ -21,7 +21,6 @@ use serde_json::{json, Map, Value};
 
 use self_manager_core::error::{AppError, AppResult};
 
-/// The entry name in every app's configuration.
 pub const ENTRY: &str = "self-manager";
 pub const BACKUP_SUFFIX: &str = ".self-manager-backup";
 
@@ -80,7 +79,6 @@ pub struct Places {
 }
 
 impl Places {
-    /// The real folders of the signed-in Windows user.
     pub fn of_user() -> Option<Self> {
         let home = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
         let app_data = std::env::var_os("APPDATA").map(PathBuf::from)?;
@@ -157,7 +155,6 @@ impl Places {
         }
     }
 
-    /// The file a connect changes.
     pub fn config_file(&self, app: AiApp) -> PathBuf {
         match app {
             AiApp::ClaudeDesktop => self.claude_desktop_config(),
@@ -172,7 +169,6 @@ impl Places {
 #[derive(Debug, Clone)]
 pub struct AppLink {
     pub app: AiApp,
-    /// The app looks installed for this user.
     pub installed: bool,
     pub connected: bool,
     pub config_file: PathBuf,
@@ -180,9 +176,7 @@ pub struct AppLink {
 
 #[derive(Debug, Clone)]
 pub struct Changed {
-    /// Where the previous file was copied, if there was one.
     pub backup: Option<String>,
-    /// The AI app has to be restarted to see the change.
     pub restart: bool,
 }
 
@@ -241,7 +235,6 @@ fn entry_is_stale(map: &Map<String, Value>) -> bool {
         .is_some_and(|c| !Path::new(c).is_file())
 }
 
-/// Copies `path` next to itself, if it exists.
 fn back_up(path: &Path) -> AppResult<Option<String>> {
     if !path.exists() {
         return Ok(None);

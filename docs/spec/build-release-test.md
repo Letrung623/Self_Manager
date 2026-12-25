@@ -79,7 +79,7 @@ npm --prefix ui test            # vitest (jsdom)
 | `crates/core/tests/import.rs`, `ai.rs`, `ai_agents.rs` | Nhập TKB (2), AI qua khoá API với `FakeWeb` (5), AI cài sẵn với `FakeAgents` (7) |
 | `crates/core/tests/error_log.rs` | Nhật ký lỗi: chỉ giữ token, xoay file (6) |
 | `crates/core/tests/fixtures/` | TKB **tổng hợp** của hai bố cục trường (`grid.*`, `list.*`: html, pdf, xlsx, png 1000/1300 px), `plain.csv`, `week.ics`. Không có dữ liệu sinh viên thật |
-| [`crates/app/tests/contracts.rs`](../../crates/app/tests/contracts.rs) | Gọi lệnh qua `dispatch_json` và kiểm kết quả/lỗi theo JSON Schema trong `WebNOcode_DesignSystem.commands.json`; `every_contract_command_is_dispatched` (7) |
+| [`crates/app/tests/contracts.rs`](../../crates/app/tests/contracts.rs) | Gọi lệnh qua `dispatch_json` và kiểm kết quả/lỗi theo JSON Schema trong `webNOcode_for_SM/WebNOcode_DesignSystem.commands.json`; `every_contract_command_is_dispatched` (7) |
 | `crates/app/tests/import_files.rs` | AC-28/AC-29: nhập bố cục trường offline, ảnh chỉ sang AI (3) |
 | `crates/app/tests/error_log.rs` | Bản ghi lỗi từ trang, panic, báo cáo không lộ tên máy (4) |
 | `crates/app/tests/real_agent.rs` | Đọc ảnh bằng AI thật đã cài; bỏ qua trừ khi đặt `SM_REAL_AGENT=claude` (dùng tài khoản AI của chủ máy) |
@@ -180,12 +180,6 @@ chấp nhận HTTPS tới `github.com`, `objects.githubusercontent.com`,
 (≤ 200 MB), kiểm SHA-256 rồi nhờ `SelfUpdatePlugin.install`. Android từ chối APK không cùng khoá ký.
 Bản debug được dùng `SM_UPDATE_MANIFEST_URL` (đặt lúc build) và `http://10.0.2.2` /
 `http://127.0.0.1` để thử. Chi tiết luật ở `features/update-errlog.md`.
-
-## Báo cáo build
-
-[`BUILD_REPORT.md`](../../BUILD_REPORT.md) ở gốc repo là báo cáo của bản Windows đầu tiên (ngày
-17/12/2026, bản 0.1.0): cách cài, đã làm/chưa làm, kết quả test lúc đó và các chỗ làm khác tài liệu.
-Đây là tài liệu lịch sử, không được cập nhật theo từng bản; số liệu trong đó có thể đã cũ.
 
 ## Ghi chú lệch spec gốc
 

@@ -226,7 +226,7 @@ không cửa sổ nào của app nằm trước mặt (`in_front`, theo `GetFore
 ## Ghi chú lệch spec gốc
 
 - Module core là một file `mod.rs` (hoặc vài file con), không chia `service.rs` + `repo.rs` như
-  `WebNOcode_DesignSystem.md` §1.
+  `webNOcode_for_SM/WebNOcode_DesignSystem.md` §1.
 - Không có thư mục `plugins/platform-android/`; Kotlin nằm trong project Android sinh ra
   `crates/app/gen/android` (được commit). Không có plugin Kotlin cho mDNS, chặn chụp màn hình:
   mDNS làm bằng Rust (`mdns-sd`). Chuông Pomodoro trên Android dùng thông báo hẹn giờ của

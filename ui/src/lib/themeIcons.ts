@@ -6,7 +6,6 @@ const files = import.meta.glob<string>(
   { query: '?raw', import: 'default', eager: true }
 );
 
-/** What goes inside `<svg viewBox="0 0 24 24">`. */
 export const ICONS: Record<string, string> = Object.fromEntries(
   Object.entries(files).map(([path, svg]) => [
     path.split('/').pop()!.replace('.svg', ''),

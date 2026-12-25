@@ -7,7 +7,7 @@ related: [overview.md, architecture.md, data-model.md, features/]
 
 File này gom hai loại thông tin để người sửa code thấy ngay:
 
-1. **Lệch spec gốc**: code khác `WebNOcode_ideas.md` / `WebNOcode_DesignSystem.md`, thường là chủ ý
+1. **Lệch spec gốc**: code khác `webNOcode_for_SM/WebNOcode_ideas.md` / `webNOcode_for_SM/WebNOcode_DesignSystem.md`, thường là chủ ý
    (thêm tính năng, đổi cách làm). Spec trong `docs/spec/` mô tả theo code.
 2. **Lỗi & giới hạn đã biết**: hành vi có vẻ sai hoặc thiếu, phát hiện lúc đọc code để viết spec
    (2026-12-22). Chưa sửa. Mục nào ghi "cần kiểm chứng" là mới thấy qua code, chưa chạy thử.

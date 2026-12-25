@@ -13,7 +13,6 @@ use super::{Dialog, Ui};
 /// Event the page listens to; it carries `{ dialog, client }` and nothing the AI chose.
 pub const DIALOG_EVENT: &str = "ai_dialog_request";
 
-/// Event for each AI change; it carries one [`Activity`].
 pub const ACTIVITY_EVENT: &str = "ai_activity";
 
 /// One change an AI made: who, which tool and whether it worked. No arguments or data.

@@ -83,7 +83,6 @@ impl<C: Connector> State<C> {
         Ok(self.link.as_mut().expect("just set"))
     }
 
-    /// Sends a line to the app, reconnecting once if the old connection broke.
     async fn forward(&mut self, line: &str, wait: bool) -> Result<Option<String>, String> {
         for attempt in 0..2 {
             let link = self.link().await?;
@@ -101,7 +100,6 @@ impl<C: Connector> State<C> {
     }
 }
 
-/// Runs until stdin ends.
 pub async fn run<R, W, C>(mut input: R, mut output: W, connector: C) -> std::io::Result<()>
 where
     R: AsyncBufRead + Unpin,
@@ -161,8 +159,6 @@ where
         output.flush().await?;
     }
 }
-
-// ---------- the real pipe ----------
 
 #[cfg(windows)]
 pub struct PipeLink(Connection);

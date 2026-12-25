@@ -174,7 +174,6 @@ async fn apply_go_back_and_reset() {
     assert_eq!((names[0], names[9]), ("Bản 11", "Bản 2"));
     assert!(s.theme_get(Device::Phone).await.unwrap().look.is_none());
 
-    // A bad theme changes nothing.
     let err = s.theme_apply(&[Device::Laptop, Device::Phone], &json!({ "colors": {} })).await.unwrap_err();
     assert_eq!(err.details.reason, "invalid_theme");
     assert_eq!(s.theme_get(Device::Laptop).await.unwrap().look.unwrap().theme.meta.name, "Bản 11");
@@ -275,7 +274,6 @@ async fn the_ai_designs_and_corrects_itself() {
     let look = w.svc.theme_design(Device::Laptop, "tông biển", &[img.id.clone()], None, Some("123456")).await.unwrap();
     assert_eq!(look.theme.meta.name, "Biển");
     assert_readable(&look.theme);
-    // Only a preview: nothing is in use yet.
     assert!(w.svc.theme_get(Device::Laptop).await.unwrap().look.is_none());
 
     let first = asked(&w, 0);

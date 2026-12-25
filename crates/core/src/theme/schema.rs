@@ -134,7 +134,6 @@ pub struct Theme {
     pub effects: Effects,
 }
 
-/// Collects everything wrong with a theme, worded so that an AI can fix it.
 struct Reader<'v> {
     root: &'v Map<String, Value>,
     problems: Vec<String>,

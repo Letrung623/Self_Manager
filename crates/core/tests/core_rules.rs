@@ -477,7 +477,6 @@ async fn ac_20_stepwise_stops_after_each_round() {
 async fn a_new_day_starts_with_a_full_first_work_phase() {
     let (svc, clock, _alarm, _files) = setup().await;
 
-    // Paused in the middle of a work phase.
     svc.timer_start().await.unwrap();
     clock.advance_ms(20 * 60_000);
     let t = svc.timer_pause().await.unwrap();
@@ -501,7 +500,6 @@ async fn a_new_day_starts_with_a_full_first_work_phase() {
     let t = svc.timer_start().await.unwrap();
     assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Work), 1));
 
-    // Paused in the middle of a preparation.
     svc.timer_select(TimerPart::Prep).await.unwrap();
     svc.timer_start().await.unwrap();
     clock.advance_ms(60_000);

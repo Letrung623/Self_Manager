@@ -18,7 +18,7 @@ fn local_ms(y: i32, m: u32, d: u32, hh: u32, mm: u32, ss: u32) -> i64 {
 fn load_contract() -> Value {
     let raw = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../WebNOcode_DesignSystem.commands.json"
+        "/../../webNOcode_for_SM/WebNOcode_DesignSystem.commands.json"
     ))
     .expect("cannot read commands.json");
     serde_json::from_str(&raw).expect("invalid commands.json")
@@ -119,7 +119,6 @@ async fn setup() -> (Arc<CoreService>, Arc<FakeClock>, Value) {
 async fn contract_tasks_and_penalties() {
     let (svc, clock, c) = setup().await;
 
-    // C-40 settings.update to set overdue penalty
     call_ok(
         &svc,
         &c,
@@ -128,12 +127,10 @@ async fn contract_tasks_and_penalties() {
     )
     .await;
 
-    // C-01 task.create
     call_err(&svc, &c, "task.create", json!({ "title": "   " }), "VALIDATION").await;
     let t = call_ok(&svc, &c, "task.create", json!({ "title": "Báo cáo" })).await;
     let tid = t["id"].as_str().unwrap().to_string();
 
-    // C-02 task.update
     call_err(
         &svc,
         &c,
@@ -151,7 +148,6 @@ async fn contract_tasks_and_penalties() {
     )
     .await;
 
-    // C-03 task.move
     call_err(
         &svc,
         &c,
@@ -187,7 +183,6 @@ async fn contract_tasks_and_penalties() {
     )
     .await;
 
-    // C-53 task.openLink
     call_err(&svc, &c, "task.openLink", json!({ "id": "missing" }), "NOT_FOUND").await;
     call_err(&svc, &c, "task.openLink", json!({ "id": tid }), "VALIDATION").await;
     call_ok(
@@ -199,7 +194,6 @@ async fn contract_tasks_and_penalties() {
     .await;
     call_err(&svc, &c, "task.openLink", json!({ "id": tid }), "UNSUPPORTED").await;
 
-    // C-04 task.complete & C-05 task.restore
     call_err(&svc, &c, "task.complete", json!({ "id": "missing" }), "NOT_FOUND").await;
     call_ok(&svc, &c, "task.complete", json!({ "id": tid })).await;
     call_err(&svc, &c, "task.complete", json!({ "id": tid }), "CONFLICT").await;
@@ -251,7 +245,6 @@ async fn contract_tasks_and_penalties() {
     )
     .await;
 
-    // C-07 task.delete
     call_err(&svc, &c, "task.delete", json!({ "id": "missing" }), "NOT_FOUND").await;
     call_ok(&svc, &c, "task.delete", json!({ "id": tid })).await;
 }
@@ -358,7 +351,6 @@ async fn contract_pomodoro_and_timer() {
     .await;
     call_ok(&svc, &c, "smallTask.delete", json!({ "id": id_a })).await;
 
-    // Timer C-13
     call_ok(&svc, &c, "timer.get", json!({})).await;
     call_err(&svc, &c, "timer.pause", json!({}), "CONFLICT").await;
     call_err(&svc, &c, "timer.resetPhase", json!({}), "CONFLICT").await;
@@ -530,7 +522,6 @@ async fn contract_timetable_roadmap_goals_settings() {
     call_err(&svc, &c, "event.delete", json!({ "id": "missing" }), "NOT_FOUND").await;
     call_ok(&svc, &c, "event.delete", json!({ "id": ev2_id })).await;
 
-    // Roadmap C-22..C-24
     call_err(
         &svc,
         &c,
@@ -553,7 +544,6 @@ async fn contract_timetable_roadmap_goals_settings() {
     call_ok(&svc, &c, "roadmap.delete", json!({ "id": rmid })).await;
     call_err(&svc, &c, "roadmap.delete", json!({ "id": rmid }), "NOT_FOUND").await;
 
-    // Goals C-25..C-29
     let yg = call_ok(
         &svc,
         &c,
@@ -589,7 +579,6 @@ async fn contract_timetable_roadmap_goals_settings() {
     )
     .await;
 
-    // Settings, app.state, sync.status, device.rename
     call_ok(&svc, &c, "settings.get", json!({})).await;
     call_err(
         &svc,
@@ -624,7 +613,6 @@ async fn contract_diary_and_backup() {
     let pin = "482913";
 
     call_ok(&svc, &c, "diary.status", json!({})).await;
-    // p_09_diary_locked_commands
     call_err(&svc, &c, "diary.list", json!({}), "LOCKED").await;
     call_err(&svc, &c, "diary.get", json!({ "date": "2026-12-16" }), "LOCKED").await;
     call_err(&svc, &c, "diary.save", json!({ "date": "2026-12-16", "text": "x" }), "LOCKED").await;
@@ -643,7 +631,6 @@ async fn contract_diary_and_backup() {
     call_ok(&svc, &c, "diary.status", json!({})).await;
 
     call_ok(&svc, &c, "diary.save", json!({ "date": "2026-12-16", "text": "Một ngày" })).await;
-    // p_10_diary_future_date
     call_err(
         &svc, &c, "diary.save", json!({ "date": "2026-12-17", "text": "x" }), "VALIDATION",
     )
@@ -694,7 +681,6 @@ async fn contract_diary_and_backup() {
     )
     .await;
 
-    // Backup C-45, C-46
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("SelfManager-2026-12-16.smbackup");
     let file = file.to_str().unwrap();
