@@ -43,7 +43,7 @@ flowchart LR
   `tasks`, `penalties`, `pomodoro`, `timetable`, `import` (`cells.rs`, `layout.rs`, `sources.rs`),
   `ai` (`providers.rs`, `agents.rs`, `picture.rs`, `rows.rs`), `roadmap`, `goals`, `diary`
   (`keys.rs`, `pages.rs`), `sync` (`engine.rs`, `pairing.rs`, `merge.rs`, `tls.rs`, `wire.rs`),
-  `backup`, `settings`, `platform`.
+  `backup`, `settings`, `reminders`, `platform`.
 - Tiện ích chung: [`db.rs`](../../crates/core/src/db.rs) (mở DB, migration, `app_meta`, đồng hồ
   HLC), [`crypto.rs`](../../crates/core/src/crypto.rs) (Argon2id, XChaCha20-Poly1305),
   [`util.rs`](../../crates/core/src/util.rs) (làm sạch chữ, `position_between`, giờ phút),
@@ -63,6 +63,7 @@ flowchart LR
 | [`reading.rs`](../../crates/app/src/reading.rs) | `PdfiumReader`: đọc PDF bằng `pdfium.dll` đi kèm (`resources/reading`), tối đa 20 trang |
 | [`agents.rs`](../../crates/app/src/agents.rs) | `LocalAgents` (chỉ Windows): tìm và chạy chương trình AI đã cài sẵn (PATH, `~/.local/bin`, `%APPDATA%\npm`) trong thư mục tạm rỗng, không cửa sổ |
 | [`phone.rs`](../../crates/app/src/phone.rs) | Ảnh chụp dữ liệu cho widget (`WidgetSnapshot`) và công tắc đồng bộ nền; phần `android` gọi `PhonePlugin` |
+| [`background.rs`](../../crates/app/src/background.rs) | **Chỉ Windows.** Công tắc chạy ngầm: ẩn xuống khay khi đóng, mục tự mở trong registry, `--hidden`. Xem [reminders.md](features/reminders.md) |
 | [`update.rs`](../../crates/app/src/update.rs) | Tự cập nhật từ GitHub Releases; phần `android` gọi `SelfUpdatePlugin`, [`update/windows.rs`](../../crates/app/src/update/windows.rs) dùng `tauri-plugin-updater` và giữ bản sao hằng ngày |
 | [`errors.rs`](../../crates/app/src/errors.rs) | Panic hook ghi nhật ký lỗi, dựng và ghi báo cáo lỗi (kể cả URI `content://` trên Android) |
 | [`mcp/`](../../crates/app/src/mcp/) | **Chỉ Windows.** `mod.rs` (JSON-RPC của MCP, gọi tool), `tools.rs` (danh sách tool cố định → `CoreService`), `host.rs` (named pipe, token, giới hạn), `window.rs` (toast, hộp thoại "nhờ"), `connect.rs` (ghi cấu hình app AI), `autoconnect.rs` (tự quét và kết nối). Xem [mcp.md](features/mcp.md) |
@@ -95,7 +96,8 @@ Nằm trong `crates/app/gen/android/app/src/main/java/app/selfmanager/android/`:
 | File | Vai trò |
 |---|---|
 | `MainActivity.kt` | `TauriActivity`, bật edge-to-edge; `SystemBars` đặt màu biểu tượng thanh hệ thống theo giao diện |
-| `PhonePlugin.kt` | Plugin `phone`: `showWidget` (lưu snapshot JSON cho widget), `systemBars` (nền trang tối hay sáng), `backgroundSync` (bật/tắt `SyncService`) |
+| `PhonePlugin.kt` | Plugin `phone`: `showWidget` (lưu snapshot JSON cho widget), `systemBars` (nền trang tối hay sáng), `backgroundSync` (bật/tắt `SyncService`), `scheduleReminders` |
+| `Reminders.kt` | Giữ danh sách nhắc do core tính, hẹn bằng `AlarmManager`, hiện thông báo khi tới mốc và hẹn lại sau khi khởi động lại máy |
 | `SyncService.kt` | Foreground service giữ wake lock và Wi-Fi lock để vòng sync Rust sống khi tắt màn hình; không tự làm việc gì, `START_NOT_STICKY` |
 | `MatrixWidget.kt` | Hai widget màn hình chính (`MatrixWidgetLarge`, `MatrixWidgetSmall`) vẽ từ snapshot trong SharedPreferences |
 | `SelfUpdatePlugin.kt` | Plugin `self-update`: `canInstall`, `requestInstallPermission`, `unmetered`, `install` |
@@ -127,7 +129,7 @@ Hai kiểu command:
 |---|---|---|---|
 | `clock` | `Clock` | `SystemClock` | `FakeClock` (mặc định 16/12/2026 13:00, UTC+7) |
 | `random` | `RandomSource` | `OsRandom` (UUIDv7) | `FakeRandom` |
-| `alarm` | `Alarm` | `NotifyAlarm`: Windows phát chuông WAV tự sinh + thông báo; Android hẹn thông báo chính xác cho từng lúc hết pha | `FakeAlarm` |
+| `alarm` | `Alarm` | `NotifyAlarm`: Windows phát chuông WAV tự sinh + thông báo; Android hẹn thông báo chính xác cho từng lúc hết pha. `notify` hiện thông báo không chuông, `schedule_reminders` giao danh sách nhắc cho Android | `FakeAlarm` |
 | `secrets` | `Secrets` | `KeyringSecrets`: Windows Credential Manager / Android Keystore | `FakeSecrets` |
 | `web` | `Web` | `HttpsWeb` | `NoWeb`, `FakeWeb` |
 | `agents` | `Agents` | Windows `LocalAgents`; Android `NoAgents` | `FakeAgents` |
@@ -184,7 +186,8 @@ Core phát qua `plat.events.emit(name, payload)`; UI nghe bằng `api.onEvent`. 
    ([mcp.md](features/mcp.md)).
 5. Android: xin quyền thông báo nếu chưa hỏi, sau đó bật lại đồng bộ nền nếu đã bật
    (`phone::android::on_start`), rồi kiểm tra cập nhật (`update::android::on_start`); bắt đầu
-   theo dõi để vẽ lại widget (`watch_widget`).
+   theo dõi để vẽ lại widget (`watch_widget`) và hẹn lại nhắc nhở (`watch_reminders`).
+   Windows: cửa sổ được tạo ẩn rồi mới hiện, trừ khi app tự mở cùng máy với `--hidden`.
 6. Khởi động sync (`sync_start`): chỉ tạo `SyncEngine` khi có ít nhất một máy đã ghép chưa thu hồi.
 7. Windows: tạo biểu tượng khay với menu "Mở Self Manager" và "Thoát".
 8. Bắt đầu vòng lặp nền 1 giây.
@@ -192,8 +195,8 @@ Core phát qua `plat.events.emit(name, payload)`; UI nghe bằng `api.onEvent`. 
 **Một bản duy nhất (Windows)**: plugin `single-instance` — mở lần hai thì hiện và focus cửa sổ cũ.
 Khi có `SELF_MANAGER_TEST_DIR` (bản debug) thì tắt, để chạy hai bản song song làm hai thiết bị.
 
-**Đóng cửa sổ**: nếu đồng hồ Pomodoro đang chạy thì chặn đóng và ẩn cửa sổ (app vẫn chạy, còn
-khay); nếu không thì đóng bình thường. Khi app thoát (`RunEvent::Exit`) gọi `sync_stop` và (Windows)
+**Đóng cửa sổ**: nếu công tắc chạy ngầm đang bật (mặc định, [reminders.md](features/reminders.md)) hoặc đồng hồ
+Pomodoro đang chạy thì chặn đóng và ẩn cửa sổ (app vẫn chạy, còn khay); nếu không thì đóng bình thường. Khi app thoát (`RunEvent::Exit`) gọi `sync_stop` và (Windows)
 xoá `mcp-endpoint.json`.
 
 **Khoá nhật ký khi rời app**: vòng lặp nền đo thời gian app "không ở phía trước" — Windows là
@@ -207,7 +210,7 @@ không cửa sổ nào của app nằm trước mặt (`in_front`, theo `GetFore
   suốt transaction, nên trong một thiết bị không có ghi chồng nhau. Khoá `diary` luôn lấy sau
   `write_lock`. Pool SQLite tối đa 4 kết nối, WAL, `synchronous = FULL`, bật foreign key.
 - **Vòng lặp nền 1 giây** (`lib.rs`): kiểm tra khoá nhật ký; nếu đồng hồ đang chạy và
-  `remaining_ms == 0` thì chạy `run_scheduler` ngay; cứ 60 giây chạy `run_scheduler` một lần.
+  `remaining_ms == 0` thì chạy `run_scheduler` ngay; cứ 60 giây chạy `run_scheduler` một lần. Windows: sang phút mới thì gọi `reminders_due` và hiện từng thông báo nhắc.
 - [`run_scheduler`](../../crates/core/src/service.rs) theo thứ tự: đối chiếu đồng hồ
   (`pomodoro::reconcile_timer`) → luật việc (`tasks::evaluate_rules`) → đóng các ngày đã qua
   (`pomodoro::close_missed_days`). Sau đó phát `data_changed`, `timer_phase_ended`, `day_changed`,
@@ -217,7 +220,7 @@ không cửa sổ nào của app nằm trước mặt (`in_front`, theo `GetFore
   15 s, coi mất kết nối sau 45 s im lặng; mDNS chạy trên một thread riêng. Chi tiết ở
   `features/sync-pairing.md`.
 - **Android**: `watch_widget` gộp các sự kiện `data_changed`, `day_changed`, `timer_phase_ended`,
-  đợi 500 ms rồi đẩy snapshot mới sang widget.
+  đợi 500 ms rồi đẩy snapshot mới sang widget. `watch_reminders` làm tương tự với danh sách nhắc.
 - **Đóng cửa sổ** dùng `block_on` để hỏi trạng thái đồng hồ (đồng bộ, trên thread UI).
 
 ## Ghi chú lệch spec gốc
@@ -225,16 +228,16 @@ không cửa sổ nào của app nằm trước mặt (`in_front`, theo `GetFore
 - Module core là một file `mod.rs` (hoặc vài file con), không chia `service.rs` + `repo.rs` như
   `WebNOcode_DesignSystem.md` §1.
 - Không có thư mục `plugins/platform-android/`; Kotlin nằm trong project Android sinh ra
-  `crates/app/gen/android` (được commit). Không có plugin Kotlin cho mDNS, chặn chụp màn hình hay
-  hẹn giờ AlarmManager: mDNS làm bằng Rust (`mdns-sd`), chuông Android dùng thông báo hẹn giờ của
-  `tauri-plugin-notification`.
+  `crates/app/gen/android` (được commit). Không có plugin Kotlin cho mDNS, chặn chụp màn hình:
+  mDNS làm bằng Rust (`mdns-sd`). Chuông Pomodoro trên Android dùng thông báo hẹn giờ của
+  `tauri-plugin-notification`; nhắc nhở dùng `AlarmManager` qua `Reminders.kt`.
 - Bộ trait Platform khác spec: không có `Ocr` (đọc ảnh chuyển sang AI); thêm `Web`, `Agents`,
   `Pdf`, `EventSink`.
 - Scheduler không đợi sync tối đa 10 s lúc mở app; phạt oan được huỷ sau khi gộp. Scheduler chạy
   mỗi 60 s và khi pha đồng hồ hết, không có mốc riêng lúc 00:00 hay "on resume".
 - "Một hàng ghi" làm bằng `Mutex` quanh transaction chứ không phải hàng đợi ghi riêng.
 - Khoá nhật ký tính từ lúc app không còn ở trước mặt (Windows), không chỉ khi app chạy nền.
-- Đóng cửa sổ khi đồng hồ chạy thì ẩn cửa sổ (khay luôn có sẵn), đúng ý spec; khi đồng hồ không
-  chạy thì app thoát hẳn.
+- Đóng cửa sổ thì ẩn xuống khay cả khi đồng hồ không chạy (spec gốc: thoát), để nhắc nhở được; tắt công tắc
+  chạy ngầm thì về đúng ý spec gốc.
 - Kiểu TypeScript ở UI viết tay, không dùng file `ts-rs` sinh ra.
 - Sync Android có thể chạy nền qua `SyncService` (công tắc), spec gốc nói "chỉ khi ở foreground".

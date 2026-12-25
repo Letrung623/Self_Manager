@@ -9,6 +9,7 @@ use rand::RngExt;
 use zeroize::Zeroizing;
 
 use crate::error::{AppError, AppResult};
+use crate::reminders::Reminder;
 
 pub trait Clock: Send + Sync {
     fn now_ms(&self) -> i64;
@@ -197,6 +198,10 @@ pub trait Alarm: Send + Sync {
     fn schedule_phase_ends(&self, ends_at_ms: &[i64]);
     fn cancel_all(&self);
     fn ring_and_notify(&self, title: &str, body: &str);
+    /// Shows a notification now, without the Pomodoro bell.
+    fn notify(&self, title: &str, body: &str);
+    /// Replaces every reminder handed to the system before. They ring with the app closed.
+    fn schedule_reminders(&self, reminders: &[Reminder]);
     fn is_ready(&self) -> bool;
 }
 
@@ -204,15 +209,16 @@ pub trait Alarm: Send + Sync {
 pub struct FakeAlarm {
     pub scheduled: Mutex<Vec<i64>>,
     pub rings: Mutex<Vec<(String, String)>>,
+    pub notices: Mutex<Vec<(String, String)>>,
+    pub reminders: Mutex<Vec<Reminder>>,
     pub ready: Mutex<bool>,
 }
 
 impl FakeAlarm {
     pub fn new(ready: bool) -> Self {
         Self {
-            scheduled: Mutex::new(Vec::new()),
-            rings: Mutex::new(Vec::new()),
             ready: Mutex::new(ready),
+            ..Self::default()
         }
     }
 }
@@ -231,6 +237,14 @@ impl Alarm for FakeAlarm {
             .lock()
             .unwrap()
             .push((title.to_string(), body.to_string()));
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        self.notices.lock().unwrap().push((title.to_string(), body.to_string()));
+    }
+
+    fn schedule_reminders(&self, reminders: &[Reminder]) {
+        *self.reminders.lock().unwrap() = reminders.to_vec();
     }
 
     fn is_ready(&self) -> bool {

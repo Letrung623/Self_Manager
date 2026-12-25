@@ -44,6 +44,7 @@ Keep implementation details out. Name only user paths, handles, state, commands 
 | [Phone shell](./phone-shell.md) | phone layout, quick add, move sheet, swipe boards, drag to a board, tabs, diary on the sixth digit; Android widgets, background sync, self-update | 2026-12-24 (desktop override: everything but the Android-only parts); 2026-12-21 (Android-only parts on the emulator) |
 | [AI apps (MCP)](./ai-apps.md) | tools through the real bridge, refusals, timetable undo, auto-connect, dialog requests | 2026-12-24 (all sub-features; native pickers after a dialog request not driven) |
 | [Own look](./theme.md) | samples, AI design, manual pickers, pictures, versions, import, reset | 2026-12-24 (all but `theme-ai` and the native export dialog; `theme-ai` last proven 2026-12-23) |
+| [Reminders](./reminders.md) | switches and minutes, deadline and event notifications, tray on close, start with Windows, Android alarms | 2026-12-25, debug app and emulator; toast on screen and autostart not yet |
 | [App update (Windows)](./app-update.md) | background download, notice, later, Settings, refusal while Pomodoro runs, switch off | 2026-12-24 (all but the installer itself; that and the daily copy were proven the same day with a separately named test app) |
 
 Not mapped yet: Roadmap (Lộ trình dài hạn, `menu-lo-trinh`), Goals (Mục tiêu,

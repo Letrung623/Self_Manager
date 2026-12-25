@@ -44,7 +44,10 @@
     work_minutes: 25,
     rest_minutes: 5,
     timer_mode: 'continuous',
-    first_launch_done: false
+    first_launch_done: false,
+    remind_events: true,
+    remind_events_minutes: 15,
+    remind_deadlines: true
   });
 
   let prepInput = $state('10');

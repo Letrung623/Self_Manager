@@ -2,7 +2,8 @@
 
 A focus timer of work and rest rounds, four sessions a day, a separate prep timer, and a list
 of small tasks to tick off while it runs. Closing the window while the timer runs
-hides it to the tray and the timer keeps going; closing it while paused or idle quits the app.
+hides it to the tray and the timer keeps going; closing it while paused or idle does the same,
+or quits the app when `Chạy ngầm và tự mở cùng Windows` is off ([Reminders](./reminders.md)).
 
 ## Sub-features
 

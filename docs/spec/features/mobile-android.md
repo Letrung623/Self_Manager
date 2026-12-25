@@ -1,8 +1,8 @@
 ---
 summary: Giao diện điện thoại (4 tab dưới, bottom sheet, vuốt/kéo) và phần riêng Android — widget màn hình chính, đồng bộ nền, quét QR hệ thống, thông báo, khác biệt so với desktop.
-code: [ui/src/Root.svelte, ui/src/lib/shell.ts, ui/src/mobile/MobileApp.svelte, ui/src/mobile/TodayScreen.svelte, ui/src/mobile/CalendarScreen.svelte, ui/src/mobile/MoreScreen.svelte, ui/src/mobile/BottomSheet.svelte, ui/src/mobile/route.ts, ui/src/mobile/moveTask.ts, ui/src/mobile/mobile.css, crates/app/src/phone.rs, crates/app/src/lib.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/MainActivity.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/PhonePlugin.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/MatrixWidget.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/SyncService.kt, crates/app/capabilities/mobile.json, crates/app/gen/android/app/src/main/AndroidManifest.xml]
+code: [ui/src/Root.svelte, ui/src/lib/shell.ts, ui/src/mobile/MobileApp.svelte, ui/src/mobile/TodayScreen.svelte, ui/src/mobile/CalendarScreen.svelte, ui/src/mobile/MoreScreen.svelte, ui/src/mobile/BottomSheet.svelte, ui/src/mobile/route.ts, ui/src/mobile/moveTask.ts, ui/src/mobile/mobile.css, crates/app/src/phone.rs, crates/app/src/lib.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/MainActivity.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/PhonePlugin.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/MatrixWidget.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/SyncService.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/Reminders.kt, crates/app/capabilities/mobile.json, crates/app/gen/android/app/src/main/AndroidManifest.xml]
 tables: [app_meta]
-related: [actually-output.md, pomodoro.md, timetable.md, goals.md, roadmap.md, diary.md, settings.md, sync-pairing.md, update-errlog.md, ../architecture.md]
+related: [actually-output.md, pomodoro.md, reminders.md, timetable.md, goals.md, roadmap.md, diary.md, settings.md, sync-pairing.md, update-errlog.md, ../architecture.md]
 ---
 # Điện thoại & Android
 
@@ -103,12 +103,17 @@ Một ô hiện mỗi lần thay cho ma trận 4 ô. Luật xếp, hạn chót, 
    Service `START_NOT_STICKY`: hệ thống giết app thì không tự bật lại.
 4. Lỗi khi bật/tắt → toast, công tắc trở về trạng thái core trả.
 
+### Nhắc nhở
+
+Các mốc nhắc của 14 ngày tới được giao cho hệ thống qua `PhonePlugin.scheduleReminders`, nên vẫn nhắc khi app đã đóng và sau
+khi khởi động lại máy. Kênh thông báo "Nhắc nhở". Luật và giới hạn: [reminders.md](reminders.md).
+
 ### Khởi động trên Android
 
 Theo thứ tự trong [`run`](../../../crates/app/src/lib.rs): đăng ký plugin `barcode-scanner`,
 `opener`, `fs`, `self-update`, `phone` → hỏi quyền thông báo (Android 13+, chỉ khi chưa trả lời) →
 bật lại đồng bộ nền nếu đang `on` → kiểm tra tự cập nhật ([update-errlog.md](update-errlog.md)) →
-bắt đầu theo dõi widget → bật sync engine nếu đã ghép.
+bắt đầu theo dõi widget và nhắc nhở → bật sync engine nếu đã ghép.
 
 ## Quy tắc
 
@@ -156,7 +161,7 @@ bắt đầu theo dõi widget → bật sync engine nếu đã ghép.
 | `backgroundSync.set {enabled}` | Android: ghi meta + bật/tắt service |
 | `app.state` | `platform` (`windows`/`android`) quyết định bố cục |
 
-Lệnh plugin native (không gọi từ UI): `phone|showWidget`, `phone|systemBars`, `phone|backgroundSync`; plugin
+Lệnh plugin native (không gọi từ UI): `phone|showWidget`, `phone|systemBars`, `phone|backgroundSync`, `phone|scheduleReminders`; plugin
 `self-update` xem [update-errlog.md](update-errlog.md).
 
 ## Giao diện
@@ -169,12 +174,13 @@ Lệnh plugin native (không gọi từ UI): `phone|showWidget`, `phone|systemBa
 | Mở khoá nhật ký | Bấm "Mở khóa" | Tự mở ở số thứ 6 |
 | Quét QR | Webcam + `jsQR` | Trình quét hệ thống |
 | Đọc ảnh bằng AI trên máy | Có (tác tử cục bộ) | Không (`NoAgents`) |
-| Khay hệ thống, ẩn khi đóng lúc đang chạy timer | Có | Không |
+| Khay hệ thống, ẩn khi đóng, tự mở cùng máy | Có | Không |
+| Nhắc nhở | App phải đang chạy (ở khay) | Hệ thống nhắc cả khi app đóng |
 | Widget, đồng bộ nền, tự cập nhật | Không | Có |
 
 Quyền Android (`AndroidManifest.xml`): `INTERNET`, `ACCESS_NETWORK_STATE`, `USE_EXACT_ALARM`
 (`SCHEDULE_EXACT_ALARM` tới API 32), `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`,
-`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `WAKE_LOCK`. `allowBackup=false`. Quyền camera
+`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`. `allowBackup=false`. Quyền camera
 xin lúc chạy qua plugin `barcode-scanner` (capability [`mobile.json`](../../../crates/app/capabilities/mobile.json):
 `barcode-scanner:default`).
 

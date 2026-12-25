@@ -834,6 +834,36 @@ pub async fn backgroundSync_set(
     }
 }
 
+#[tauri::command]
+pub async fn background_status(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+) -> Result<crate::background::BackgroundStatus, AppError> {
+    #[cfg(windows)]
+    return crate::background::windows::status(&state.svc, &app.config().identifier).await;
+    #[cfg(not(windows))]
+    {
+        use tauri_plugin_notification::{NotificationExt, PermissionState};
+        let _ = state;
+        let allowed = tauri::async_runtime::spawn_blocking(move || app.notification().permission_state()).await;
+        let notifications_blocked = matches!(allowed, Ok(Ok(p)) if p != PermissionState::Granted);
+        Ok(crate::background::BackgroundStatus { available: false, enabled: false, notifications_blocked })
+    }
+}
+
+#[tauri::command]
+pub async fn background_set(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: SwitchInput,
+) -> Result<crate::background::BackgroundStatus, AppError> {
+    #[cfg(windows)]
+    crate::background::windows::set(&state.svc, input.enabled).await?;
+    #[cfg(not(windows))]
+    let _ = input.enabled;
+    background_status(app, state).await
+}
+
 dispatched! {
     timetable_import => "timetable.import",
     diary_status => "diary.status",

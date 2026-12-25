@@ -26,6 +26,12 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun scheduleReminders(invoke: Invoke) {
+    Reminders.replace(activity.applicationContext, invoke.getArgs().getJSONArray("reminders"))
+    invoke.resolve()
+  }
+
+  @Command
   fun backgroundSync(invoke: Invoke) {
     val context = activity.applicationContext
     val intent = Intent(context, SyncService::class.java)

@@ -519,7 +519,7 @@ error says the right number. Tell the user that number before deleting.",
         name: "get_settings",
         title: "Read settings",
         description: "General settings: display name, default rewards and penalties, night part of the day, \
-Pomodoro lengths and timer mode.",
+Pomodoro lengths and timer mode, reminders.",
         effect: Effect::Read,
         schema: no_args,
     },
@@ -529,7 +529,8 @@ Pomodoro lengths and timer mode.",
         description: "Change general settings. Only the fields given change; null clears a text. \
 prep_minutes 0–60, work_minutes 1–180, rest_minutes 1–60. timer_mode is for the work and rest timer: \
 'continuous' runs all four rounds one after another, 'stepwise' waits for the user after each round. \
-prep_minutes 0 makes preparation impossible to select.",
+prep_minutes 0 makes preparation impossible to select. remind_events notifies remind_events_minutes \
+(1–180) before each event of the active timetable; remind_deadlines notifies 1 day and 1 hour before a task is due.",
         effect: Effect::Write,
         schema: || {
             object(
@@ -543,6 +544,9 @@ prep_minutes 0 makes preparation impossible to select.",
                     "work_minutes": { "type": "integer", "minimum": 1, "maximum": 180 },
                     "rest_minutes": { "type": "integer", "minimum": 1, "maximum": 60 },
                     "timer_mode": { "enum": ["continuous", "stepwise"] },
+                    "remind_events": { "type": "boolean" },
+                    "remind_events_minutes": { "type": "integer", "minimum": 1, "maximum": 180 },
+                    "remind_deadlines": { "type": "boolean" },
                 }),
                 &[],
             )
@@ -775,6 +779,12 @@ struct UpdateSettings {
     rest_minutes: Option<i64>,
     #[serde(default)]
     timer_mode: Option<TimerMode>,
+    #[serde(default)]
+    remind_events: Option<bool>,
+    #[serde(default)]
+    remind_events_minutes: Option<i64>,
+    #[serde(default)]
+    remind_deadlines: Option<bool>,
 }
 
 // ---------- calls ----------
@@ -1056,6 +1066,9 @@ async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
                     rest_minutes: a.rest_minutes,
                     timer_mode: a.timer_mode,
                     first_launch_done: None,
+                    remind_events: a.remind_events,
+                    remind_events_minutes: a.remind_events_minutes,
+                    remind_deadlines: a.remind_deadlines,
                 })
                 .await?)
         }

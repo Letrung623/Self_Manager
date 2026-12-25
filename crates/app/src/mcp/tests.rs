@@ -305,6 +305,8 @@ async fn settings_can_change_but_not_the_first_launch_flag() {
     assert_eq!(s["default_penalty_overdue"], "Chạy 2 km");
     assert_eq!(failed_reason(&call(&server, "update_settings", json!({ "first_launch_done": true })).await), "invalid_arguments");
     assert_eq!(failed_reason(&call(&server, "update_settings", json!({ "work_minutes": 500 })).await), "invalid_work_minutes");
+    let s = ok(&call(&server, "update_settings", json!({ "remind_events_minutes": 30, "remind_deadlines": false })).await).clone();
+    assert_eq!((&s["remind_events"], &s["remind_events_minutes"], &s["remind_deadlines"]), (&json!(true), &json!(30), &json!(false)));
 }
 
 #[tokio::test]

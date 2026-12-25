@@ -1,3 +1,4 @@
+pub mod background;
 pub mod commands;
 pub mod errors;
 pub mod phone;
@@ -53,6 +54,14 @@ fn in_front() -> bool {
     pid == std::process::id()
 }
 
+#[cfg(windows)]
+fn show_window(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 /// Also runs before an update ends the process, which skips Tauri's exit event.
 pub(crate) fn before_exit(app: &tauri::AppHandle) {
     app.state::<AppCoreState>().svc.sync_stop();
@@ -72,10 +81,9 @@ pub fn run() {
     // Two test folders are two devices, so they may run side by side.
     #[cfg(windows)]
     if test_data_dir().is_none() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.show();
-                let _ = w.set_focus();
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !background::windows::asks_hidden(args.into_iter()) {
+                show_window(app);
             }
         }));
     }
@@ -145,6 +153,20 @@ pub fn run() {
 
             app.manage(AppCoreState { svc: svc.clone(), errors });
 
+            // The window is made hidden (tauri.conf.json), so a start with Windows never flashes it.
+            #[cfg(windows)]
+            {
+                let version = app.package_info().version.to_string();
+                let hidden = tauri::async_runtime::block_on(background::windows::on_start(
+                    &svc,
+                    &version,
+                    background::windows::asks_hidden(std::env::args()),
+                ));
+                if !hidden.unwrap_or(false) {
+                    show_window(&handle);
+                }
+            }
+
             #[cfg(windows)]
             {
                 app.manage(crate::update::windows::Updates::default());
@@ -200,6 +222,8 @@ pub fn run() {
             #[cfg(target_os = "android")]
             crate::phone::android::watch_look(handle.clone(), svc.clone());
             #[cfg(target_os = "android")]
+            crate::phone::android::watch_reminders(handle.clone(), svc.clone());
+            #[cfg(target_os = "android")]
             crate::phone::android::watch_pairing(handle.clone(), svc.clone());
 
             let svc_sync = svc.clone();
@@ -218,12 +242,7 @@ pub fn run() {
                 .menu(&menu)
                 .tooltip("Self Manager")
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
+                    "show" => show_window(app),
                     "quit" => {
                         app.exit(0);
                     }
@@ -236,6 +255,8 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let mut tick = 0u64;
                 let mut away_since: Option<Instant> = None;
+                #[cfg(windows)]
+                let mut last_minute = None;
                 loop {
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     tick += 1;
@@ -257,6 +278,18 @@ pub fn run() {
                     }
                     if tick % 60 == 0 {
                         let _ = svc_bg.run_scheduler().await;
+                    }
+                    #[cfg(windows)]
+                    {
+                        // The wall clock, not `tick`: marks fall on whole minutes, and the first
+                        // look after a sleep must come at once.
+                        let minute = Some(svc_bg.plat.clock.now_ms() / 60_000);
+                        if minute != last_minute {
+                            last_minute = minute;
+                            for r in svc_bg.reminders_due().await.unwrap_or_default() {
+                                svc_bg.plat.alarm.notify(&r.title, &r.body);
+                            }
+                        }
                     }
                 }
             });
@@ -284,9 +317,17 @@ pub fn run() {
                         .map(|t| t.status == TimerStatus::Running)
                         .unwrap_or(false)
                 });
-                if running {
+                #[cfg(windows)]
+                let stays = tauri::async_runtime::block_on(background::windows::enabled(&state.svc)).unwrap_or(false);
+                #[cfg(not(windows))]
+                let stays = false;
+                if running || stays {
                     api.prevent_close();
                     let _ = window.hide();
+                }
+                #[cfg(windows)]
+                if stays {
+                    let _ = tauri::async_runtime::block_on(background::windows::explain_once(&state.svc));
                 }
             }
         })
@@ -319,6 +360,8 @@ pub fn run() {
             commands::update_install,
             commands::backgroundSync_status,
             commands::backgroundSync_set,
+            commands::background_status,
+            commands::background_set,
             commands::timetable_import,
             commands::timetable_importAi,
             commands::ai_status,

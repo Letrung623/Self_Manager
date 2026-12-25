@@ -4,6 +4,7 @@
   import AiSettings from '../components/AiSettings.svelte';
   import LocalAiSettings from '../components/LocalAiSettings.svelte';
   import DevicePairing from '../components/DevicePairing.svelte';
+  import ReminderSettings from '../components/ReminderSettings.svelte';
   import BackgroundSyncSettings from '../components/BackgroundSyncSettings.svelte';
   import UpdateSettings from '../components/UpdateSettings.svelte';
   import ThemeStudio from '../components/ThemeStudio.svelte';
@@ -28,7 +29,10 @@
     work_minutes: 25,
     rest_minutes: 5,
     timer_mode: 'continuous',
-    first_launch_done: false
+    first_launch_done: false,
+    remind_events: true,
+    remind_events_minutes: 15,
+    remind_deadlines: true
   });
   let diaryStatus = $state<DiaryStatus>({
     state: 'none',
@@ -375,6 +379,8 @@
           <div class="gian nho">Sáng 07:00–11:35 · Chiều 13:00–17:30 · Tối 18:30–21:00</div>
         </div>
       </section>
+
+      <ReminderSettings {settings} save={savePatch} />
 
       <BackgroundSyncSettings />
 

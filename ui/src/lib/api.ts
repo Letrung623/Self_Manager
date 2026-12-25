@@ -55,6 +55,8 @@ export type UpdateStatus = {
   ready_version: string | null;
 };
 export type BackgroundSyncStatus = { available: boolean; enabled: boolean };
+/** Windows: closing hides to the tray and the app starts with Windows. */
+export type BackgroundStatus = { available: boolean; enabled: boolean; notifications_blocked: boolean };
 
 export function setApiTransport(fn: TransportFn | null) {
   customTransport = fn;
@@ -295,6 +297,9 @@ export const api = {
 
   backgroundSyncStatus: () => call<BackgroundSyncStatus>('backgroundSync.status'),
   backgroundSyncSet: (enabled: boolean) => call<BackgroundSyncStatus>('backgroundSync.set', { enabled }),
+
+  backgroundStatus: () => call<BackgroundStatus>('background.status'),
+  backgroundSet: (enabled: boolean) => call<BackgroundStatus>('background.set', { enabled }),
 
   aiStatus: () => call<AiStatus>('ai.status'),
   aiAgents: () => call<AiAgents>('ai.agents'),
