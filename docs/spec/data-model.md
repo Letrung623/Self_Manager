@@ -187,9 +187,8 @@ service `app.selfmanager.android`. Bản debug với `SELF_MANAGER_TEST_DIR` dù
 Trong [`db.rs`](../../crates/core/src/db.rs):
 
 1. `MIGRATOR = sqlx::migrate!("../../migrations")`: file `.sql` được nhúng vào binary lúc build.
-2. `open_db` tạo thư mục, rồi **nếu DB đã tồn tại** thì chép `selfmanager.db` thành
-   `selfmanager.bak-<số migration lớn nhất>` cạnh nó (ghi đè bản trước). Việc này chạy ở mọi lần
-   mở, không chỉ khi có migration mới. Lỗi chép → `IO` `pre_migration_backup_failed`.
+2. Trước đó app gọi [`copies::save_before_upgrade`](../../crates/core/src/copies.rs): sắp có migration mới thì lưu một bản sao;
+   lưu không được thì dừng. Xem [data-copies.md](features/data-copies.md). `open_db` tạo thư mục nếu chưa có.
 3. Mở pool (WAL, `synchronous = FULL`, foreign key bật, tối đa 4 kết nối), chạy `MIGRATOR.run`
    (lỗi → `IO` `migration_failed`). Trước đó, checksum đã ghi mà chỉ khác kiểu xuống dòng (LF/CRLF)
    được đổi theo bản build này; nội dung khác thật thì vẫn bị từ chối.
@@ -214,5 +213,4 @@ backup không. Test bộ nhớ dùng `open_in_memory` (1 kết nối, cùng migr
 - Bảng mới không có trong spec gốc: `ai_key` (sync, không backup), `ai_attempt` (máy).
 - `app_meta` có thêm các khoá `hlc_wall`, `sync_port`, `ai_agent`, `auto_update*`, `background_sync`, `mcp_link:*`; bảng `ai_undo` (0003) và `theme_version` (0005) là thêm mới.
 - Kho khoá OS có thêm `diary_pending:<id>` và `ai_secret:<id>`.
-- Bản sao `selfmanager.bak-<version>` được tạo ở mọi lần mở app, không chỉ trước khi một migration chạy.
 - Thư mục migration ở gốc repo (`migrations/`), không trong `crates/core`.

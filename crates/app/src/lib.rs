@@ -1,5 +1,6 @@
 pub mod background;
 pub mod commands;
+pub mod copies;
 pub mod errors;
 pub mod phone;
 pub mod platform;
@@ -145,13 +146,15 @@ pub fn run() {
                 platform_name,
             });
 
-            let svc = tauri::async_runtime::block_on(async {
-                CoreService::open(&db_path, &device_name, plat).await
+            let (svc, restored) = tauri::async_runtime::block_on(async {
+                let restored = crate::copies::before_open(&handle, &db_path).await?;
+                Ok::<_, self_manager_core::error::AppError>((CoreService::open(&db_path, &device_name, plat).await?, restored))
             })
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
             let svc = Arc::new(svc);
 
-            app.manage(AppCoreState { svc: svc.clone(), errors });
+            app.manage(AppCoreState { svc: svc.clone(), errors, db_path });
+            tauri::async_runtime::spawn(crate::copies::keep_copying(handle.clone(), svc.clone()));
 
             // The window is made hidden (tauri.conf.json), so a start with Windows never flashes it.
             #[cfg(windows)]
@@ -162,7 +165,8 @@ pub fn run() {
                     &version,
                     background::windows::asks_hidden(std::env::args()),
                 ));
-                if !hidden.unwrap_or(false) {
+                // A restore restarts the app with the arguments it had, `--hidden` included.
+                if restored || !hidden.unwrap_or(false) {
                     show_window(&handle);
                 }
             }
@@ -170,7 +174,6 @@ pub fn run() {
             #[cfg(windows)]
             {
                 app.manage(crate::update::windows::Updates::default());
-                tauri::async_runtime::spawn(crate::update::windows::keep_copying(handle.clone(), svc.clone()));
                 tauri::async_runtime::spawn(crate::update::windows::keep_checking(handle.clone(), svc.clone()));
             }
 
@@ -422,6 +425,8 @@ pub fn run() {
             commands::backup_export,
             commands::backup_inspect,
             commands::backup_restore,
+            commands::copies_offer,
+            commands::copies_restore,
             commands::theme_get,
             commands::theme_presets,
             commands::theme_check,

@@ -423,3 +423,11 @@ export interface ThemeImage {
   width: number;
   height: number;
 }
+
+export interface DataCopy {
+  name: string;
+  saved_at: number;
+  tasks: number;
+  events: number;
+  diary_pages: number;
+}

@@ -9,6 +9,7 @@ import type {
   AppError,
   AppStateInfo,
   BackupSummary,
+  DataCopy,
   Category,
   DiaryLine,
   DiaryStatus,
@@ -348,6 +349,11 @@ export const api = {
       password,
       ...(recovery_code ? { recovery_code } : {})
     }),
+
+  /** A copy only when the app is empty and one exists. */
+  copiesOffer: () => call<DataCopy | null>('copies.offer'),
+  /** On success the app restarts, so this does not return. */
+  copiesRestore: (name: string) => call<void>('copies.restore', { name }),
 
   onEvent: (name: string, cb: (payload: unknown) => void): Promise<UnlistenFn> => {
     if (customTransport) {

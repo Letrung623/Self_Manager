@@ -55,4 +55,4 @@ Preconditions:
 
 - A normal debug build has no `[data-id=cd-cap-nhat]` section and never checks: debug builds update only from `http://127.0.0.1:`.
 - `upd-install` cannot be proven on this instance. It needs an installer with its own product name, identifier and update key, so that it cannot touch the installed app.
-- The app also keeps seven daily copies of its database (`<data folder>/backups` in a test instance). An empty database is not copied, and the check runs at start and then hourly, so a fresh instance has none. The core tests in `crates/core/tests/daily_copy.rs` cover it.
+- The app also saves a copy of its data before installing; see [data-copies.md](./data-copies.md).

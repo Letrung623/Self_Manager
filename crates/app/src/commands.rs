@@ -23,6 +23,7 @@ use self_manager_core::timetable::{
 pub struct AppCoreState {
     pub svc: Arc<CoreService>,
     pub errors: Arc<ErrorLog>,
+    pub db_path: std::path::PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -752,6 +753,30 @@ pub async fn stash_dropped_file(
     let path = dir.join(format!("dropped.{}", extension.to_ascii_lowercase()));
     std::fs::write(&path, bytes).map_err(io)?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CopyInput {
+    pub name: String,
+}
+
+#[tauri::command]
+pub async fn copies_offer(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+) -> Result<Option<self_manager_core::copies::DataCopy>, AppError> {
+    crate::copies::offer(&app, &state.svc).await
+}
+
+/// On success the app restarts with the copy in place.
+#[tauri::command]
+pub async fn copies_restore(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: CopyInput,
+) -> Result<(), AppError> {
+    crate::copies::restore(&app, &state.svc, &state.db_path, &input.name).await
 }
 
 #[tauri::command]

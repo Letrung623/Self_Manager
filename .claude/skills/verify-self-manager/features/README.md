@@ -46,6 +46,7 @@ Keep implementation details out. Name only user paths, handles, state, commands 
 | [Own look](./theme.md) | samples, AI design, manual pickers, pictures, versions, import, reset | 2026-12-24 (all but `theme-ai` and the native export dialog; `theme-ai` last proven 2026-12-23) |
 | [Reminders](./reminders.md) | switches and minutes, deadline and event notifications, tray on close, start with Windows, Android alarms | 2026-12-25, debug app and emulator; toast on screen and autostart not yet |
 | [App update (Windows)](./app-update.md) | background download, notice, later, Settings, refusal while Pomodoro runs, switch off | 2026-12-24 (all but the installer itself; that and the daily copy were proven the same day with a separately named test app) |
+| [Data copies](./data-copies.md) | nothing asked of a new user, offer after a loss, restore, decline | 2026-12-25 (all sub-features) |
 
 Not mapped yet: Roadmap (Lộ trình dài hạn, `menu-lo-trinh`), Goals (Mục tiêu,
 `menu-muc-tieu`), and the other Settings sections (Thưởng – Phạt, Thời gian làm

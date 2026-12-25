@@ -47,6 +47,7 @@ Mọi file mô tả **code bản 0.3.0**. Code là sự thật: thấy tài li�
 | [sync-pairing.md](spec/features/sync-pairing.md) | `BR-SYN` | Ghép máy bằng QR, đồng bộ LAN, thu hồi |
 | [sync-protocol.md](spec/features/sync-protocol.md) | (xem file chính) | Chi tiết giao thức: QR, TLS, mDNS, HLC, merge |
 | [backup.md](spec/features/backup.md) | `BR-BAK` | File `.smbackup` mã hoá, khôi phục bằng gộp |
+| [data-copies.md](spec/features/data-copies.md) | `BR-COPY` | Bản sao tự động (Windows), hỏi khôi phục khi app trống |
 | [reminders.md](spec/features/reminders.md) | `BR-REM` | Nhắc trước sự kiện thời khoá biểu và hạn chót, công tắc từng loại, chạy ngầm và tự mở cùng Windows |
 | [settings.md](spec/features/settings.md) | `BR-SET` | Trang Cài đặt, hộp chào mừng, cài đặt nào đồng bộ |
 | [mobile-android.md](spec/features/mobile-android.md) | `BR-MOB` | Giao diện điện thoại, widget, đồng bộ nền, phần riêng Android |

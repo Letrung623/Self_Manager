@@ -1,6 +1,6 @@
 ---
-summary: Tự cập nhật từ GitHub Releases — Windows tải sẵn rồi hỏi (kiểm chữ ký), Android tự cài trên Wi-Fi (kiểm SHA-256) — bản sao dữ liệu hằng ngày trên Windows, và nhật ký lỗi trên máy chỉ chứa mã máy, xuất ra file báo cáo khi người dùng muốn.
-code: [crates/app/src/update.rs, crates/app/src/update/windows.rs, crates/app/windows/hooks.nsh, crates/core/src/db.rs, ui/src/components/UpdateNotice.svelte, scripts/release-windows.ps1, crates/app/gen/android/app/src/main/java/app/selfmanager/android/SelfUpdatePlugin.kt, ui/src/components/UpdateSettings.svelte, crates/core/src/errlog.rs, crates/app/src/errors.rs, crates/app/src/commands.rs, ui/src/lib/api.ts, ui/src/main.ts, ui/src/pages/SettingsPage.svelte, scripts/release-android.ps1]
+summary: Tự cập nhật từ GitHub Releases — Windows tải sẵn rồi hỏi (kiểm chữ ký), Android tự cài trên Wi-Fi (kiểm SHA-256), và nhật ký lỗi trên máy chỉ chứa mã máy, xuất ra file báo cáo khi người dùng muốn.
+code: [crates/app/src/update.rs, crates/app/src/update/windows.rs, crates/app/windows/hooks.nsh, ui/src/components/UpdateNotice.svelte, scripts/release-windows.ps1, crates/app/gen/android/app/src/main/java/app/selfmanager/android/SelfUpdatePlugin.kt, ui/src/components/UpdateSettings.svelte, crates/core/src/errlog.rs, crates/app/src/errors.rs, crates/app/src/commands.rs, ui/src/lib/api.ts, ui/src/main.ts, ui/src/pages/SettingsPage.svelte, scripts/release-android.ps1]
 tables: [app_meta]
 related: [mobile-android.md, settings.md, ../build-release-test.md, ../architecture.md]
 ---
@@ -56,7 +56,7 @@ Có từ bản 0.4.2, **mặc định bật**. Code: [`update/windows.rs`](../..
    ([`UpdateNotice.svelte`](../../../ui/src/components/UpdateNotice.svelte)). Tự ẩn sau 15 giây; ngừng đếm khi chuột hoặc
    focus ở trên đó. Chưa hiện khi đồng hồ Pomodoro đang chạy hoặc hộp chào mừng đang mở. Đã ẩn thì lần mở app sau mới hiện lại.
 3. "Cập nhật" → lưu và khoá nhật ký đang mở → `update.install`: đồng hồ đang chạy thì từ chối; làm mới bản sao hôm nay
-   (BR-UPD-12); chạy bộ cài với `/P /UPDATE /R`; app thoát, bộ cài cài đè rồi mở bản mới.
+   (BR-COPY-04); chạy bộ cài với `/P /UPDATE /R`; app thoát, bộ cài cài đè rồi mở bản mới.
 4. Cài đặt → "Cập nhật ứng dụng": công tắc (tắt thì không tự kiểm và không báo), "Kiểm tra ngay" `cd-kiem-tra-ban-moi`,
    và "Cập nhật" `cd-cai-ban-moi` khi đã có bản tải sẵn.
 
@@ -129,10 +129,7 @@ App AI không nhận nội dung hay đường dẫn file. Xem [mcp.md](mcp.md) B
   phiên bản đang có: hook `KeepDataOnUpgrade` ([`hooks.nsh`](../../../crates/app/windows/hooks.nsh)) bật cùng chế độ đó, nên chọn
   gì ở trang "Already Installed" cũng là cài đè. Lý do: trình gỡ có ô "Delete the application data", từng làm mất dữ liệu
   thật ngày 24/12/2026. Gỡ app từ Windows Settings thì ô đó vẫn có hiệu lực.
-- **BR-UPD-12 Bản sao hằng ngày (Windows).** Lúc mở app và mỗi giờ, [`daily_copy`](../../../crates/core/src/db.rs) ghi
-  `%LOCALAPPDATA%\Self Manager Backups\selfmanager-<YYYY-MM-DD>.db` nếu hôm nay chưa có; giữ 7 bản mới nhất. Database chưa có
-  dữ liệu thì không chép. Thư mục nằm ngoài thư mục dữ liệu nên gỡ app không xoá. File là SQLite không mã hoá như file gốc
-  (nhật ký bên trong vẫn mã hoá).
+- **BR-UPD-12** Đã bỏ, thay bằng [data-copies.md](data-copies.md) (BR-COPY-01 tới 08).
 - **BR-UPD-06 (gốc AC-61)** Nhật ký lỗi chỉ giữ token máy: `command` khớp `[a-z_.]{1,64}`, `reason` khớp
   `[a-z0-9_]{1,64}`, `location` = tên file (`[A-Za-z0-9_.-]{1,64}`) + 1–2 số (mỗi số 1–9 chữ số),
   `code` thuộc danh sách `ErrorCode`. Trường sai mẫu bị bỏ (kể cả khi đọc lại file và khi xuất báo cáo).
@@ -199,7 +196,6 @@ Lệnh plugin Kotlin `self-update`: `canInstall`, `requestInstallPermission`, `u
   "Settings error report"); "Self-update switch" trong
   [`ui/src/tests/mobile.test.ts`](../../../ui/src/tests/mobile.test.ts);
   [`updateNotice.test.ts`](../../../ui/src/tests/updateNotice.test.ts) (dòng báo bản mới, mục cài đặt Windows).
-- Rust: [`daily_copy.rs`](../../../crates/core/tests/daily_copy.rs) (BR-UPD-12).
 - App thật: tự cập nhật trên emulator — mục Gotchas của
   [verify phone-shell.md](../../../.claude/skills/verify-self-manager/features/phone-shell.md).
 - Phát hành: [`scripts/release-android.ps1`](../../../scripts/release-android.ps1) dựng APK ký và

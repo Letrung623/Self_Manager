@@ -138,6 +138,8 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 | `backup.export` | đ | `password` (8–200 ký tự), `destination` | `{ warning: "none" \| "no_recovery_code" }` | Ghi file sao lưu mã hoá | [backup](features/backup.md) |
 | `backup.inspect` | đ | `source`, `password` | `BackupSummary` | Mở thử, đếm nội dung | [backup](features/backup.md) |
 | `backup.restore` | đ | `source`, `password`, `recovery_code?` | `BackupSummary` | Gộp dữ liệu từ file | [backup](features/backup.md) |
+| `copies.offer` | | — | `DataCopy` hoặc `null` | Bản sao nên hỏi khôi phục, chỉ khi app đang trống | [data-copies](features/data-copies.md) |
+| `copies.restore` | | `name` | — | Đưa bản sao vào thay rồi mở lại app | [data-copies](features/data-copies.md) |
 
 ## Cài đặt và hệ thống
 
@@ -199,6 +201,7 @@ Chỉ trang gọi được; không có tool MCP nào tới các lệnh này (BR-
 | `backgroundSync.*` | Trả `available: false`, không làm gì | Hoạt động |
 | `background.*` | Hoạt động | Trả `available: false`, không làm gì |
 | `update.*` | Tải sẵn, cài khi người dùng bấm | Tự cài; `update.check` không làm gì, `update.install` `UNSUPPORTED` |
+| `copies.*` | Hoạt động | `copies.offer` luôn `null`; `copies.restore` `UNSUPPORTED` |
 | `ai.agents`, `ai.chooseAgent`, `timetable.importAgent` | Hoạt động | Không có AI cài sẵn: `supported_here: false`; chọn/chạy thì `UNSUPPORTED` `agents_unavailable` |
 | `system.openSettings` | 3 loại | Luôn `UNSUPPORTED` |
 | `timetable.import` PDF | Dùng `pdfium.dll` đi kèm | Không đóng gói pdfium (`tauri.android.conf.json` đặt `resources: []`), đọc PDF lỗi `UNSUPPORTED` `reading_library_missing` |

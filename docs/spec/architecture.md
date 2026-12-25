@@ -64,7 +64,8 @@ flowchart LR
 | [`agents.rs`](../../crates/app/src/agents.rs) | `LocalAgents` (chỉ Windows): tìm và chạy chương trình AI đã cài sẵn (PATH, `~/.local/bin`, `%APPDATA%\npm`) trong thư mục tạm rỗng, không cửa sổ |
 | [`phone.rs`](../../crates/app/src/phone.rs) | Ảnh chụp dữ liệu cho widget (`WidgetSnapshot`) và công tắc đồng bộ nền; phần `android` gọi `PhonePlugin` |
 | [`background.rs`](../../crates/app/src/background.rs) | **Chỉ Windows.** Công tắc chạy ngầm: ẩn xuống khay khi đóng, mục tự mở trong registry, `--hidden`. Xem [reminders.md](features/reminders.md) |
-| [`update.rs`](../../crates/app/src/update.rs) | Tự cập nhật từ GitHub Releases; phần `android` gọi `SelfUpdatePlugin`, [`update/windows.rs`](../../crates/app/src/update/windows.rs) dùng `tauri-plugin-updater` và giữ bản sao hằng ngày |
+| [`copies.rs`](../../crates/app/src/copies.rs) | Chỗ lưu và lịch lưu bản sao dữ liệu, khôi phục rồi mở lại app; luật nằm ở `crates/core/src/copies.rs`. Xem [data-copies.md](features/data-copies.md) |
+| [`update.rs`](../../crates/app/src/update.rs) | Tự cập nhật từ GitHub Releases; phần `android` gọi `SelfUpdatePlugin`, [`update/windows.rs`](../../crates/app/src/update/windows.rs) dùng `tauri-plugin-updater` |
 | [`errors.rs`](../../crates/app/src/errors.rs) | Panic hook ghi nhật ký lỗi, dựng và ghi báo cáo lỗi (kể cả URI `content://` trên Android) |
 | [`mcp/`](../../crates/app/src/mcp/) | **Chỉ Windows.** `mod.rs` (JSON-RPC của MCP, gọi tool), `tools.rs` (danh sách tool cố định → `CoreService`), `host.rs` (named pipe, token, giới hạn), `window.rs` (toast, hộp thoại "nhờ"), `connect.rs` (ghi cấu hình app AI), `autoconnect.rs` (tự quét và kết nối). Xem [mcp.md](features/mcp.md) |
 

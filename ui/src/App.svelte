@@ -4,6 +4,7 @@
   import { formatHeaderDate } from './lib/format';
   import { askConfirm, confirmState, toastState, showToast } from './lib/uiState.svelte';
   import { aiDialogState, parseAiDialogRequest } from './lib/aiDialog.svelte';
+  import { offerLostData } from './lib/dataCopies';
   import { aiLinkedText, aiToolLabel, aiToolToasts } from './lib/aiTools';
   import type { McpActivity } from './lib/api';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
@@ -62,6 +63,8 @@
   let sessionsToday = $state(0);
 
   let welcomeOpen = $state(false);
+  /** Holds the welcome back: it would hide that an owner's data is missing. */
+  let lookingForLostData = true;
   let timerRunning = $state(true);
   let welcomeName = $state('');
 
@@ -85,7 +88,7 @@
       sync = sy;
       sessionsToday = tm.sessions_today;
       timerRunning = tm.status === 'running';
-      if (!s.first_launch_done && !welcomeOpen) {
+      if (!s.first_launch_done && !welcomeOpen && !lookingForLostData) {
         welcomeName = s.owner_name ?? '';
         welcomeOpen = true;
       }
@@ -95,7 +98,11 @@
   }
 
   onMount(() => {
-    refreshShell();
+    const welcomeNext = () => {
+      lookingForLostData = false;
+      return refreshShell();
+    };
+    offerLostData(welcomeNext).then((asked) => (asked ? refreshShell() : welcomeNext()), welcomeNext);
     let unlistenData: (() => void) | null = null;
     let unlistenDay: (() => void) | null = null;
     let unlistenPhase: (() => void) | null = null;

@@ -321,9 +321,8 @@ File có đuôi `.smbackup` và được mã hóa bằng mật khẩu đó.
 Khôi phục là **gộp**: dữ liệu mới hơn trên máy không bị xóa. Trên máy mới, sau khi khôi phục, nhật ký cần mã khôi phục để mở lần đầu.
 Khóa API của AI không nằm trong bản sao lưu, phải nhập lại.
 
-**Trên Windows, app còn tự giữ một bản sao mỗi ngày** (7 bản mới nhất) ở `%LOCALAPPDATA%\Self Manager Backups`. Gỡ app không xóa thư mục này.
-Nếu mất dữ liệu: tắt app hẳn (chuột phải biểu tượng ở khay → "Thoát"), vào `%APPDATA%\app.selfmanager.desktop`, chuyển các file `selfmanager.db*`
-ra chỗ khác, chép bản sao mới nhất vào và đổi tên thành `selfmanager.db`. Các bản sao này không có mật khẩu (nhật ký bên trong vẫn được mã hóa).
+**Trên Windows, app còn tự giữ một bản sao mỗi ngày** (3 ngày gần nhất, cập nhật mỗi giờ) ở `C:\Users\<tên bạn>\.self-manager\data`. Gỡ app không xóa thư mục này. Lỡ mất dữ liệu, app tự hỏi khôi phục khi mở.
+Các bản sao này không có mật khẩu (nhật ký bên trong vẫn được mã hóa).
 
 ### Cập nhật
 

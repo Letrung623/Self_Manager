@@ -22,7 +22,8 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | Thêm | File |
 |---|---|
 | Đọc ảnh/PDF scan bằng AI (API key riêng hoặc AI cài trên máy), thay cho OCR Tesseract trên máy | [ai-reading.md](features/ai-reading.md), [timetable-import.md](features/timetable-import.md) |
-| Tự cập nhật từ GitHub Releases (Android, Windows) và bản sao dữ liệu hằng ngày (Windows) | [update-errlog.md](features/update-errlog.md) |
+| Tự cập nhật từ GitHub Releases (Android, Windows) | [update-errlog.md](features/update-errlog.md) |
+| Bản sao dữ liệu tự động, hỏi khôi phục khi app trống (Windows) | [data-copies.md](features/data-copies.md) |
 | Ghi lỗi trên máy và xuất báo cáo lỗi | [update-errlog.md](features/update-errlog.md) |
 | Nhắc nhở trước sự kiện thời khoá biểu và hạn chót; app Windows chạy ngầm và tự mở cùng máy. Spec gốc để nhắc hạn chót ở "Later" | [reminders.md](features/reminders.md) |
 | Widget màn hình chính Android | [mobile-android.md](features/mobile-android.md) |
@@ -90,7 +91,6 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | K-15 | Android chưa chặn chụp màn hình ở màn nhật ký (`FLAG_SECURE`) | [diary.md](features/diary.md) |
 | K-16 | Nút Back của Android không đóng hộp thoại / bottom sheet | [mobile-android.md](features/mobile-android.md) |
 | K-17 | Sau merge, `repair()` không đánh dấu sự kiện chồng giờ `needs_review` | [sync-pairing.md](features/sync-pairing.md) |
-| K-18 | Windows: chưa có nút khôi phục từ bản sao hằng ngày, phải chép file tay | [update-errlog.md](features/update-errlog.md) |
 | K-19 | Widget ghi "Nhờ người" thay vì "Nhờ người khác"; màu chữ "Quan trọng" khác app | [mobile-android.md](features/mobile-android.md) |
 | K-21 | MCP: kết nối Claude Desktop, Cursor, Gemini CLI và Antigravity mới kiểm bằng unit test và thư mục giả của bản debug, chưa mở các app đó để thấy chúng gọi tool; đường dẫn bản Microsoft Store của Claude Desktop suy ra từ file trên máy dev; hoàn lại TKB không chạy trong một giao dịch, buổi dựng lại có id mới, buổi chưa đủ thông tin bị bỏ qua; tắt app cưỡng bức để lại `mcp-endpoint.json` cũ (vô hại) | [mcp.md](features/mcp.md) |
 | K-22 | Giao diện riêng: chọn ảnh, nhập và xuất file trên Android mới thử trên máy ảo, chưa thử trên máy thật | [theme.md](features/theme.md) |
@@ -100,7 +100,6 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 
 - Lỗi Rust không đi qua command (vòng đồng bộ, tự cập nhật, scheduler) không được ghi log, trừ panic.
 - Số phiên bản chỉ đúng ở `crates/app/tauri.conf.json`; `Cargo.toml` và `ui/package.json` vẫn 0.1.0.
-- Bản sao `selfmanager.bak-<version>` bị chép lại mỗi lần mở app.
 - Không có CI (`.github/` không tồn tại). Chưa có test tự động cho Undo việc nhỏ và chuông Android.
 - Giao diện: còn màu hardcode trên màn điện thoại, nhiều nút icon thiếu `aria-label`, desktop chưa có
   `:focus-visible` chung, hộp thoại không giữ focus, chưa có style `disabled`. Xem

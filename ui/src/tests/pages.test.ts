@@ -10,7 +10,7 @@ import PomodoroPage from '../pages/PomodoroPage.svelte';
 import TimetablePage from '../pages/TimetablePage.svelte';
 import { setApiTransport } from '../lib/api';
 import { closeConfirm, confirmState } from '../lib/uiState.svelte';
-import type { AiStatus, SmallTask, SyncStatus, Task, Timer } from '../lib/types';
+import type { DataCopy, AiStatus, SmallTask, SyncStatus, Task, Timer } from '../lib/types';
 import { appError, fakeCore } from './fakeCore';
 
 afterEach(() => {
@@ -453,8 +453,11 @@ describe('Device pairing', () => {
 });
 
 describe('App shell', () => {
-  it('shows the first-run welcome as a named modal dialog', async () => {
-    fakeCore({
+  const WELCOME = 'Chào bạn đến với Self Manager';
+
+  function firstRunCore(copy: DataCopy | null) {
+    return fakeCore({
+      'copies.offer': () => copy,
       'app.state': () => ({ today: '2026-12-18', weekday: 5, iso_week: 51, platform: 'windows' }),
       'settings.get': () => ({ ...settings, first_launch_done: false }),
       'sync.status': () => ({
@@ -488,10 +491,24 @@ describe('App shell', () => {
         pending_penalties: []
       })
     });
-    render(App);
+  }
 
-    const dialog = await screen.findByRole('dialog', { name: 'Chào bạn đến với Self Manager' });
+  it('shows the first-run welcome as a named modal dialog', async () => {
+    firstRunCore(null);
+    render(App);
+    const dialog = await screen.findByRole('dialog', { name: WELCOME });
     expect(dialog.getAttribute('aria-modal')).toBe('true');
+  });
+
+  it('offers lost data first and welcomes only after a no', async () => {
+    const core = firstRunCore({ name: '2026-12-17', saved_at: 0, tasks: 27, events: 23, diary_pages: 2 });
+    render(App);
+    await screen.findByRole('dialog', { name: 'Tìm thấy dữ liệu cũ của bạn' });
+    await waitFor(() => expect(core.inputsOf('timer.get').length).toBeGreaterThan(0));
+    expect(screen.queryByRole('dialog', { name: WELCOME })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    await screen.findByRole('dialog', { name: WELCOME });
+    expect(core.inputsOf('copies.restore')).toEqual([]);
   });
 });
 

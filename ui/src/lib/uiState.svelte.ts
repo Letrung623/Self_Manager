@@ -21,13 +21,15 @@ export const confirmState = $state<{
   confirmLabel: string;
   danger: boolean;
   onConfirm: (() => Promise<void> | void) | null;
+  onCancel: (() => Promise<void> | void) | null;
 }>({
   open: false,
   title: '',
   body: '',
   confirmLabel: 'Xóa',
   danger: true,
-  onConfirm: null
+  onConfirm: null,
+  onCancel: null
 });
 
 export function askConfirm(opts: {
@@ -36,16 +38,19 @@ export function askConfirm(opts: {
   confirmLabel?: string;
   danger?: boolean;
   onConfirm: () => Promise<void> | void;
+  onCancel?: () => Promise<void> | void;
 }) {
   confirmState.title = opts.title;
   confirmState.body = opts.body;
   confirmState.confirmLabel = opts.confirmLabel ?? 'Xóa';
   confirmState.danger = opts.danger ?? true;
   confirmState.onConfirm = opts.onConfirm;
+  confirmState.onCancel = opts.onCancel ?? null;
   confirmState.open = true;
 }
 
 export function closeConfirm() {
   confirmState.open = false;
   confirmState.onConfirm = null;
+  confirmState.onCancel = null;
 }

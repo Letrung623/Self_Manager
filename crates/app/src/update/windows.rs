@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use self_manager_core::db::{self, get_meta, set_meta};
+use self_manager_core::db::{get_meta, set_meta};
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::pomodoro::TimerStatus;
 use self_manager_core::service::CoreService;
@@ -147,39 +147,11 @@ pub async fn install(app: &AppHandle, svc: &CoreService) -> AppResult<()> {
     };
     let bytes = std::fs::read(&installer)
         .map_err(|e| AppError::io(format!("Không mở được bản cập nhật đã tải: {e}"), "update_read_failed"))?;
-    save_daily_copy(app, svc, true).await?;
+    crate::copies::save_now(app, svc).await?;
     update.install(bytes).map_err(|e| {
         eprintln!("update install: {e}");
         AppError::io("Không cài được bản mới. Bạn thử lại sau nhé.", "update_install_failed")
     })
-}
-
-/// Beside the app's own data folder, never inside it: uninstalling can delete that one.
-fn copies_dir(app: &AppHandle) -> AppResult<PathBuf> {
-    if let Some(dir) = crate::test_data_dir() {
-        return Ok(dir.join("backups"));
-    }
-    let local = app
-        .path()
-        .local_data_dir()
-        .map_err(|e| AppError::io(format!("Không tìm thấy thư mục dữ liệu: {e}"), "no_local_data_dir"))?;
-    Ok(local.join("Self Manager Backups"))
-}
-
-/// `again` replaces today's copy with a fresh one.
-pub async fn save_daily_copy(app: &AppHandle, svc: &CoreService, again: bool) -> AppResult<()> {
-    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-    db::daily_copy(&svc.pool, &copies_dir(app)?, &today, again).await?;
-    Ok(())
-}
-
-pub async fn keep_copying(app: AppHandle, svc: Arc<CoreService>) {
-    loop {
-        if let Err(e) = save_daily_copy(&app, &svc, false).await {
-            eprintln!("daily copy: {}", e.message);
-        }
-        tokio::time::sleep(Duration::from_secs(60 * 60)).await;
-    }
 }
 
 fn download_dir(app: &AppHandle) -> AppResult<PathBuf> {
