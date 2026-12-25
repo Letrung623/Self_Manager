@@ -545,8 +545,8 @@ prep_minutes 0 makes preparation impossible to select. remind_events notifies re
         name: "ask_user_to_save_backup",
         title: "Ask the user to save a backup",
         description: "Open Self Manager's 'save a backup' window on the user's screen. The user sets the \
-backup password and picks where to save; you get no file, password or result. Use it when the user asks \
-for a backup.",
+backup password and the app saves the file to the Downloads folder; you get no file, password or result. \
+Use it when the user asks for a backup.",
         effect: Effect::Dialog(Dialog::BackupExport),
         schema: no_args,
     },

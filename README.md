@@ -311,8 +311,8 @@ Hai máy (ví dụ laptop và điện thoại) dùng chung dữ liệu, **trao �
 
 Nên sao lưu định kỳ ra USB hoặc ổ khác, nhất là trước khi đổi máy.
 
-**Lưu:** "Cài đặt" → "Sao lưu" → "Lưu bản dự phòng ra file". Đặt mật khẩu (ít nhất 8 ký tự), chọn nơi lưu.
-File có đuôi `.smbackup` và được mã hóa bằng mật khẩu đó.
+**Lưu:** "Cài đặt" → "Sao lưu" → "Lưu bản dự phòng ra file". Đặt mật khẩu (ít nhất 8 ký tự), bấm "Lưu".
+App tự lưu vào thư mục **Downloads**, bạn chép file đó ra USB hoặc máy khác. File có đuôi `.smbackup` và được mã hóa bằng mật khẩu đó.
 
 > ⚠ Quên mật khẩu sao lưu thì không mở được file. Nhật ký trong file chỉ mở được trên máy khác nếu bạn có **mã khôi phục**.
 
@@ -377,7 +377,7 @@ App gộp theo từng phần: phần nào sửa sau thì giữ phần đó. Nh�
 
 ### Hạn chế đã biết
 
-- Trên Android, sao lưu/khôi phục và đọc ảnh bằng AI có thể chưa chạy ổn. Nếu gặp lỗi, hãy làm trên máy tính.
+- Trên Android, đọc ảnh bằng AI có thể chưa chạy ổn. Nếu gặp lỗi, hãy làm trên máy tính.
 - Nút Back của Android chưa đóng được hộp thoại; dùng nút ✕ hoặc "Hủy".
 - Hình phạt Pomodoro phát sinh lúc nửa đêm chỉ hiện khi bạn mở trang Actually Output.
 - Pomodoro chưa có nút dừng hẳn; đồng hồ về trạng thái chờ sau khi chạy hết 4 vòng.

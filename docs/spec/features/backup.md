@@ -1,6 +1,6 @@
 ---
 summary: Sao lưu ra một file .smbackup mã hoá bằng mật khẩu (Argon2id + XChaCha20-Poly1305) và khôi phục bằng cách gộp vào dữ liệu hiện có, kể cả nhật ký của máy khác qua mã khôi phục.
-code: [crates/core/src/backup/mod.rs, crates/core/src/crypto.rs, crates/core/src/sync/merge.rs, crates/core/src/diary/keys.rs, crates/app/src/commands.rs, ui/src/pages/SettingsPage.svelte]
+code: [crates/core/src/backup/mod.rs, crates/core/src/crypto.rs, crates/core/src/sync/merge.rs, crates/core/src/diary/keys.rs, crates/app/src/backup_files.rs, crates/app/src/commands.rs, ui/src/pages/SettingsPage.svelte]
 tables: [setting, category, goal, roadmap_item, timetable, event, task, small_task, daily_completion, focus_session, penalty_event, diary_key, diary_entry]
 related: [settings.md, diary.md, sync-pairing.md, ai-reading.md, ../data-model.md]
 ---
@@ -19,11 +19,11 @@ Mục "Sao lưu" (`cd-sao-luu`) trong [Cài đặt](settings.md):
 
 **Lưu bản dự phòng** ("Lưu bản dự phòng ra file", `cd-xuat-sao-luu`):
 1. Hộp `o-xuat-sao-luu` "Lưu bản dự phòng": "Đặt mật khẩu (tối thiểu 8 ký tự) để mã hóa file dự phòng. Hãy nhớ mật khẩu này vì
-   không có cách khôi phục nếu quên." Ô "Mật khẩu sao lưu", "Nhập lại mật khẩu".
-2. "Chọn nơi lưu…": UI kiểm < 8 ký tự → "Mật khẩu sao lưu cần ít nhất 8 ký tự"; khác nhau → "Hai lần nhập mật khẩu không khớp".
-3. Hộp thoại lưu của hệ thống, tên mặc định `SelfManager-YYYY-MM-DD.smbackup` (ngày máy), lọc `.smbackup`. Huỷ thì không làm gì.
-4. `backup.export {password, destination}`. Xong: toast "Đã lưu bản dự phòng ra file"; nếu nhật ký có mà chưa có mã khôi phục
-   (`warning = "no_recovery_code"`): "Đã lưu bản dự phòng (lưu ý: chưa có mã khôi phục nên nhật ký không mở được trên máy khác)".
+   không có cách khôi phục nếu quên. File được lưu vào thư mục Downloads." Ô "Mật khẩu sao lưu", "Nhập lại mật khẩu".
+2. "Lưu": UI kiểm < 8 ký tự → "Mật khẩu sao lưu cần ít nhất 8 ký tự"; khác nhau → "Hai lần nhập mật khẩu không khớp".
+3. App tự lưu vào thư mục Downloads, **không hỏi chỗ lưu** (BR-BAK-11).
+4. `backup.export {password}`. Xong: toast "Đã lưu vào thư mục Downloads: <tên file>"; nếu nhật ký có mà chưa có mã khôi phục
+   (`warning = "no_recovery_code"`) thì thêm "(lưu ý: chưa có mã khôi phục nên nhật ký không mở được trên máy khác)".
    Lỗi hiện trong hộp, hộp không đóng.
 
 **Khôi phục từ file** ("Khôi phục từ file", `cd-khoi-phuc-sao-luu`):
@@ -35,7 +35,7 @@ Mục "Sao lưu" (`cd-sao-luu`) trong [Cài đặt](settings.md):
    trang tải lại. Lỗi hiện trong hộp. Trên máy mới, nhật ký sau đó ở trạng thái "cần mã khôi phục" — xem [diary.md](diary.md).
 
 **App AI nhờ (MCP, chỉ Windows).** Tool `ask_user_to_save_backup` / `ask_user_to_restore_backup` đưa cửa sổ lên,
-mở Cài đặt và hỏi "🤖 <app AI> nhờ bạn …". Đồng ý thì chạy đúng luồng trên; mật khẩu, đường dẫn và kết quả không bao giờ
+mở Cài đặt và hỏi "🤖 <app AI> nhờ bạn …". Đồng ý thì chạy đúng luồng trên; mật khẩu, tên file và kết quả không bao giờ
 tới app AI. Xem [mcp.md](mcp.md) BR-MCP-06.
 
 ## Quy tắc
@@ -79,13 +79,17 @@ tới app AI. Xem [mcp.md](mcp.md) BR-MCP-06.
   Sau khi gộp: chạy lại bộ lập lịch (quá hạn, sang ngày), huỷ phạt không còn đúng, khoá nhật ký nếu khoá đang mở bị thay, phát `data_changed`.
 - **BR-BAK-10 (gốc UC-19 E1) Lỗi thì không đổi gì.** Mọi lỗi đọc/giải mã/mã khôi phục xảy ra trước khi gộp; phần gộp chạy trong một
   giao dịch. Ngoại lệ duy nhất: lần thử mã khôi phục (đúng hay sai) được ghi vào bộ đếm thử của nhật ký.
+- **BR-BAK-11 App tự chọn chỗ lưu** ([`backup_files.rs`](../../../crates/app/src/backup_files.rs); chủ dự án quyết định 25/12/2026).
+  File `SelfManager-YYYY-MM-DD-HHMMSS.smbackup` (giờ máy, nên lần lưu sau không đè lần trước) trong thư mục Downloads của người dùng:
+  dễ tìm, và còn lại khi gỡ app. Android ghi qua `MediaStore` (`saveToDownloads` trong `PhonePlugin.kt`), không cần quyền; Android 9 trở
+  xuống xin quyền bộ nhớ. Khôi phục vẫn mở hộp chọn file, vì file có thể đến từ máy khác.
 
 ## Trạng thái & lỗi
 
 | Command | Mã / reason | Thông điệp |
 |---|---|---|
 | export | `VALIDATION` / `backup_password_length` | "Mật khẩu cần ít nhất 8 ký tự" (cả khi > 200 ký tự) |
-| export | `IO` / `backup_write_failed` | "Không ghi được file dự phòng ở chỗ này" |
+| export | `IO` / `backup_write_failed` | "Không ghi được file dự phòng ở chỗ này" (core) / "Không lưu được file dự phòng vào thư mục Downloads" (app) |
 | inspect, restore | `IO` / `backup_read_failed` | "Không đọc được file này" |
 | inspect, restore | `VALIDATION` / `not_a_backup` | "File này không phải bản dự phòng hoặc đã bị hỏng" (sai magic, quá ngắn, KDF lạ, JSON hỏng) |
 | inspect, restore | `VERSION` / `backup_too_new` | "Bản dự phòng này từ phiên bản mới hơn, hãy cập nhật app" |
@@ -101,16 +105,17 @@ Xuất chỉ đọc DB. Khôi phục ghi vào các bảng ở front-matter qua b
 
 ## Commands
 
-- `backup.export {password, destination}` → `{warning: "none" | "no_recovery_code"}`.
+- `backup.export {password}` → `{warning: "none" | "no_recovery_code", file_name}`.
 - `backup.inspect {source, password}` → `BackupSummary`.
 - `backup.restore {source, password, recovery_code?}` → `BackupSummary`.
 
-Định nghĩa trong [`commands.rs`](../../../crates/app/src/commands.rs); đường dẫn lấy từ hộp thoại hệ thống (`pickSaveFile` / `pickFile`).
+Định nghĩa trong [`commands.rs`](../../../crates/app/src/commands.rs); `source` lấy từ hộp thoại hệ thống (`pickFile`), là
+đường dẫn hoặc URI `content://` (Android; app chép tạm vào cache rồi xoá).
 
 ## Giao diện
 
 `cd-sao-luu`, `cd-xuat-sao-luu`, `cd-khoi-phuc-sao-luu`, hộp `o-xuat-sao-luu` (`bk-p1`, `bk-p2` là `id`), `o-khoi-phuc-sao-luu`
-(`bk-rec`). Các nút trong hộp không có `data-id`; tìm theo chữ ("Chọn nơi lưu…", "Kiểm tra file", "Khôi phục & gộp dữ liệu", "Hủy").
+(`bk-rec`). Các nút trong hộp không có `data-id`; tìm theo chữ ("Lưu", "Kiểm tra file", "Khôi phục & gộp dữ liệu", "Hủy").
 Escape đóng cả hai hộp. Điện thoại dùng chung trang Cài đặt (Thêm → Cài đặt).
 
 ## Kiểm thử
@@ -120,15 +125,16 @@ Escape đóng cả hai hộp. Điện thoại dùng chung trang Cài đặt (Th�
   `ac_58_bad_backup_changes_nothing` (mật khẩu ngắn, thư mục không tồn tại, sai mật khẩu, byte bị lật, file cụt, không phải bản dự phòng,
   phiên bản mới hơn, file đã xoá), `p_13_backup_excludes_secrets` (không `pin_wrap`, không máy đã ghép).
 - [`ai.rs`](../../../crates/core/tests/ai.rs) `forget_and_backup_leave_no_key_behind`; [`contracts.rs`](../../../crates/app/tests/contracts.rs) `contract_diary_and_backup`.
-- App thật: hộp thoại lưu/mở là hộp thoại hệ thống nên verify không lái được (xem "Gotchas" trong
+- [`aiDialog.test.ts`](../../../ui/src/tests/aiDialog.test.ts) "saves a backup without asking where, and names the file".
+- App thật: lưu thì lái được (bản debug ghi vào `<thư mục test>/Downloads`); mở file là hộp thoại hệ thống nên verify không lái được (xem "Gotchas" trong
   [verify timetable-import](../../../.claude/skills/verify-self-manager/features/timetable-import.md)); chứng minh bằng test Rust.
 
 ## Ghi chú
 
-- Android: hộp thoại hệ thống trả URI `content://`; export/inspect/restore đọc ghi bằng `tokio::fs` nên có thể không dùng được trên Android
-  ([`errors_export`](../../../crates/app/src/errors.rs) có xử lý `content://`, sao lưu thì không) — cần kiểm chứng trên máy thật.
+- Android: đã thử lưu và khôi phục qua hộp chọn file trên máy ảo API 37 (25/12/2026). Nhánh xin quyền cho Android 9 trở xuống chưa thử.
 - Thông điệp core khi mật khẩu > 200 ký tự vẫn là "cần ít nhất 8 ký tự".
 - Lệch spec gốc:
+  - UC-19 mở hộp thoại lưu của hệ thống; code tự lưu vào Downloads (BR-BAK-11).
   - BR-22 không nhắc khoá AI; code loại `ai_key` khỏi file.
   - BR-22: "thiết bị không có `pair_secret` và PIN … mở bằng mã khôi phục" — code đúng như vậy (trạng thái `needs_recovery`), và còn thêm đường
     `Unreadable` (file không có mã khôi phục, máy đã có nhật ký khác) bỏ phần nhật ký thay vì từ chối cả file.

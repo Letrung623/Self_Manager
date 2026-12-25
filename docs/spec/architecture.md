@@ -66,6 +66,7 @@ flowchart LR
 | [`background.rs`](../../crates/app/src/background.rs) | **Chỉ Windows.** Công tắc chạy ngầm: ẩn xuống khay khi đóng, mục tự mở trong registry, `--hidden`. Xem [reminders.md](features/reminders.md) |
 | [`copies.rs`](../../crates/app/src/copies.rs) | Chỗ lưu và lịch lưu bản sao dữ liệu, khôi phục rồi mở lại app; luật nằm ở `crates/core/src/copies.rs`. Xem [data-copies.md](features/data-copies.md) |
 | [`update.rs`](../../crates/app/src/update.rs) | Tự cập nhật từ GitHub Releases; phần `android` gọi `SelfUpdatePlugin`, [`update/windows.rs`](../../crates/app/src/update/windows.rs) dùng `tauri-plugin-updater` |
+| [`backup_files.rs`](../../crates/app/src/backup_files.rs) | Lưu bản dự phòng vào Downloads, đọc file người dùng chọn (kể cả `content://`) |
 | [`errors.rs`](../../crates/app/src/errors.rs) | Panic hook ghi nhật ký lỗi, dựng và ghi báo cáo lỗi (kể cả URI `content://` trên Android) |
 | [`mcp/`](../../crates/app/src/mcp/) | **Chỉ Windows.** `mod.rs` (JSON-RPC của MCP, gọi tool), `tools.rs` (danh sách tool cố định → `CoreService`), `host.rs` (named pipe, token, giới hạn), `window.rs` (toast, hộp thoại "nhờ"), `connect.rs` (ghi cấu hình app AI), `autoconnect.rs` (tự quét và kết nối). Xem [mcp.md](features/mcp.md) |
 

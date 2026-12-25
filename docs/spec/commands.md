@@ -135,8 +135,8 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 
 | Lệnh | Kiểu | Input | Kết quả | Việc làm | File |
 |---|---|---|---|---|---|
-| `backup.export` | đ | `password` (8–200 ký tự), `destination` | `{ warning: "none" \| "no_recovery_code" }` | Ghi file sao lưu mã hoá | [backup](features/backup.md) |
-| `backup.inspect` | đ | `source`, `password` | `BackupSummary` | Mở thử, đếm nội dung | [backup](features/backup.md) |
+| `backup.export` | đ | `password` (8–200 ký tự) | `{ warning: "none" \| "no_recovery_code", file_name }` | Ghi file sao lưu mã hoá vào Downloads | [backup](features/backup.md) |
+| `backup.inspect` | đ | `source` (đường dẫn hoặc `content://`), `password` | `BackupSummary` | Mở thử, đếm nội dung | [backup](features/backup.md) |
 | `backup.restore` | đ | `source`, `password`, `recovery_code?` | `BackupSummary` | Gộp dữ liệu từ file | [backup](features/backup.md) |
 | `copies.offer` | | — | `DataCopy` hoặc `null` | Bản sao nên hỏi khôi phục, chỉ khi app đang trống | [data-copies](features/data-copies.md) |
 | `copies.restore` | | `name` | — | Đưa bản sao vào thay rồi mở lại app | [data-copies](features/data-copies.md) |

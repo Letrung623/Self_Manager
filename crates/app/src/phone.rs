@@ -100,6 +100,10 @@ pub mod android {
             .map_err(|e| e.to_string())
     }
 
+    pub(crate) async fn save_to_downloads(app: &AppHandle, from: &std::path::Path, name: &str) -> Result<(), String> {
+        ask(app, "saveToDownloads", serde_json::json!({ "from": from, "name": name })).await
+    }
+
     async fn push_widget(app: &AppHandle, svc: &CoreService) -> Result<(), String> {
         let tasks = svc.task_list(None).await.map_err(|e| e.message)?;
         let timer = svc.timer_get().await.map_err(|e| e.message)?;

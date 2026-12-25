@@ -713,6 +713,41 @@ pub async fn theme_export(
     Ok(json!({}))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupSaveInput {
+    pub password: String,
+}
+
+/// The page never names a place: the app saves to Downloads.
+#[tauri::command]
+pub async fn backup_export(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: BackupSaveInput,
+) -> Result<crate::backup_files::Saved, AppError> {
+    crate::backup_files::export(&app, &state.svc, &input.password).await
+}
+
+#[tauri::command]
+pub async fn backup_inspect(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: BackupInspectInput,
+) -> Result<self_manager_core::backup::BackupSummary, AppError> {
+    crate::backup_files::inspect(&app, &state.svc, &input.source, &input.password).await
+}
+
+#[tauri::command]
+pub async fn backup_restore(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: BackupRestoreInput,
+) -> Result<self_manager_core::backup::BackupSummary, AppError> {
+    let code = input.recovery_code.as_deref();
+    crate::backup_files::restore(&app, &state.svc, &input.source, &input.password, code).await
+}
+
 macro_rules! dispatched {
     ($($fn_name:ident => $wire:literal,)*) => {$(
         #[tauri::command]
@@ -908,9 +943,6 @@ dispatched! {
     pair_resolveDiary => "pair.resolveDiary",
     pair_cancel => "pair.cancel",
     pair_revoke => "pair.revoke",
-    backup_export => "backup.export",
-    backup_inspect => "backup.inspect",
-    backup_restore => "backup.restore",
     timetable_importAi => "timetable.importAi",
     ai_status => "ai.status",
     ai_save => "ai.save",
@@ -1080,14 +1112,14 @@ struct BackupExportInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct BackupInspectInput {
+pub struct BackupInspectInput {
     source: String,
     password: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct BackupRestoreInput {
+pub struct BackupRestoreInput {
     source: String,
     password: String,
     #[serde(default)]

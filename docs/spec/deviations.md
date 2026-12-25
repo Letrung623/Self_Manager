@@ -74,7 +74,7 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 
 | # | Vấn đề | File |
 |---|---|---|
-| K-01 | **Sao lưu và AI đọc ảnh trên Android có thể hỏng**: hộp chọn file trả `content://`, code đọc/ghi bằng `tokio::fs` (chỉ xuất báo cáo lỗi xử lý `content://`). Cần kiểm chứng trên máy | [backup.md](features/backup.md), [ai-reading.md](features/ai-reading.md) |
+| K-01 | **AI đọc ảnh trên Android có thể hỏng**: hộp chọn file trả `content://`, code đọc bằng `tokio::fs`. Cần kiểm chứng trên máy | [ai-reading.md](features/ai-reading.md) |
 | K-02 | Hạn chót có ngày mà trống giờ: desktop lấy 23:59, điện thoại lấy 21:00 | [actually-output.md](features/actually-output.md) |
 | K-03 | Sheet chuyển ô trên điện thoại cho đưa việc đã quá hạn vào Deadline / Nhờ người khác, quá hạn ngay | [actually-output.md](features/actually-output.md) |
 | K-04 | Phạt riêng của việc nhỏ hiện lý do "“<tên>” quá hạn"; câu "Phạt chỉ kích hoạt 1 lần cho việc này…" hiện cả với phạt Pomodoro | [penalties.md](features/penalties.md) |

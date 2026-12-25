@@ -31,7 +31,7 @@ export function takeAiDialog(dialogs: AiDialog[]): AiDialogRequest | null {
 const ASKS: Record<AiDialog, { title: string; body: string; confirmLabel: string }> = {
   backup_export: {
     title: 'Lưu bản dự phòng?',
-    body: 'nhờ bạn lưu bản dự phòng ra file. Bạn tự đặt mật khẩu và chọn nơi lưu; AI không thấy mật khẩu, file hay kết quả.',
+    body: 'nhờ bạn lưu bản dự phòng ra file. Bạn tự đặt mật khẩu, app lưu vào thư mục Downloads; AI không thấy mật khẩu, file hay kết quả.',
     confirmLabel: 'Tiếp tục'
   },
   backup_restore: {

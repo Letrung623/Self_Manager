@@ -68,6 +68,7 @@
   let exportPass1 = $state('');
   let exportPass2 = $state('');
   let exportErr = $state('');
+  let exporting = $state(false);
 
   let restoreOpen = $state(false);
   let restoreSource = $state('');
@@ -210,23 +211,21 @@
       exportErr = 'Hai lần nhập mật khẩu không khớp';
       return;
     }
-    const today = toLocalInputDate(Date.now());
-    const dest = await api.pickSaveFile(`SelfManager-${today}.smbackup`, [
-      { name: 'Self Manager Backup', extensions: ['smbackup'] }
-    ]);
-    if (!dest || typeof dest !== 'string') return;
+    exporting = true;
     try {
-      const res = await api.backupExport(exportPass1, dest);
+      const res = await api.backupExport(exportPass1);
       exportOpen = false;
       exportPass1 = '';
       exportPass2 = '';
       if (res.warning === 'no_recovery_code') {
-        showToast('Đã lưu bản dự phòng (lưu ý: chưa có mã khôi phục nên nhật ký không mở được trên máy khác)', 4500);
+        showToast(`Đã lưu vào thư mục Downloads: ${res.file_name} (lưu ý: chưa có mã khôi phục nên nhật ký không mở được trên máy khác)`, 8000);
       } else {
-        showToast('Đã lưu bản dự phòng ra file');
+        showToast(`Đã lưu vào thư mục Downloads: ${res.file_name}`, 6000);
       }
     } catch (e) {
       exportErr = errorMessage(e);
+    } finally {
+      exporting = false;
     }
   }
 
@@ -555,7 +554,7 @@
         <button class="nut-icon" onclick={() => (exportOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">
-        <p class="mo-ta">Đặt mật khẩu (tối thiểu 8 ký tự) để mã hóa file dự phòng. Hãy nhớ mật khẩu này vì không có cách khôi phục nếu quên.</p>
+        <p class="mo-ta">Đặt mật khẩu (tối thiểu 8 ký tự) để mã hóa file dự phòng. Hãy nhớ mật khẩu này vì không có cách khôi phục nếu quên. File được lưu vào thư mục Downloads.</p>
         <div class="nhom-o">
           <label class="nhan-o" for="bk-p1">Mật khẩu sao lưu</label>
           <input id="bk-p1" type="password" class="o-dien" bind:value={exportPass1} />
@@ -570,7 +569,7 @@
       </div>
       <div class="o-bat-len-cuoi">
         <button class="nut-phu" onclick={() => (exportOpen = false)}>Hủy</button>
-        <button class="nut" onclick={startExportBackup}>Chọn nơi lưu…</button>
+        <button class="nut" disabled={exporting} onclick={startExportBackup}>{exporting ? 'Đang lưu…' : 'Lưu'}</button>
       </div>
     </div>
   </div>

@@ -1,4 +1,5 @@
 pub mod background;
+pub mod backup_files;
 pub mod commands;
 pub mod copies;
 pub mod errors;

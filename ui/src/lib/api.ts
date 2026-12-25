@@ -339,8 +339,9 @@ export const api = {
   errorsExport: (destination: string) =>
     call<Record<string, never>>('errors.export', { destination }),
 
-  backupExport: (password: string, destination: string) =>
-    call<{ warning: 'none' | 'no_recovery_code' }>('backup.export', { password, destination }),
+  /** The app saves to the Downloads folder. */
+  backupExport: (password: string) =>
+    call<{ warning: 'none' | 'no_recovery_code'; file_name: string }>('backup.export', { password }),
   backupInspect: (source: string, password: string) =>
     call<BackupSummary>('backup.inspect', { source, password }),
   backupRestore: (source: string, password: string, recovery_code?: string) =>

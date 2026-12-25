@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const dialog = vi.hoisted(() => ({ save: vi.fn(), open: vi.fn() }));
@@ -8,7 +8,7 @@ import SettingsPage from '../pages/SettingsPage.svelte';
 import TimetablePage from '../pages/TimetablePage.svelte';
 import { setApiTransport } from '../lib/api';
 import { aiDialogState, parseAiDialogRequest } from '../lib/aiDialog.svelte';
-import { closeConfirm, confirmState } from '../lib/uiState.svelte';
+import { closeConfirm, confirmState, toastState } from '../lib/uiState.svelte';
 import { fakeCore } from './fakeCore';
 
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-id="${id}"]`);
@@ -52,6 +52,23 @@ describe('dialog requests from an outside AI', () => {
     await waitFor(() => expect(byId('o-xuat-sao-luu')).toBeTruthy());
     // The password is typed by the user in the app's dialog; nothing was saved yet.
     expect(core.inputsOf('backup.export')).toEqual([]);
+  });
+
+  it('saves a backup without asking where, and names the file', async () => {
+    const core = fakeCore({
+      ...settingsCore,
+      'backup.export': () => ({ warning: 'none', file_name: 'SelfManager-2026-12-25-090000.smbackup' })
+    });
+    render(SettingsPage);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Lưu bản dự phòng ra file' }));
+    for (const label of ['Mật khẩu sao lưu', 'Nhập lại mật khẩu']) {
+      await fireEvent.input(screen.getByLabelText(label), { target: { value: 'matkhau123' } });
+    }
+    await fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(byId('o-xuat-sao-luu')).toBeNull());
+    expect(core.inputsOf('backup.export')).toEqual([{ password: 'matkhau123' }]);
+    expect(dialog.save).not.toHaveBeenCalled();
+    expect(toastState.message).toContain('Downloads: SelfManager-2026-12-25-090000.smbackup');
   });
 
   it('opens nothing when the user declines', async () => {
