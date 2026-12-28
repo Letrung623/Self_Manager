@@ -49,7 +49,6 @@ fn cursor_gets_only_our_entry_and_keeps_the_rest() {
     assert_eq!(after["mcpServers"]["github"]["command"], "gh-mcp");
     assert_eq!(after["mcpServers"]["self-manager"]["command"], c.bridge.to_string_lossy().as_ref());
     assert_eq!(after["mcpServers"]["self-manager"]["args"], json!([]));
-    // The old file is kept as it was.
     let backup = changed.backup.unwrap();
     assert_eq!(read(Path::new(&backup)), before);
     assert!(c.status().iter().any(|l| l.app == AiApp::Cursor && l.connected));
@@ -90,7 +89,6 @@ fn claude_code_goes_through_its_cli() {
     assert_eq!(calls[1].0[..5], ["mcp", "add-json", "--scope", "user", "self-manager"]);
     let entry: Value = serde_json::from_str(&calls[1].0[5]).unwrap();
     assert_eq!(entry, json!({ "type": "stdio", "command": c.bridge.to_string_lossy(), "args": [] }));
-    // A test run keeps Claude Code's real settings out of reach.
     assert_eq!(calls[1].1.as_deref(), c.places.claude_config_dir.as_deref());
 }
 
@@ -122,7 +120,6 @@ fn installed_apps_connect_by_themselves_once() {
     std::fs::create_dir_all(c.places.cursor_dir()).unwrap();
     std::fs::create_dir_all(c.places.app_data.join("Claude")).unwrap();
 
-    // One that failed before is skipped.
     let done: Vec<AiApp> = c.connect_new(&[AiApp::ClaudeDesktop]).into_iter().map(|(a, r)| { r.unwrap(); a }).collect();
     assert_eq!(done, [AiApp::Cursor]);
     assert!(!c.places.claude_desktop_config().exists());

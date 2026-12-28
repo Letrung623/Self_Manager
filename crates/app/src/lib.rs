@@ -3,6 +3,12 @@ pub mod backup_files;
 pub mod commands;
 pub mod copies;
 pub mod errors;
+#[cfg(windows)]
+pub mod note_folder;
+pub mod note_images;
+pub mod note_widgets;
+#[cfg(windows)]
+pub mod note_windows;
 pub mod phone;
 pub mod platform;
 pub mod reading;
@@ -33,6 +39,8 @@ use self_manager_core::service::CoreService;
 use tauri::menu::{Menu, MenuItem};
 #[cfg(windows)]
 use tauri::tray::TrayIconBuilder;
+#[cfg(target_os = "android")]
+use tauri::Emitter;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 const DIARY_BACKGROUND_LIMIT: Duration = Duration::from_secs(60);
@@ -170,6 +178,8 @@ pub fn run() {
                 if restored || !hidden.unwrap_or(false) {
                     show_window(&handle);
                 }
+                tauri::async_runtime::spawn(note_windows::keep(handle.clone(), svc.clone()));
+                app.manage(note_folder::start(&handle, svc.clone()));
             }
 
             #[cfg(windows)]
@@ -178,7 +188,6 @@ pub fn run() {
                 tauri::async_runtime::spawn(crate::update::windows::keep_checking(handle.clone(), svc.clone()));
             }
 
-            // Outside AI apps reach the data through a pipe only this Windows user may open.
             #[cfg(windows)]
             {
                 let ui = Arc::new(crate::mcp::window::WindowUi::new(handle.clone()));
@@ -307,9 +316,27 @@ pub fn run() {
                 WindowEvent::Resumed => {
                     IN_FRONT.store(true, Ordering::Relaxed);
                     let svc = window.state::<AppCoreState>().svc.clone();
+                    let (app, svc_sync) = (window.app_handle().clone(), svc.clone());
+                    tauri::async_runtime::spawn(async move {
+                        crate::phone::android::local_network(&app, &svc_sync, false).await;
+                        svc_sync.sync_wake();
+                    });
                     tauri::async_runtime::spawn(crate::update::android::check(window.app_handle().clone(), svc, false));
+                    let _ = window.emit("note_open", ());
                 }
                 _ => {}
+            }
+            #[cfg(windows)]
+            if let Some(id) = note_windows::note_of(window.label()) {
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        note_windows::ask_to_close(window.app_handle(), id);
+                    }
+                    WindowEvent::Moved(_) | WindowEvent::Resized(_) => note_windows::moved(),
+                    _ => {}
+                }
+                return;
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppCoreState>();
@@ -325,7 +352,11 @@ pub fn run() {
                 let stays = tauri::async_runtime::block_on(background::windows::enabled(&state.svc)).unwrap_or(false);
                 #[cfg(not(windows))]
                 let stays = false;
-                if running || stays {
+                #[cfg(windows)]
+                let notes_float = note_windows::any_open(window.app_handle());
+                #[cfg(not(windows))]
+                let notes_float = false;
+                if running || stays || notes_float {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -340,6 +371,7 @@ pub fn run() {
             commands::task_create,
             commands::task_update,
             commands::task_move,
+            commands::task_reorder,
             commands::task_complete,
             commands::task_restore,
             commands::penalty_serve,
@@ -403,6 +435,28 @@ pub fn run() {
             commands::settings_update,
             commands::app_state,
             commands::sync_status,
+            commands::note_list,
+            commands::note_get,
+            commands::note_create,
+            commands::note_save,
+            commands::note_delete,
+            commands::note_imageAdd,
+            commands::note_imageGet,
+            commands::note_imageSave,
+            commands::note_imageCopy,
+            commands::note_imagePasted,
+            commands::note_pin,
+            commands::note_unpin,
+            commands::note_setOnTop,
+            commands::note_widgetTarget,
+            commands::note_showKeyboard,
+            commands::note_folder,
+            commands::note_folderCheck,
+            commands::note_folderSet,
+            commands::note_folderMissing,
+            commands::sync_now,
+            commands::sync_log,
+            commands::sync_allowNetwork,
             commands::device_rename,
             commands::system_openSettings,
             commands::diary_status,

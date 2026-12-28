@@ -1,6 +1,3 @@
-//! Connects the AI apps on this computer to MCP by itself: always on, nothing for the user to
-//! set up. No MCP tool reaches this, so an AI cannot change another app's configuration.
-
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -14,7 +11,6 @@ use super::connect::{AiApp, Connector, Places, SystemClaude};
 
 pub const BRIDGE_EXE: &str = "self-manager-mcp.exe";
 
-/// The installed bridge: next to the app in an install, next to the debug exe in a dev build.
 fn bridge(app: &AppHandle) -> PathBuf {
     let beside_exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(BRIDGE_EXE)));
     let in_resources = app.path().resource_dir().ok().map(|d| d.join(BRIDGE_EXE));
@@ -27,7 +23,6 @@ fn bridge(app: &AppHandle) -> PathBuf {
 }
 
 fn connector(app: &AppHandle) -> AppResult<Connector> {
-    // A test instance edits a pretend user's settings, never the real ones.
     let places = match crate::test_data_dir() {
         Some(dir) => Places::under(&dir),
         None => Places::of_user().ok_or_else(|| AppError::unsupported("Không tìm thấy thư mục người dùng", "no_home"))?,
@@ -36,13 +31,10 @@ fn connector(app: &AppHandle) -> AppResult<Connector> {
     Ok(Connector { places, bridge: bridge(app), claude })
 }
 
-/// Told to the page when apps were connected; carries `{ linked, restart }`, both lists of names.
 pub const LINKED_EVENT: &str = "ai_app_linked";
-/// Long enough for the page to be listening after a start.
 const FIRST_SCAN: Duration = Duration::from_secs(8);
 const SCAN_EVERY: Duration = Duration::from_secs(300);
 
-/// `app_meta` key, `1` once connected, so the user is told only the first time.
 fn link_key(target: AiApp) -> String {
     format!("mcp_link:{}", serde_json::to_value(target).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default())
 }
@@ -63,13 +55,11 @@ async fn remember_link(app: &AppHandle, target: AiApp) -> AppResult<()> {
     Ok(())
 }
 
-/// Looks for AI apps on this computer for as long as the app runs and connects new ones.
 pub async fn keep_connecting(app: AppHandle) {
     // A dev build would point the real AI apps at its own bridge in `target`.
     if cfg!(debug_assertions) && crate::test_data_dir().is_none() {
         return;
     }
-    // An app that failed is not tried again until the next start.
     let mut failed: Vec<AiApp> = Vec::new();
     tokio::time::sleep(FIRST_SCAN).await;
     loop {

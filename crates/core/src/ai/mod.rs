@@ -32,7 +32,6 @@ pub use providers::{AiProvider, AiProviderInfo, AiRegion};
 const WIPE_AFTER: i64 = 10;
 /// Prefix of the AI entries in the device-secret exchange; older peers skip unknown ids.
 pub const SECRET_PREFIX: &str = "ai:";
-/// The installed AI program chosen on this device. Local only: programs differ per computer.
 const AGENT_META: &str = "ai_agent";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -42,7 +41,6 @@ pub struct AiStatus {
     pub provider: Option<AiProvider>,
     pub region: Option<String>,
     pub model: Option<String>,
-    /// The last four characters of the key, never more.
     pub key_hint: Option<String>,
     pub usable_here: bool,
     pub retry_after_s: i64,
@@ -284,7 +282,6 @@ impl CoreService {
         self.ai_status().await
     }
 
-    /// Changes the model or region of the key in use. No PIN: the key itself is not touched.
     pub async fn ai_update(&self, model: &str, region: Option<&str>) -> AppResult<AiStatus> {
         let model = check_model(model)?;
         {
@@ -455,8 +452,6 @@ impl CoreService {
         })
     }
 
-    /// Reads a timetable picture with the chosen installed AI program. No PIN: nothing secret
-    /// is stored by this app, the program signs in on its own.
     pub async fn timetable_import_agent(&self, source: &str) -> AppResult<TimetableImportResponse> {
         let (bytes, kind) = import::read_source(source).await?;
         if kind != Kind::Image {

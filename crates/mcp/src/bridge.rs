@@ -62,14 +62,12 @@ fn local_initialize(id: Value, params: &Value) -> String {
 struct State<C: Connector> {
     connector: C,
     link: Option<C::L>,
-    /// The client's `initialize` request, replayed to the app on every new connection.
     init: Option<Value>,
     /// The AI app was told there are no tools; tell it when that changes.
     hid_tools: bool,
 }
 
 impl<C: Connector> State<C> {
-    /// Connects if needed. A fresh connection gets the client's `initialize` first.
     async fn link(&mut self) -> Result<&mut C::L, String> {
         if self.link.is_none() {
             let mut link = self.connector.connect().await?;

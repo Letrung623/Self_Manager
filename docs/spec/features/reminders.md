@@ -28,7 +28,7 @@ phải mở app mới nhớ ra. Mỗi loại có công tắc riêng, mặc đị
 2. Đăng nhập Windows thì app tự mở, ẩn sẵn ở khay.
 3. "Thoát" ở menu khay tắt app thật. "Mở Self Manager" ở khay, hoặc mở app lần nữa, hiện lại cửa sổ.
 
-Công tắc "Chạy ngầm và tự mở cùng Windows" tắt cả hai việc: đóng cửa sổ là thoát (trừ khi đồng hồ Pomodoro đang chạy,
+Công tắc "Chạy ngầm và tự mở cùng Windows" tắt cả hai việc: đóng cửa sổ là thoát (trừ khi còn ghi chú nổi trên màn hình, hoặc đồng hồ Pomodoro đang chạy,
 xem [pomodoro.md](pomodoro.md)), và app không tự mở nữa.
 
 **Android.** App giao trước các mốc nhắc cho hệ thống, nên điện thoại vẫn nhắc khi app đã đóng hoặc sau khi khởi động

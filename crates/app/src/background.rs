@@ -1,13 +1,9 @@
-//! Keeps the Windows app running so it can remind: closing the window hides it to the tray, and
-//! the app starts with Windows. One switch turns both off. Android needs neither, its system rings.
-
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct BackgroundStatus {
     pub available: bool,
     pub enabled: bool,
-    /// The system hides this app's notifications, so no reminder can be seen.
     pub notifications_blocked: bool,
 }
 
@@ -100,7 +96,6 @@ pub mod windows {
         Ok(get_meta(&mut tx, META_ENABLED).await?.as_deref() != Some("off"))
     }
 
-    /// Stores `value` and returns what was there.
     async fn swap_meta(svc: &CoreService, key: &str, value: &str) -> AppResult<Option<String>> {
         let mut tx = svc.pool.begin().await?;
         let old = get_meta(&mut tx, key).await?;
@@ -133,7 +128,6 @@ pub mod windows {
         Ok(asked_hidden && last.as_deref() == Some(version))
     }
 
-    /// Says once why the app is still there after its window was closed.
     pub async fn explain_once(svc: &CoreService) -> AppResult<()> {
         if swap_meta(svc, META_NOTICE_SHOWN, "1").await?.is_none() {
             svc.plat.alarm.notify("Self Manager vẫn chạy ở khay", "Để nhắc lịch cho bạn. Tắt trong Cài đặt nếu không cần.");

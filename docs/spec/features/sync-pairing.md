@@ -1,6 +1,6 @@
 ---
 summary: Ghép hai máy bằng mã QR dùng một lần rồi đồng bộ trực tiếp qua mạng LAN, TLS 1.3 hai chiều ghim fingerprint, merge theo từng trường bằng HLC.
-code: [crates/core/src/sync/pairing.rs, crates/core/src/sync/engine.rs, crates/core/src/sync/merge.rs, crates/core/src/sync/tls.rs, crates/core/src/sync/wire.rs, crates/app/src/platform.rs, ui/src/components/DevicePairing.svelte, ui/src/components/BackgroundSyncSettings.svelte, ui/src/lib/qr.ts, ui/src/lib/nativeScan.ts]
+code: [crates/core/src/sync/pairing.rs, crates/core/src/sync/engine.rs, crates/core/src/sync/merge.rs, crates/core/src/sync/tls.rs, crates/core/src/sync/wire.rs, crates/core/src/sync/log.rs, crates/app/src/platform.rs, ui/src/components/DevicePairing.svelte, ui/src/components/BackgroundSyncSettings.svelte, ui/src/lib/qr.ts, ui/src/lib/nativeScan.ts]
 tables: [paired_device, app_meta, diary_key, "mọi bảng được sync"]
 related: [sync-protocol.md, diary.md, backup.md, mobile-android.md, settings.md, ../data-model.md, ../architecture.md]
 ---
@@ -58,6 +58,14 @@ Chi tiết giao thức, TLS và thuật toán merge: [sync-protocol.md](sync-pro
 - Engine quay số tới mọi máy đã ghép mỗi 5 giây (hoặc ngay khi có tín hiệu), dùng địa chỉ tìm được qua
   mDNS và địa chỉ của lần kết nối trước. Nối được → gửi thay đổi, nhận thay đổi, rồi tiếp tục đẩy thay
   đổi mới ngay khi có cho tới khi mất kết nối.
+- Mạng đổi (đổi Wi-Fi, có IP mới) hoặc máy vừa ngủ dậy (đồng hồ nhảy quá 30 giây giữa hai vòng) → bỏ các kết nối
+  cũ, tìm lại máy kia và nối lại ngay. Còn máy chưa nối được thì cứ 2 phút tìm lại một lần.
+- Nút "Đồng bộ ngay" (`[data-id=cd-dong-bo-ngay]`, chỉ hiện khi đã ghép máy) → `sync.allowNetwork` rồi `sync.now`:
+  nối lại từ đầu, chờ tối đa 8 giây, toast "Đã đồng bộ" / "Đã kết nối, đang đồng bộ tiếp" / lý do chưa nối được.
+- "Nhật ký đồng bộ" (`[data-id=cd-nhat-ky-dong-bo]`): các lần kết nối, nhận dữ liệu, mất kết nối và lỗi trên máy này, mới
+  nhất ở trên; "Sao chép" (`[data-id=cd-chep-nhat-ky]`) chép cả danh sách ra clipboard.
+- Android 17 trở lên: app phải có quyền mạng nội bộ (`ACCESS_LOCAL_NETWORK`). Hỏi khi mở app nếu đã ghép máy, trước khi
+  hiện hoặc quét QR, và khi bấm "Đồng bộ ngay". Bản Android cũ hơn không hỏi.
 - Chip trạng thái: desktop `[data-id=trang-thai-dong-bo]` "Đã đồng bộ" / "Đang đồng bộ" / "Mất kết nối"
   / "Chưa ghép máy"; điện thoại hiện chữ thường trong header.
 - Android tắt màn hình: chỉ còn đồng bộ khi bật "Đồng bộ cả khi tắt màn hình" — xem
@@ -103,7 +111,12 @@ Chi tiết giao thức, TLS và thuật toán merge: [sync-protocol.md](sync-pro
 - **BR-SYN-12 (gốc BR-17)** Device secret của nhật ký (và khoá AI, xem [ai-reading.md](ai-reading.md))
   chỉ đi trong kênh TLS tới máy đã ghép; máy nhận chỉ lưu secret khớp `secret_id` mà mình chưa có.
 - **BR-SYN-13 (gốc UC-17 E4)** Gỡ: đặt `revoked_at` (hàng vẫn còn), cắt kết nối ngay; mỗi máy giữ dữ
-  liệu của mình. Máy bên kia sẽ thấy "Mất kết nối". Ghép lại bằng QR thì ghi đè hàng cũ.
+  liệu của mình. Máy bên kia sẽ thấy "Mất kết nối" kèm sự cố `not_paired`. Ghép lại bằng QR thì ghi đè hàng cũ.
+
+- **BR-SYN-14** Nhật ký đồng bộ chỉ nằm trên máy (`app_meta.sync_log`), giữ 100 mục mới nhất, không chứa nội dung dữ liệu.
+  Mục giống hệt (cùng máy, loại, lý do) trong 10 phút được gộp thành một mục có số lần.
+- **BR-SYN-15** Máy kia gửi dữ liệu không đọc được → không áp dụng gì, ngừng gọi máy đó 60 giây (bấm "Đồng bộ ngay" thì
+  gọi lại luôn).
 
 ## Trạng thái & lỗi
 
@@ -122,6 +135,9 @@ Chi tiết giao thức, TLS và thuật toán merge: [sync-protocol.md](sync-pro
 | `peer_unreachable` | "Hai máy phải chung Wi-Fi và cùng mở app." |
 | `version_mismatch` | "Hãy cập nhật app trên máy kia." |
 | `clock_skew` | "Đồng hồ hai máy lệch nhau quá 1 giờ. Hãy chỉnh lại giờ rồi đồng bộ sẽ tự chạy tiếp." |
+| `permission_needed` | "Điện thoại đang chặn app dùng mạng nội bộ. Bấm “Đồng bộ ngay” rồi chọn Cho phép. Nếu không thấy hỏi, hãy bật quyền “Thiết bị ở gần” cho Self Manager trong cài đặt điện thoại." |
+| `not_paired` | "Máy kia đã gỡ ghép đôi với máy này. Hãy bấm Gỡ ở đây rồi quét lại mã QR." |
+| `bad_data` | "Hai máy không đọc được dữ liệu của nhau. Hãy cập nhật app trên cả hai máy lên bản mới nhất." |
 
 Chỉ báo sự cố của máy đang mất kết nối; khi đã có máy nối được thì bỏ qua `no_network` /
 `peer_unreachable`. Gợi ý mạng bị chặn: đoạn mô tả cạnh QR nói "Windows có thể hỏi quyền mạng: hãy chọn
@@ -151,7 +167,7 @@ trước: "Mã PIN phải gồm 6 chữ số".
 | Nơi | Nội dung |
 |---|---|
 | `paired_device` | `device_id`, `name`, `type` (`phone`/`computer`), `fingerprint` (UNIQUE), `paired_at`, `last_synced_at`, `received_seq`, `acked_seq`, `revoked_at` |
-| `app_meta` | `sync_port`, `peer_address:<device_id>`, `change_counter`, mốc HLC, `device_id`, `device_name`, `background_sync` |
+| `app_meta` | `sync_port`, `peer_address:<device_id>`, `sync_log`, `change_counter`, mốc HLC, `device_id`, `device_name`, `background_sync` |
 | Kho khoá OS | `tls_key` = chứng chỉ + khoá riêng TLS của máy |
 | Mọi bảng sync | `versions` (JSON trường → stamp), `local_seq`, `deleted_at` |
 
@@ -166,6 +182,9 @@ trước: "Mã PIN phải gồm 6 chữ số".
 | `pair.cancel` | `{pairing_id}` | `{}` |
 | `pair.revoke` | `{device_id}` | `{}` |
 | `sync.status` | – | `SyncStatus` |
+| `sync.now` | – | `SyncStatus` sau khi nối lại |
+| `sync.log` | – | `{entries: SyncLogEntry[]}` |
+| `sync.allowNetwork` | – | `{allowed}`; Windows luôn `true` |
 | `device.rename` | `{name}` | `SyncStatus` |
 | `backgroundSync.status` / `backgroundSync.set` | – / `{enabled}` | `{available, enabled}` |
 
@@ -186,7 +205,7 @@ Sự kiện: `sync_status_changed {status}` (chỉ khi khác lần trước), `d
   `ac_53_and_p_11_untrusted_peers_refused`, `ac_55_clock_skew_applies_nothing_until_fixed`,
   `ac_55_interrupted_transfer`, `ac_56_both_diaries_paired_with_both_pins`,
   `diaries_created_offline_are_unified_later`, `changes_travel_through_a_common_device`,
-  `p_12_three_device_convergence`; `contract_pairing` trong
+  `p_12_three_device_convergence`, `sync_now_reconnects_and_the_log_tells_what_happened`; `contract_pairing` trong
   [`crates/app/tests/contracts.rs`](../../../crates/app/tests/contracts.rs).
 - UI: [`ui/src/tests/mobile.test.ts`](../../../ui/src/tests/mobile.test.ts) ("QR pairing on the phone",
   "Background sync switch").

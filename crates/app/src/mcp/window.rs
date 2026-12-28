@@ -1,6 +1,3 @@
-//! The app window as the MCP server's [`Ui`]: it shows each AI change and opens the dialogs an
-//! AI may ask for.
-
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
@@ -10,12 +7,10 @@ use self_manager_core::error::{AppError, AppResult};
 use super::tools::{Effect, Tool};
 use super::{Dialog, Ui};
 
-/// Event the page listens to; it carries `{ dialog, client }` and nothing the AI chose.
 pub const DIALOG_EVENT: &str = "ai_dialog_request";
 
 pub const ACTIVITY_EVENT: &str = "ai_activity";
 
-/// One change an AI made: who, which tool and whether it worked. No arguments or data.
 #[derive(Debug, Clone, Serialize)]
 pub struct Activity {
     pub client: String,
@@ -33,7 +28,6 @@ impl WindowUi {
     }
 }
 
-/// Reads stay quiet; writes, deletes and dialog requests are shown.
 pub fn is_shown(tool: &Tool) -> bool {
     tool.effect != Effect::Read
 }

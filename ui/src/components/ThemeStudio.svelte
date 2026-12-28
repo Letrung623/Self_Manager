@@ -26,7 +26,6 @@
   let designing = $state(false);
   let saving = $state(false);
   let err = $state('');
-  /** Answers for a design the user has left are dropped. */
   let turn = 0;
 
   let route = $derived<'agent' | 'key' | null>(!ai ? null : ai.agent ? 'agent' : ai.configured && ai.usable_here ? 'key' : null);
@@ -102,7 +101,6 @@
     }
   }
 
-  /** Whatever the pickers send is checked by the core before it shows. */
   async function change(theme: Theme) {
     if (!device) return;
     const mine = ++turn;

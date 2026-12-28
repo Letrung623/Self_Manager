@@ -1,7 +1,7 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rustls::pki_types::ServerName;
@@ -11,21 +11,28 @@ use tokio::sync::{mpsc, watch, Notify, Semaphore};
 use tokio::time::{interval, timeout, Instant};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
+use super::log::SyncLogKind;
 use super::merge;
 use super::pairing::PendingPair;
 use super::tls::{self, Identity};
 use super::wire::{self, Closed, Message, SecretMap, Who, SYNC_VERSION};
 use crate::db;
 use crate::diary::keys;
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppResult, ErrorCode};
 use crate::service::CoreService;
 use crate::settings::{SyncProblem, SyncState, SyncStatus};
 
 pub const REPLY_LIMIT: Duration = Duration::from_secs(10);
 const DIAL_LIMIT: Duration = Duration::from_secs(3);
 const DIAL_EVERY: Duration = Duration::from_secs(5);
-const PING_EVERY: Duration = Duration::from_secs(15);
-const SILENCE_LIMIT: Duration = Duration::from_secs(45);
+const PING_EVERY: Duration = Duration::from_secs(5);
+const SILENCE_LIMIT: Duration = Duration::from_secs(20);
+const SLOW_PEER_SILENCE_LIMIT: Duration = Duration::from_secs(45);
+const PAUSE_AFTER_BAD_DATA: Duration = Duration::from_secs(60);
+const LOOK_AGAIN_EVERY: Duration = Duration::from_secs(120);
+const ASLEEP_AFTER: Duration = Duration::from_secs(30);
+const SYNC_NOW_LIMIT: Duration = Duration::from_secs(8);
+const SYNC_NOW_GIVE_UP: Duration = Duration::from_secs(4);
 const MAX_CLOCK_DIFFERENCE_MS: i64 = 3_600_000;
 const PORT_META: &str = "sync_port";
 
@@ -37,6 +44,9 @@ struct Connection {
     opener: String,
     close: Arc<Notify>,
     in_sync: bool,
+    was_in_sync: bool,
+    heard: Instant,
+    silence: Duration,
 }
 
 #[derive(Default)]
@@ -47,6 +57,8 @@ struct Inner {
     connections: HashMap<String, Connection>,
     found: HashMap<String, Vec<SocketAddr>>,
     problems: HashMap<String, SyncProblem>,
+    noted: HashMap<String, SyncProblem>,
+    paused: HashMap<String, Instant>,
     last_status: Option<SyncStatus>,
     offers: HashMap<String, i64>,
     pending: HashMap<String, PendingPair>,
@@ -82,13 +94,23 @@ fn problem_of(code: &str) -> Option<SyncProblem> {
     match code {
         "version" => Some(SyncProblem::VersionMismatch),
         "clock" => Some(SyncProblem::ClockSkew),
+        "untrusted" => Some(SyncProblem::NotPaired),
+        "rows" => Some(SyncProblem::BadData),
         _ => None,
     }
 }
 
+fn reason_of(problem: &SyncProblem) -> Option<String> {
+    serde_json::to_value(problem).ok()?.as_str().map(str::to_string)
+}
+
+fn silence_limit(who: &Who) -> Duration {
+    if who.ping_s > 0 && who.ping_s <= PING_EVERY.as_secs() { SILENCE_LIMIT } else { SLOW_PEER_SILENCE_LIMIT }
+}
+
 /// A peer that stopped reading must not hold the connection forever.
 async fn send_soon<W: AsyncWrite + Unpin>(w: &mut W, m: &Message) -> Result<(), Closed> {
-    timeout(SILENCE_LIMIT, wire::send(w, m)).await.unwrap_or(Err(Closed))
+    timeout(SLOW_PEER_SILENCE_LIMIT, wire::send(w, m)).await.unwrap_or(Err(Closed))
 }
 
 async fn refuse<S: Stream>(stream: &mut S, code: &str) {
@@ -147,6 +169,15 @@ impl SyncEngine {
             inner.port = port;
         }
 
+        self.look_for_peers(svc).await;
+
+        tokio::spawn(Self::accept_loop(Arc::downgrade(self), listener, acceptor, self.stop.subscribe()));
+        tokio::spawn(Self::dial_loop(Arc::downgrade(self), self.stop.subscribe()));
+        Ok(())
+    }
+
+    async fn look_for_peers(self: &Arc<Self>, svc: &CoreService) {
+        let port = self.port();
         let weak = Arc::downgrade(self);
         let id: String = self.identity.fingerprint.chars().take(16).collect();
         let found = Box::new(move |id: String, addresses: Vec<SocketAddr>| {
@@ -157,11 +188,54 @@ impl SyncEngine {
             }
         });
         // Without discovery, the addresses of the last connection still work.
-        let _ = svc.plat.discovery.start(&id, port, found);
+        let discovery = svc.plat.discovery.clone();
+        let stop = self.stop.subscribe();
+        let _ = tokio::task::spawn_blocking(move || {
+            if !*stop.borrow() {
+                let _ = discovery.start(&id, port, found);
+            }
+            if *stop.borrow() {
+                discovery.stop();
+            }
+        })
+        .await;
+    }
 
-        tokio::spawn(Self::accept_loop(Arc::downgrade(self), listener, acceptor, self.stop.subscribe()));
-        tokio::spawn(Self::dial_loop(Arc::downgrade(self), self.stop.subscribe()));
-        Ok(())
+    async fn reconnect(self: &Arc<Self>) {
+        let Some(svc) = self.svc.upgrade() else { return };
+        {
+            let mut inner = self.inner();
+            inner.paused.clear();
+            inner.noted.clear();
+            for (_, c) in inner.connections.drain() {
+                c.close.notify_one();
+            }
+        }
+        self.look_for_peers(&svc).await;
+        self.dial_soon();
+    }
+
+    async fn report(&self, peer: &str, problem: SyncProblem, detail: Option<&str>) {
+        let new = {
+            let mut inner = self.inner();
+            inner.problems.insert(peer.to_string(), problem.clone());
+            inner.noted.insert(peer.to_string(), problem.clone()).as_ref() != Some(&problem)
+        };
+        if new {
+            let kind = reason_of(&problem);
+            let reason = match (kind, detail) {
+                (Some(k), Some(d)) => Some(format!("{k}:{d}")),
+                (k, _) => k,
+            };
+            self.note(peer, SyncLogKind::Problem, reason.as_deref()).await;
+        }
+    }
+
+    fn local_addresses(&self) -> BTreeSet<IpAddr> {
+        self.svc
+            .upgrade()
+            .map(|s| s.plat.discovery.local_addresses().into_iter().filter(|a| is_local(*a)).collect())
+            .unwrap_or_default()
     }
 
     async fn accept_loop(
@@ -217,9 +291,29 @@ impl SyncEngine {
     }
 
     async fn dial_loop(engine: Weak<Self>, mut stop: watch::Receiver<bool>) {
+        let mut addresses = engine.upgrade().map(|e| e.local_addresses()).unwrap_or_default();
+        let mut looked = Instant::now();
+        let mut last_turn = SystemTime::now();
         loop {
             let Some(me) = engine.upgrade() else { return };
-            me.dial_all().await;
+            let slept = last_turn.elapsed().is_ok_and(|d| d > ASLEEP_AFTER);
+            last_turn = SystemTime::now();
+            let now_at = me.local_addresses();
+            let moved = !now_at.is_empty() && now_at != addresses;
+            if moved {
+                addresses = now_at;
+            }
+            if slept || moved {
+                me.reconnect().await;
+                looked = Instant::now();
+            }
+            let all_connected = me.dial_all().await;
+            if !all_connected && looked.elapsed() > LOOK_AGAIN_EVERY {
+                looked = Instant::now();
+                if let Some(svc) = me.svc.upgrade() {
+                    me.look_for_peers(&svc).await;
+                }
+            }
             me.publish_status().await;
             tokio::select! {
                 _ = stop.changed() => return,
@@ -242,20 +336,26 @@ impl SyncEngine {
             .collect())
     }
 
-    async fn dial_all(self: &Arc<Self>) {
+    async fn dial_all(self: &Arc<Self>) -> bool {
         let now = self.svc.upgrade().map_or(0, |s| s.plat.clock.now_ms());
         self.pending(|p| p.retain(|_, v| v.expires_at > now));
         self.offers(|o| o.retain(|_, expires| *expires > now));
         let peers = self.peers().await.unwrap_or_default();
         let mut tasks = tokio::task::JoinSet::new();
         for peer in peers {
-            if self.inner().connections.contains_key(&peer.device_id) {
-                continue;
+            {
+                let mut inner = self.inner();
+                inner.paused.retain(|_, until| *until > Instant::now());
+                if inner.connections.contains_key(&peer.device_id) || inner.paused.contains_key(&peer.device_id) {
+                    continue;
+                }
             }
             let me = self.clone();
             tasks.spawn(async move { me.dial(peer).await });
         }
+        let all_connected = tasks.is_empty();
         while tasks.join_next().await.is_some() {}
+        all_connected
     }
 
     async fn addresses_of(&self, peer: &Peer) -> Vec<SocketAddr> {
@@ -279,14 +379,21 @@ impl SyncEngine {
     ) -> Option<(tokio_rustls::client::TlsStream<TcpStream>, SocketAddr)> {
         let connector = TlsConnector::from(self.identity.client_config(fingerprint).ok()?);
         let name = ServerName::try_from("selfmanager.local").ok()?;
-        for address in addresses.iter().filter(|a| is_local(a.ip())) {
-            let open = async {
-                let socket = TcpStream::connect(address).await.ok()?;
-                let _ = socket.set_nodelay(true);
-                connector.connect(name.clone(), socket).await.ok()
-            };
-            if let Ok(Some(stream)) = timeout(DIAL_LIMIT, open).await {
-                return Some((stream, *address));
+        let mut tries = tokio::task::JoinSet::new();
+        for address in addresses.iter().copied().filter(|a| is_local(a.ip())) {
+            let (connector, name) = (connector.clone(), name.clone());
+            tries.spawn(async move {
+                let open = async {
+                    let socket = TcpStream::connect(address).await.ok()?;
+                    let _ = socket.set_nodelay(true);
+                    connector.connect(name, socket).await.ok()
+                };
+                timeout(DIAL_LIMIT, open).await.ok().flatten().map(|stream| (stream, address))
+            });
+        }
+        while let Some(done) = tries.join_next().await {
+            if let Ok(Some(open)) = done {
+                return Some(open);
             }
         }
         None
@@ -295,13 +402,16 @@ impl SyncEngine {
     async fn dial(self: Arc<Self>, peer: Peer) {
         let addresses = self.addresses_of(&peer).await;
         let Some((mut stream, address)) = self.connect(&addresses, &peer.fingerprint).await else {
-            let reachable = self
-                .svc
-                .upgrade()
-                .is_some_and(|s| s.plat.discovery.local_addresses().iter().any(|a| is_local(*a)));
-            let problem =
-                if reachable { SyncProblem::PeerUnreachable } else { SyncProblem::NoNetwork };
-            self.inner().problems.insert(peer.device_id, problem);
+            let problem = if self.svc.upgrade().is_some_and(|s| s.plat.discovery.blocked()) {
+                SyncProblem::PermissionNeeded
+            } else if self.local_addresses().is_empty() {
+                SyncProblem::NoNetwork
+            } else {
+                SyncProblem::PeerUnreachable
+            };
+            if !self.inner().connections.contains_key(&peer.device_id) {
+                self.report(&peer.device_id, problem, None).await;
+            }
             return;
         };
         let Some(hello) = self.hello(&peer).await else { return };
@@ -318,9 +428,13 @@ impl SyncEngine {
             }
             Ok(Ok(Message::Error { code })) => {
                 let problem = problem_of(&code).unwrap_or(SyncProblem::PeerUnreachable);
-                self.inner().problems.insert(peer.device_id, problem);
+                self.report(&peer.device_id, problem, None).await;
             }
-            _ => {}
+            _ => {
+                if !self.inner().connections.contains_key(&peer.device_id) {
+                    self.report(&peer.device_id, SyncProblem::PeerUnreachable, Some("silent")).await;
+                }
+            }
         }
     }
 
@@ -333,6 +447,7 @@ impl SyncEngine {
             name: db::device_name(&mut tx).await.ok()?,
             kind: if svc.plat.platform_name == "android" { "phone" } else { "computer" }.into(),
             port: self.port(),
+            ping_s: PING_EVERY.as_secs(),
         })
     }
 
@@ -370,7 +485,13 @@ impl SyncEngine {
 
     /// Registers a connection. Of two simultaneous ones, both sides keep the one opened by the
     /// smaller device id.
-    fn register(&self, peer: &str, me: &str, i_opened: bool) -> Option<(u64, Arc<Notify>)> {
+    fn register(
+        &self,
+        peer: &str,
+        me: &str,
+        i_opened: bool,
+        silence: Duration,
+    ) -> Option<(u64, Arc<Notify>)> {
         let opener = if i_opened { me } else { peer };
         let mut inner = self.inner();
         // A handshake that was under way when `sync_stop` closed the connections.
@@ -378,7 +499,8 @@ impl SyncEngine {
             return None;
         }
         if let Some(old) = inner.connections.get(peer) {
-            if old.opener != opener && old.opener < opener.to_string() {
+            let answers = old.heard.elapsed() < old.silence / 2;
+            if answers && old.opener != opener && old.opener.as_str() < opener {
                 return None;
             }
             old.close.notify_one();
@@ -388,7 +510,15 @@ impl SyncEngine {
         let close = Arc::new(Notify::new());
         inner.connections.insert(
             peer.to_string(),
-            Connection { id, opener: opener.to_string(), close: close.clone(), in_sync: false },
+            Connection {
+                id,
+                opener: opener.to_string(),
+                close: close.clone(),
+                in_sync: false,
+                was_in_sync: false,
+                heard: Instant::now(),
+                silence,
+            },
         );
         inner.problems.remove(peer);
         Some((id, close))
@@ -412,41 +542,71 @@ impl SyncEngine {
             None
         };
         if let Some((code, problem)) = refusal {
-            self.inner().problems.insert(peer.device_id.clone(), problem);
+            self.report(&peer.device_id, problem, None).await;
             refuse(&mut stream, code).await;
             self.publish_status().await;
             return;
         }
         let Some(me) = self.who().await else { return };
-        let Some((id, close)) = self.register(&peer.device_id, &me.device_id, i_opened) else {
+        let silence = silence_limit(&who);
+        let Some((id, close)) = self.register(&peer.device_id, &me.device_id, i_opened, silence) else {
             return;
         };
         let _ = svc.sync_note_peer(&peer.device_id, &who.name, address).await;
         self.publish_status().await;
         drop(svc);
 
-        let problem = self.exchange(stream, &peer, id, their_received, &close).await;
+        let end = self.exchange(stream, &peer, id, their_received, &close, silence).await;
 
-        {
+        let ended = {
             let mut inner = self.inner();
             if inner.connections.get(&peer.device_id).is_some_and(|c| c.id == id) {
-                inner.connections.remove(&peer.device_id);
-                if let Some(p) = problem {
-                    inner.problems.insert(peer.device_id.clone(), p);
+                inner.connections.remove(&peer.device_id)
+            } else {
+                None
+            }
+        };
+        if let Some(connection) = ended {
+            if let Some(End { problem, detail }) = end {
+                if problem == SyncProblem::BadData {
+                    self.inner().paused.insert(peer.device_id.clone(), Instant::now() + PAUSE_AFTER_BAD_DATA);
                 }
+                self.report(&peer.device_id, problem, detail.as_deref()).await;
+            }
+            if connection.was_in_sync {
+                self.note(&peer.device_id, SyncLogKind::Disconnected, None).await;
             }
         }
         self.publish_status().await;
     }
 
-    fn set_in_sync(&self, peer: &str, id: u64, value: bool) -> bool {
-        let mut inner = self.inner();
-        match inner.connections.get_mut(peer) {
-            Some(c) if c.id == id && c.in_sync != value => {
-                c.in_sync = value;
-                true
+    async fn set_in_sync(&self, peer: &str, id: u64, value: bool) {
+        let (changed, first) = {
+            let mut inner = self.inner();
+            match inner.connections.get_mut(peer) {
+                Some(c) if c.id == id && c.in_sync != value => {
+                    c.in_sync = value;
+                    let first = value && !c.was_in_sync;
+                    c.was_in_sync |= value;
+                    if first {
+                        inner.noted.remove(peer);
+                    }
+                    (true, first)
+                }
+                _ => (false, false),
             }
-            _ => false,
+        };
+        if first {
+            self.note(peer, SyncLogKind::Connected, None).await;
+        }
+        if changed {
+            self.publish_status().await;
+        }
+    }
+
+    fn set_heard(&self, peer: &str, id: u64) {
+        if let Some(c) = self.inner().connections.get_mut(peer).filter(|c| c.id == id) {
+            c.heard = Instant::now();
         }
     }
 
@@ -461,7 +621,8 @@ impl SyncEngine {
         id: u64,
         their_received: i64,
         close: &Notify,
-    ) -> Option<SyncProblem> {
+        silence: Duration,
+    ) -> Option<End> {
         let mut changes = self.svc.upgrade()?.changes.subscribe();
         let (mut reader, mut writer) = tokio::io::split(stream);
         // Reading never waits for writing, so two devices sending at once cannot block.
@@ -476,6 +637,9 @@ impl SyncEngine {
         let _reading = AbortOnDrop(reading);
 
         let mut sent = their_received;
+        let mut complete = their_received;
+        let mut waiting_images = VecDeque::new();
+        let mut images_there = HashSet::new();
         let mut acknowledged = their_received;
         let mut first = true;
         let mut secrets_sent = SecretMap::new();
@@ -497,22 +661,26 @@ impl SyncEngine {
                         send_soon(&mut writer, &Message::Secrets { secrets: mine.clone() }).await.ok()?;
                         secrets_sent = mine;
                     }
-                    let (rows, up_to) = svc.sync_export(sent).await.ok()?;
+                    let (rows, images, up_to) = svc.sync_export(sent).await.ok()?;
                     drop(svc);
-                    if !rows.is_empty() || first {
+                    if !rows.is_empty() || !images.is_empty() || first {
                         first = false;
-                        if self.set_in_sync(&peer.device_id, id, false) {
-                            self.publish_status().await;
+                        self.set_in_sync(&peer.device_id, id, false).await;
+                        waiting_images.extend(images.into_iter().filter(|id| !images_there.contains(id)));
+                        if waiting_images.is_empty() {
+                            complete = up_to;
                         }
-                        for batch in wire::batches(rows, up_to) {
+                        for batch in wire::batches(rows, complete) {
                             send_soon(&mut writer, &batch).await.ok()?;
                         }
                         sent = up_to;
                     }
                 }
                 message = incoming.recv() => {
+                    let message = message?;
                     heard = Instant::now();
-                    match message? {
+                    self.set_heard(&peer.device_id, id);
+                    match message {
                         Message::Secrets { secrets } => {
                             secrets_seen = secrets;
                             self.svc.upgrade()?.sync_take_secrets(&secrets_seen).await.ok()?;
@@ -521,10 +689,29 @@ impl SyncEngine {
                             partial.extend(rows);
                             if last {
                                 let svc = self.svc.upgrade()?;
-                                let rows = std::mem::take(&mut partial);
-                                if svc.sync_merge(&peer.device_id, rows, up_to_seq).await.is_err() {
-                                    let _ = send_soon(&mut writer, &Message::Error { code: "rows".into() }).await;
-                                    return None;
+                                let rows: Vec<merge::TableRow> = std::mem::take(&mut partial);
+                                images_there.extend(rows.iter().filter_map(merge::image_id).map(str::to_string));
+                                let merged = {
+                                    let merging = svc.sync_merge(&peer.device_id, rows, up_to_seq);
+                                    tokio::pin!(merging);
+                                    loop {
+                                        tokio::select! {
+                                            r = &mut merging => break r,
+                                            _ = ping.tick() => {
+                                                let _ = send_soon(&mut writer, &Message::Ping).await;
+                                            }
+                                        }
+                                    }
+                                };
+                                heard = Instant::now();
+                                match merged {
+                                    Ok(true) => self.note(&peer.device_id, SyncLogKind::Received, None).await,
+                                    Ok(false) => {}
+                                    Err(e) if e.code == ErrorCode::Validation => {
+                                        let _ = send_soon(&mut writer, &Message::Error { code: "rows".into() }).await;
+                                        return Some(End { problem: SyncProblem::BadData, detail: Some(e.details.reason) });
+                                    }
+                                    Err(_) => return None,
                                 }
                                 svc.sync_take_secrets(&secrets_seen).await.ok()?;
                                 send_soon(&mut writer, &Message::Ack { seq: up_to_seq }).await.ok()?;
@@ -533,20 +720,31 @@ impl SyncEngine {
                         Message::Ack { seq } => {
                             acknowledged = acknowledged.max(seq);
                             self.svc.upgrade()?.sync_note_ack(&peer.device_id, seq).await.ok()?;
-                            if acknowledged >= sent && self.set_in_sync(&peer.device_id, id, true) {
-                                self.publish_status().await;
+                            if acknowledged >= sent {
+                                self.set_in_sync(&peer.device_id, id, true).await;
                             }
                         }
                         Message::Ping => {}
-                        Message::Error { code } => return problem_of(&code),
+                        Message::Error { code } => {
+                            return problem_of(&code).map(|problem| End { problem, detail: None });
+                        }
                         _ => return None,
                     }
                 }
                 _ = ping.tick() => {
-                    if heard.elapsed() > SILENCE_LIMIT {
-                        return Some(SyncProblem::PeerUnreachable);
+                    if heard.elapsed() > silence {
+                        return Some(End { problem: SyncProblem::PeerUnreachable, detail: Some("silent".into()) });
                     }
                     send_soon(&mut writer, &Message::Ping).await.ok()?;
+                }
+                _ = std::future::ready(()), if !waiting_images.is_empty() => {
+                    let id = waiting_images.pop_front()?;
+                    let row = self.svc.upgrade()?.sync_image(&id).await.ok()?;
+                    if waiting_images.is_empty() {
+                        complete = sent;
+                    }
+                    let batch = Message::Batch { rows: row.into_iter().collect(), up_to_seq: complete, last: true };
+                    send_soon(&mut writer, &batch).await.ok()?;
                 }
             }
         }
@@ -614,6 +812,11 @@ impl Drop for SyncEngine {
     }
 }
 
+struct End {
+    problem: SyncProblem,
+    detail: Option<String>,
+}
+
 struct AbortOnDrop(tokio::task::JoinHandle<()>);
 
 impl Drop for AbortOnDrop {
@@ -665,6 +868,39 @@ impl CoreService {
         Ok(())
     }
 
+    pub fn sync_wake(&self) {
+        if let Some(e) = self.sync.get() {
+            e.dial_soon();
+        }
+    }
+
+    pub async fn sync_refresh(&self) {
+        if let Some(e) = self.sync.get() {
+            e.reconnect().await;
+        }
+    }
+
+    pub async fn sync_now(self: &Arc<Self>) -> AppResult<SyncStatus> {
+        if self.paired_count().await? == 0 {
+            return self.sync_status().await;
+        }
+        let engine = self.engine().await?;
+        engine.reconnect().await;
+        let started = Instant::now();
+        loop {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let status = self.sync_status().await?;
+            let waited = started.elapsed();
+            let failed = status.state == SyncState::Disconnected && status.problem != SyncProblem::None;
+            if status.state == SyncState::Synced
+                || waited > SYNC_NOW_LIMIT
+                || (failed && waited > SYNC_NOW_GIVE_UP)
+            {
+                return Ok(status);
+            }
+        }
+    }
+
     pub fn sync_stop(&self) {
         if let Some(e) = self.sync.get() {
             e.stop.send_replace(true);
@@ -686,14 +922,20 @@ impl CoreService {
         Ok(status)
     }
 
-    async fn sync_export(&self, after: i64) -> AppResult<(Vec<merge::TableRow>, i64)> {
+    async fn sync_image(&self, id: &str) -> AppResult<Option<merge::TableRow>> {
+        let mut tx = self.pool.begin().await?;
+        merge::row_of(&mut tx, "note_image", id).await
+    }
+
+    async fn sync_export(&self, after: i64) -> AppResult<(Vec<merge::TableRow>, Vec<String>, i64)> {
         // Under the lock, so that the counter and the rows belong together.
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
         let up_to = db::change_counter(&mut tx).await?;
         // A peer that knows more than this device ever wrote met an older copy of it.
         let after = if after > up_to { 0 } else { after };
-        Ok((merge::export_rows(&mut tx, after).await?, up_to))
+        let (rows, images) = merge::export_changes(&mut tx, after).await?;
+        Ok((rows, images, up_to))
     }
 
     async fn sync_merge(
@@ -701,7 +943,7 @@ impl CoreService {
         peer: &str,
         rows: Vec<merge::TableRow>,
         up_to: i64,
-    ) -> AppResult<()> {
+    ) -> AppResult<bool> {
         let areas = {
             let _guard = self.write_lock.lock().await;
             let mut tx = self.pool.begin().await?;
@@ -715,7 +957,9 @@ impl CoreService {
             tx.commit().await?;
             areas
         };
-        self.after_merge(areas).await
+        let changed = !areas.is_empty();
+        self.after_merge(areas).await?;
+        Ok(changed)
     }
 
     async fn sync_note_ack(&self, peer: &str, seq: i64) -> AppResult<()> {
@@ -809,9 +1053,24 @@ mod tests {
     #[tokio::test]
     async fn no_connection_is_taken_after_stop() {
         let (svc, engine) = engine().await;
-        assert!(engine.register("b", "a", true).is_some());
+        assert!(engine.register("b", "a", true, SILENCE_LIMIT).is_some());
         svc.sync_stop();
-        assert!(engine.register("b", "a", true).is_none());
+        assert!(engine.register("b", "a", true, SILENCE_LIMIT).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_silent_connection_gives_way_to_a_new_one() {
+        let engine = SyncEngine {
+            svc: Weak::new(),
+            identity: Identity::load_or_create(&crate::platform::FakeSecrets::default()).unwrap(),
+            inner: Mutex::default(),
+            wake: Notify::new(),
+            stop: watch::Sender::new(false),
+        };
+        assert!(engine.register("b", "a", true, SILENCE_LIMIT).is_some());
+        assert!(engine.register("b", "a", false, SILENCE_LIMIT).is_none());
+        engine.inner().connections.get_mut("b").unwrap().silence = Duration::ZERO;
+        assert!(engine.register("b", "a", false, SILENCE_LIMIT).is_some());
     }
 
     #[tokio::test]
@@ -824,7 +1083,7 @@ mod tests {
             let (ours, mut theirs) = tokio::io::duplex(1 << 20);
             let close = Notify::new();
             close.notify_one();
-            assert!(engine.exchange(ours, &peer, 1, 0, &close).await.is_none());
+            assert!(engine.exchange(ours, &peer, 1, 0, &close, SILENCE_LIMIT).await.is_none());
             let mut sent = Vec::new();
             theirs.read_to_end(&mut sent).await.unwrap();
             assert!(sent.is_empty());

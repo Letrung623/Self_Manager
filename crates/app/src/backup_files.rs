@@ -1,6 +1,3 @@
-//! Where a backup file goes: the Downloads folder, so nobody has to choose a place.
-//! The work is in [`self_manager_core::backup`].
-
 use std::path::PathBuf;
 
 use self_manager_core::backup::BackupSummary;
@@ -20,7 +17,6 @@ fn cannot_write() -> AppError {
 }
 
 pub async fn export(app: &AppHandle, svc: &CoreService, password: &str) -> AppResult<Saved> {
-    // The time keeps an earlier backup of the same day.
     let file_name = format!("SelfManager-{}.smbackup", chrono::Local::now().format("%Y-%m-%d-%H%M%S"));
     let dir = match crate::test_data_dir() {
         Some(dir) => dir.join("Downloads"),

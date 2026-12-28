@@ -1,10 +1,11 @@
 <script lang="ts" module>
-  /** Penalties already shown since the app started; leaving the tab keeps them. */
   const knownPenaltyIds = new Set<string>();
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { flip } from 'svelte/animate';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { fly } from 'svelte/transition';
   import { api, errorMessage } from '../lib/api';
   import {
@@ -17,8 +18,11 @@
   } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Penalty, Task, TaskListResponse } from '../lib/types';
+  import { isBelowMiddle, placeAfter, placeStep } from '../lib/reorder';
   import BottomSheet from './BottomSheet.svelte';
-  import { BOARDS, BOARD_IDS, DEFAULT_DUE_TIME, checkMove, needsDue, swipeBoard, type Board } from './moveTask';
+  import { BOARDS, BOARD_IDS, DEFAULT_DUE_TIME, checkMove, needsDue, swipeBoard, swipeStep, type Board } from './moveTask';
+
+  let { onSwipePastEnd }: { onSwipePastEnd?: () => void } = $props();
 
   type Sheet =
     | { kind: 'move'; task: Task }
@@ -50,6 +54,10 @@
   let swallowClicksUntil = 0;
   const swallowNextClick = () => (swallowClicksUntil = performance.now() + 400);
   const DRAG_START_PX = 8;
+
+  let rowDrag = $state<{ task: Task; x: number; y: number; over: string | null; below: boolean } | null>(null);
+  const EDGE_SCROLL_PX = 70;
+  const flipMs = $derived(prefersReducedMotion.current ? 0 : 160);
 
   let mvTitle = $state('');
   let mvTarget = $state<Board>('deadline');
@@ -89,13 +97,13 @@
 
   onMount(() => {
     reload();
-    const tick = setInterval(() => (nowMs = Date.now()), 30000);
+    const clock = setInterval(() => (nowMs = Date.now()), 30000);
     let unlistenData: (() => void) | null = null;
     let unlistenPenalty: (() => void) | null = null;
     api.onEvent('data_changed', () => reload()).then((u) => (unlistenData = u));
     api.onEvent('penalty_created', () => reload()).then((u) => (unlistenPenalty = u));
     return () => {
-      clearInterval(tick);
+      clearInterval(clock);
       unlistenData?.();
       unlistenPenalty?.();
     };
@@ -127,12 +135,67 @@
 
   function onBoardPointerUp(e: PointerEvent) {
     if (!swipeStart) return;
-    const next = swipeBoard(chosen, e.clientX - swipeStart.x, e.clientY - swipeStart.y);
+    const [dx, dy] = [e.clientX - swipeStart.x, e.clientY - swipeStart.y];
+    const next = swipeBoard(chosen, dx, dy);
     swipeStart = null;
     if (next) {
       swallowNextClick();
       showBoard(next);
+    } else if (swipeStep(dx, dy) === 1) {
+      swallowNextClick();
+      onSwipePastEnd?.();
     }
+  }
+
+  function onHandleDown(e: PointerEvent, task: Task) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+    }
+    rowDrag = { task, x: e.clientX, y: e.clientY, over: null, below: false };
+  }
+
+  function onHandleMove(e: PointerEvent) {
+    if (!rowDrag) return;
+    const scroller = (e.currentTarget as HTMLElement).closest('.cuon');
+    if (scroller) {
+      const box = scroller.getBoundingClientRect();
+      if (e.clientY < box.top + EDGE_SCROLL_PX) scroller.scrollBy(0, -12);
+      else if (e.clientY > box.bottom - EDGE_SCROLL_PX) scroller.scrollBy(0, 12);
+    }
+    const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-row]');
+    rowDrag.x = e.clientX;
+    rowDrag.y = e.clientY;
+    rowDrag.over = row?.dataset.row ?? null;
+    if (row) rowDrag.below = isBelowMiddle(row, e.clientY);
+  }
+
+  function onHandleUp() {
+    if (!rowDrag) return;
+    const { task, over, below } = rowDrag;
+    rowDrag = null;
+    if (over) reorder(task, placeAfter(tasks.map((t) => t.id), task.id, over, below));
+  }
+
+  async function onHandleKey(e: KeyboardEvent, task: Task) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    await reorder(task, placeStep(tasks.map((t) => t.id), task.id, e.key === 'ArrowUp' ? -1 : 1));
+    await tick();
+    handle.focus();
+  }
+
+  async function reorder(task: Task, afterId: string | null | undefined) {
+    if (afterId === undefined) return;
+    try {
+      await api.taskReorder(task.id, afterId);
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+    await reload();
   }
 
   function onClickCapture(e: MouseEvent) {
@@ -176,8 +239,7 @@
 
   async function dropOn(task: Task, target: Board) {
     if (needsDue(target)) {
-      openMove(task);
-      mvTarget = target;
+      openMove(task, target);
       return;
     }
     try {
@@ -194,12 +256,17 @@
     }
   }
 
-  function openMove(task: Task) {
+  const mvForm = () => JSON.stringify([mvTitle, mvTarget, mvDate, mvTime]);
+  const dtForm = () => JSON.stringify([dtTitle, dtDate, dtTime, dtLink, dtNote, dtReward, dtPenalty, dtDelegate]);
+  let formOpened = '';
+
+  function openMove(task: Task, target?: Board) {
     mvTitle = task.title;
-    mvTarget = task.quadrant === 'inbox' ? chosen : task.quadrant;
+    mvTarget = target ?? (task.quadrant === 'inbox' ? chosen : task.quadrant);
     mvDate = toLocalInputDate(task.due_at);
     mvTime = toLocalInputTime(task.due_at) || DEFAULT_DUE_TIME;
     mvError = '';
+    formOpened = mvForm();
     sheet = { kind: 'move', task };
   }
 
@@ -240,6 +307,7 @@
     dtPenalty = task.penalty ?? '';
     dtDelegate = task.delegate_name ?? '';
     dtError = '';
+    formOpened = dtForm();
     sheet = { kind: 'detail', task };
   }
 
@@ -360,6 +428,7 @@
     class:tha-vao={drag?.moved && drag.over === chosen}
     style="--m:{board.color};--mn:{board.light}"
     data-id="khu-ma-tran"
+    data-own-swipe
     role="group"
     aria-label="Các ô việc, vuốt trái hoặc phải để đổi ô"
     data-drop-board={chosen}
@@ -385,7 +454,16 @@
     {#key chosen}
     <div class="ds-viec" data-id="ds-viec" in:fly={{ x: slideFrom * 40, duration: slideFrom ? 160 : 0 }}>
       {#each tasks as task (task.id)}
-        <div class="viec" style="--mau:{board.color}" data-id="viec-{task.id}">
+        <div
+          class="viec"
+          class:dang-keo={rowDrag?.task.id === task.id}
+          class:chen-tren={rowDrag && rowDrag.over === task.id && rowDrag.task.id !== task.id && !rowDrag.below}
+          class:chen-duoi={rowDrag && rowDrag.over === task.id && rowDrag.task.id !== task.id && rowDrag.below}
+          style="--mau:{board.color}"
+          data-id="viec-{task.id}"
+          data-row={task.id}
+          animate:flip={{ duration: flipMs }}
+        >
           <button class="hop" data-id="nut-xong-{task.id}" aria-label="Đánh dấu xong “{task.title}”" onclick={() => complete(task)}><span></span></button>
           <button class="noi" data-id="mo-viec-{task.id}" onclick={() => openDetail(task)}>
             <span class="ten">{task.title}</span>
@@ -404,6 +482,18 @@
               {#if task.auto_pushed_from}<span>↪ tự đẩy từ {quadrantLabel(task.auto_pushed_from)}</span>{/if}
             </span>
           </button>
+          {#if tasks.length > 1}
+            <button
+              class="tay-nam"
+              data-id="tay-nam-{task.id}"
+              aria-label="Kéo để đổi thứ tự “{task.title}”, hoặc bấm phím mũi tên"
+              onpointerdown={(e) => onHandleDown(e, task)}
+              onpointermove={onHandleMove}
+              onpointerup={onHandleUp}
+              onpointercancel={() => (rowDrag = null)}
+              onkeydown={(e) => onHandleKey(e, task)}
+            ><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg></button>
+          {/if}
           <button class="them" data-id="nut-chuyen-{task.id}" aria-label="Chuyển ô" onclick={() => openMove(task)}>⋯</button>
         </div>
       {:else}
@@ -427,7 +517,7 @@
       <button class="nut" aria-label="Thêm việc" data-id="nut-them-nhanh">＋</button>
     </form>
     {#if data.inbox.length > 0}
-      <div class="cho-xep" data-id="ds-cho-xep">
+      <div class="cho-xep" data-id="ds-cho-xep" data-own-swipe>
         {#each data.inbox as item (item.id)}
           <button
             data-id="cho-xep-{item.id}"
@@ -443,6 +533,9 @@
     {/if}
   </div>
 
+  {#if rowDrag}
+    <div class="bong-keo" data-id="bong-keo-dong" style="left:{rowDrag.x}px;top:{rowDrag.y}px" aria-hidden="true">{rowDrag.task.title}</div>
+  {/if}
   {#if drag?.moved}
     <div class="bong-keo" data-id="bong-keo" style="left:{drag.x}px;top:{drag.y}px" aria-hidden="true">{drag.task.title}</div>
   {/if}
@@ -462,6 +555,7 @@
             {#if from}<span class="meta">từ {from.label}</span>{/if}
           </div>
           <button class="nut-phu hoan" data-id="nut-hoan-{task.id}" onclick={() => restore(task)}>↩ Hoàn</button>
+          <button class="xoa-xong" data-id="nut-xoa-{task.id}" aria-label="Xóa “{task.title}”" onclick={() => deleteTask(task)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
         </div>
       {:else}
         <div class="rong">Chưa có việc nào xong.</div>
@@ -479,6 +573,7 @@
     id="sheet-chuyen-o"
     title={task.quadrant === 'inbox' ? 'Xếp vào ô nào?' : 'Chuyển sang ô nào?'}
     onClose={() => (sheet = null)}
+    dirty={() => mvForm() !== formOpened}
   >
     <div>
       <label class="nhan-o" for="s-ten">Tên việc</label>
@@ -515,14 +610,15 @@
       <p class="goi-y">Ô này bắt buộc có hạn chót. Còn dưới 3 ngày thì việc vào thẳng ô Deadline.</p>
     {/if}
     {#if mvError}<p class="loi" role="alert" data-id="s-loi">{mvError}</p>{/if}
-    <div class="hai">
+    <div class="ba">
+      <button class="nut-phu nut-do" data-id="s-xoa" onclick={() => deleteTask(task)}>Xóa</button>
       <button class="nut-phu" data-id="s-huy" onclick={() => (sheet = null)}>Hủy</button>
       <button class="nut" data-id="s-luu" onclick={() => saveMove(task)}>Lưu</button>
     </div>
   </BottomSheet>
 {:else if sheet?.kind === 'detail'}
   {@const task = sheet.task}
-  <BottomSheet id="sheet-chi-tiet-viec" title="Chi tiết việc" onClose={() => (sheet = null)}>
+  <BottomSheet id="sheet-chi-tiet-viec" title="Chi tiết việc" onClose={() => (sheet = null)} dirty={() => dtForm() !== formOpened}>
     <div>
       <label class="nhan-o" for="ct-ten">Tên việc</label>
       <input class="o" id="ct-ten" data-id="ct-ten" bind:value={dtTitle} />
@@ -778,6 +874,41 @@
     color: var(--phu);
     cursor: pointer;
     font-size: calc(18px * var(--ti-chu));
+  }
+  .viec.dang-keo {
+    opacity: 0.4;
+  }
+  .viec.chen-tren {
+    box-shadow: 0 -4px 0 -1px var(--chu);
+  }
+  .viec.chen-duoi {
+    box-shadow: 0 4px 0 -1px var(--chu);
+  }
+  .tay-nam,
+  .xoa-xong {
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .tay-nam {
+    width: 32px;
+    color: var(--nhat);
+    cursor: grab;
+    touch-action: none;
+  }
+  .xoa-xong {
+    width: 44px;
+    color: var(--nguy-hiem);
+  }
+  .ba {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
   }
   .hoan {
     flex: none;

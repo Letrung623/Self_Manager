@@ -3,8 +3,6 @@ name = "self_manager_mcp"
 version.workspace = true
 edition.workspace = true
 
-# The bridge an AI app runs over stdio, and what the app and the bridge share:
-# the endpoint file, the hello line and the Windows security helpers.
 [lib]
 name = "self_manager_mcp"
 

@@ -15,7 +15,6 @@ export const FONTS: Record<string, { label: string; css: string }> = {
 
 export const STICKERS: Record<string, string> = choices.stickers;
 
-/** The app's own look as a theme: where changing things by hand starts. */
 export function defaultTheme(device: ThemeDevice): Theme {
   return {
     meta: { name: 'Của tôi', device, schema: 1 },
@@ -73,7 +72,6 @@ const SLOT_VAR: Record<ThemeSlot, string> = {
 
 const url = (data: string) => `url("${data}")`;
 
-/** Everything CSS needs for a look. Goes on the page's root or on a preview box. */
 export function lookVars(look: Look): Record<string, string> {
   const { theme, tokens } = look;
   const vars: Record<string, string> = {
@@ -115,7 +113,6 @@ export function paint(look: Look | null) {
   applied = Object.keys(vars);
 }
 
-/** The icon of an area under a look, or null where the app keeps its own. */
 export function areaIcon(look: Look | null, area: ThemeArea): string | null {
   if (look?.theme.icons.set !== 'lucide') return null;
   return ICONS[look.theme.icons.areas[area] ?? ''] ?? ICONS[AREA_ICONS[area]] ?? null;

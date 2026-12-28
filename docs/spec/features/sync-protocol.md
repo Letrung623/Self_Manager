@@ -42,7 +42,10 @@ Không có địa chỉ nội bộ nào → `no_network`. Token được so sán
 
 - mDNS ([`MdnsDiscovery`](../../../crates/app/src/platform.rs)): dịch vụ `_selfmanager._tcp.local.`,
   tên instance = 16 ký tự đầu của fingerprint, TXT `v=1`, `id=<16 ký tự đó>`. Chỉ lấy IPv4. Bỏ qua chính
-  mình. Lỗi mDNS không chặn engine: vẫn dùng địa chỉ đã lưu.
+  mình. Lỗi mDNS không chặn engine: vẫn dùng địa chỉ đã lưu. Tìm lại (tắt daemon cũ, mở daemon mới) khi IP nội bộ đổi,
+  khi máy ngủ dậy, khi bấm "Đồng bộ ngay" và mỗi 120 giây nếu còn máy chưa nối.
+- Android giữ Wi-Fi `MulticastLock` khi app đang mở hoặc khi đồng bộ nền chạy; thiếu nó thì nhiều máy không nhận được mDNS.
+- Mọi địa chỉ biết được của máy kia được thử cùng lúc, mỗi địa chỉ tối đa 3 giây; cái nối được trước thắng.
 - Địa chỉ đã lưu: `app_meta.peer_address:<device_id>` = IP mà máy kia nối từ đó + cổng nó khai báo.
 - Cổng: dùng lại `app_meta.sync_port` của lần trước để máy kia quay lại không cần mDNS; bận thì lấy cổng
   ngẫu nhiên rồi lưu lại. Nghe trên `0.0.0.0` (IPv4).
@@ -54,7 +57,7 @@ tối đa 4 MiB; vượt hoặc JSON hỏng → đóng kết nối. Tin có trư
 
 | `type` | Nội dung | Dùng khi |
 |---|---|---|
-| `hello` | `who {sync_version, device_id, name, device_type, port}`, `clock` (ms), `received_seq` | Mở phiên |
+| `hello` | `who {sync_version, device_id, name, device_type, port, ping_s}`, `clock` (ms), `received_seq` | Mở phiên |
 | `secrets` | `secrets` = map id → base64 secret | Gửi secret nhật ký/AI |
 | `batch` | `rows[]`, `up_to_seq`, `last` | Gửi thay đổi, nhóm ~1 MiB |
 | `ack` | `seq` | Đã merge xong tới `seq` |
@@ -68,7 +71,7 @@ tối đa 4 MiB; vượt hoặc JSON hỏng → đóng kết nối. Tin có trư
 
 ## Ghép (chuỗi tin)
 
-1. B nối tới các địa chỉ trong QR (mỗi địa chỉ chờ tối đa 3 giây), ghim `fingerprint` của QR.
+1. B nối cùng lúc tới các địa chỉ trong QR (mỗi địa chỉ chờ tối đa 3 giây), ghim `fingerprint` của QR.
 2. B → `pair_request {who, token}`. A kiểm `sync_version` (sai → `error version`), tiêu token (sai/hết
    hạn → `error token`), từ chối `device_id` rỗng, của chính A, hay dài hơn 120 ký tự.
 3. A → `pair_offer {who, diary}` (khoá nhật ký primary + device secret, nếu A có). B chờ tối đa 10 giây;
@@ -85,15 +88,20 @@ tối đa 4 MiB; vượt hoặc JSON hỏng → đóng kết nối. Tin có trư
    cậy, trả `hello` của mình.
 2. Mỗi bên kiểm `sync_version` và lệch giờ (|clock − now| > 3 600 000 ms). Có lỗi → ghi `problem`, gửi
    `error version`/`error clock`, đóng.
-3. Hai kết nối song song giữa cùng cặp máy: cả hai giữ kết nối do máy có `device_id` nhỏ hơn mở.
+3. Hai kết nối song song giữa cùng cặp máy: cả hai giữ kết nối do máy có `device_id` nhỏ hơn mở,
+   trừ khi kết nối cũ đã im lặng quá nửa hạn im lặng: khi đó cái mới thay nó.
 4. Vòng lặp: mỗi khi có thay đổi cục bộ (và một lần ngay đầu phiên) → gửi `secrets` nếu khác lần trước,
    rồi xuất mọi hàng có `local_seq > sent` (lần đầu `sent = received_seq` của máy kia) thành các
    `batch`. Nếu máy kia báo `received_seq` lớn hơn bộ đếm của mình (nó từng gặp bản cũ của máy này, ví
    dụ sau khôi phục) thì gửi lại từ 0.
+   Ảnh ghi chú (`note_image`) đi sau các dòng khác, mỗi ảnh một `batch` riêng `last: true`, đọc từ DB lúc gửi để không giữ hết
+   trong RAM. Khi còn ảnh chưa gửi, `up_to_seq` giữ số cũ; chỉ `batch` cuối mang số mới, nên đứt giữa chừng thì lần sau gửi lại
+   đủ. Ảnh vừa nhận từ máy kia không bị gửi ngược lại.
 5. Nhận `batch`: gom tới khi `last` → merge trong một transaction, cập nhật `received_seq`,
-   `last_synced_at` → nhận `secrets` → gửi `ack`. Merge lỗi → gửi `error rows`, đóng.
+   `last_synced_at` → nhận `secrets` → gửi `ack`. Dữ liệu không hợp lệ (`VALIDATION`) → gửi `error rows`,
+   đóng, báo `bad_data`; lỗi khác chỉ đóng để nối lại. Trong lúc merge vẫn gửi `ping`.
 6. Nhận `ack`: cập nhật `acked_seq`; khi đã xác nhận hết phần đã gửi, kết nối là "in sync".
-7. `ping` mỗi 15 giây; 45 giây không nghe gì → `peer_unreachable`, đóng. Gửi bị nghẽn quá 45 giây cũng
+7. `ping` mỗi 5 giây. 20 giây không nghe gì (45 giây nếu máy kia là bản cũ, không khai `ping_s` ≤ 5) → `peer_unreachable`, đóng. Gửi bị nghẽn quá 45 giây cũng
    đóng. Đọc và ghi chạy song song nên hai máy cùng gửi không khoá nhau.
 
 Giới hạn khác: bên nghe chỉ nhận kết nối từ địa chỉ nội bộ, tối đa 16 kết nối chưa xác thực cùng lúc,
@@ -113,12 +121,13 @@ xuất phần chưa gửi.
 
 1. Bảng theo thứ tự cha trước con: `setting`, `category`, `goal`, `roadmap_item`, `timetable`,
    `event`, `task`, `small_task`, `daily_completion`, `focus_session`, `penalty_event`, `diary_key`,
-   `diary_entry`, `ai_key`. Khoá ngoại được hoãn tới cuối transaction.
+   `diary_entry`, `note_image`, `note`, `ai_key`. Khoá ngoại được hoãn tới cuối transaction.
 2. Kiểm hàng: `id` 1–200 ký tự, thời gian là số nguyên, `updated_by` là chuỗi, cột đúng kiểu, BLOB là
    hex hợp lệ, `versions` hợp lệ. Sai → `VALIDATION` "Dữ liệu nhận được không hợp lệ", huỷ cả lô.
 3. Hàng chưa có → ghi nguyên. Hàng đã có → so từng **đơn vị**: mặc định mỗi cột một đơn vị, thêm
    `deleted_at`; `penalty_event` gộp `state`+`served_at`; `diary_key` có `status` và nhóm `pin_wrap`
    (`pin_wrap`, `recovery_wrap`, `kdf`); `diary_entry` và `ai_key` cả hàng là một đơn vị.
+   `note` cũng cả hàng, nhưng dùng `seen` để nhận ra hai lần sửa riêng và giữ cả hai ([notes.md](notes.md)).
 4. Đơn vị có hạng thắng trước stamp: `penalty_event.state` `served` > `voided` > còn lại;
    `diary_key.status` `erased` > `retired` > `active`. Cùng hạng → stamp lớn hơn thắng. Stamp bằng nhau →
    bản có nhiều cột khác NULL hơn thắng (bản sao lưu không có `pin_wrap`).

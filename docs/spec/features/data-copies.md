@@ -47,7 +47,7 @@ Lỗi `CONFLICT` `app_not_empty`. Lỗi `IO`: `copy_failed`, `copy_missing`, `co
 
 | Command | Input | Output |
 |---|---|---|
-| `copies.offer` | – | `{name, saved_at, tasks, events, diary_pages}` hoặc `null`; Android luôn `null` |
+| `copies.offer` | – | `{name, saved_at, tasks, events, diary_pages, notes}` hoặc `null`; Android luôn `null` |
 | `copies.restore` | `{name}` | không trả về khi thành công (app mở lại) |
 
 App AI (MCP) không có tool nào cho phần này.

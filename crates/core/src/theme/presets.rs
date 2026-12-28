@@ -1,5 +1,3 @@
-//! Ready-made themes: a start for people without an AI, and the example in the prompt.
-
 use serde_json::{json, Value};
 
 pub fn all() -> Vec<Value> {

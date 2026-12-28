@@ -109,7 +109,7 @@ Handles, in order of preference:
 3. Refs from the latest snapshot. They change after every snapshot.
 
 Navigation: `[data-id=menu-actually-output]`, `menu-pomodoro`,
-`menu-thoi-khoa-bieu`, `menu-lo-trinh`, `menu-muc-tieu`, `menu-nhat-ky`, `menu-cai-dat`.
+`menu-thoi-khoa-bieu`, `menu-lo-trinh`, `menu-muc-tieu`, `menu-nhat-ky`, `menu-ghi-chu`, `menu-cai-dat`.
 Per-feature recipes are in [features/README.md](features/README.md).
 
 Read stored state (read-only; only SELECT, WITH or PRAGMA is accepted):
@@ -161,6 +161,10 @@ Proof standards:
 - stops the app pid it recorded, after checking that it is this repo's debug exe;
 - stops Vite only if `start` launched it and no other instance is still running.
 
+It knows only the pid that `start` recorded. An app that restarted itself (a restore) or that you started
+by hand keeps running, and `stop` still removes the state file and may stop Vite. Note that pid and stop it
+first, after checking that its path is this repo's debug exe.
+
 It never stops by process name. The user may have the **installed** app running
 (`D:\App\Self Manager\self_manager_app.exe`), and it must stay up.
 Evidence in `target/verify-evidence/` survives.
@@ -169,7 +173,7 @@ Data folders stay in `%TEMP%\self-manager-verify\`. The repo's safety rules forb
 ## Android
 
 The phone app is the same Rust core in a Tauri Android build, with a phone layout
-(`ui/src/mobile/`, bottom tabs `[data-id=thanh-tab]`: Actually Output, Pomodoro, Lịch, Thêm).
+(`ui/src/mobile/`, bottom tabs `[data-id=thanh-tab]`: Actually Output, Pomodoro, Lịch, Ghi chú, Thêm).
 To drive the phone layout on the desktop debug build, run
 `playwright-cli -s=a localstorage-set sm-mobile 1`, then `playwright-cli -s=a reload`
 ([features/phone-shell.md](features/phone-shell.md)). It only works while the page comes from

@@ -79,7 +79,6 @@ pub struct Background {
     pub kind: String,
     pub gradient_to: String,
     pub image: Option<String>,
-    /// How much of the background colour covers the picture.
     pub overlay: f64,
     pub pattern: String,
 }

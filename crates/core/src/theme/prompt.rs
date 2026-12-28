@@ -1,5 +1,3 @@
-//! What the AI is told when it designs a theme, and how its answer is found.
-
 use serde_json::Value;
 
 use super::presets;
@@ -55,7 +53,6 @@ A correct example:\n{example}",
     )
 }
 
-/// `pictures` are (id, name) in the order they appear in the attached sheet.
 pub fn request(wish: &str, pictures: &[(String, String)], current: Option<&Value>) -> String {
     let mut out = String::new();
     if let Some(theme) = current {

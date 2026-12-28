@@ -59,6 +59,8 @@ fn find_cmd<'a>(contract: &'a Value, name: &str) -> &'a Value {
 /// Settings that came after the fixed contract, which allows no other keys.
 const LATER_SETTINGS: [&str; 3] = ["remind_events", "remind_events_minutes", "remind_deadlines"];
 
+const LATER_BACKUP_FIELDS: [&str; 1] = ["notes"];
+
 async fn call_ok(svc: &Arc<CoreService>, contract: &Value, name: &str, input: Value) -> Value {
     let cmd = find_cmd(contract, name);
     validate_against(contract, &cmd["input"], &input, &format!("{name} input"));
@@ -66,10 +68,13 @@ async fn call_ok(svc: &Arc<CoreService>, contract: &Value, name: &str, input: Va
         .await
         .unwrap_or_else(|e| panic!("expected {name} to succeed, got {e:?}"));
     let mut fixed_part = out.clone();
-    if name.starts_with("settings.") {
-        for key in LATER_SETTINGS {
-            fixed_part.as_object_mut().unwrap().remove(key).unwrap_or_else(|| panic!("{name} output has no {key}"));
-        }
+    let later: &[&str] = match name {
+        "backup.inspect" | "backup.restore" => &LATER_BACKUP_FIELDS,
+        _ if name.starts_with("settings.") => &LATER_SETTINGS,
+        _ => &[],
+    };
+    for key in later {
+        fixed_part.as_object_mut().unwrap().remove(*key).unwrap_or_else(|| panic!("{name} output has no {key}"));
     }
     validate_against(contract, &cmd["output"], &fixed_part, &format!("{name} output"));
     out
@@ -459,7 +464,6 @@ async fn contract_timetable_roadmap_goals_settings() {
         }),
     )
     .await;
-    // Touching 09:30-11:00 accepted
     let ev2 = call_ok(
         &svc,
         &c,
@@ -474,7 +478,6 @@ async fn contract_timetable_roadmap_goals_settings() {
     )
     .await;
     let ev2_id = ev2["event"]["id"].as_str().unwrap().to_string();
-    // Overlapping 09:29-11:00 refused
     call_err(
         &svc,
         &c,
@@ -489,7 +492,6 @@ async fn contract_timetable_roadmap_goals_settings() {
         "CONFLICT",
     )
     .await;
-    // Outside day part 11:00-12:00 refused
     call_err(
         &svc,
         &c,
@@ -775,7 +777,6 @@ async fn contract_timetable_import() {
     .await;
 }
 
-/// Shows the pairing code itself instead of a picture of it.
 struct PlainQr;
 impl self_manager_core::platform::Qr for PlainQr {
     fn render_svg(&self, payload: &str) -> self_manager_core::error::AppResult<String> {
@@ -852,7 +853,6 @@ async fn every_contract_command_is_dispatched() {
     let (svc, _clock, c) = setup().await;
     for cmd in c["commands"].as_array().unwrap() {
         let name = cmd["name"].as_str().unwrap();
-        // An unknown field is refused before anything happens.
         let err = dispatch_json(&svc, name, json!({ "khong_co": 1 })).await.unwrap_err();
         let err = serde_json::to_value(&err).unwrap();
         assert_eq!(err["code"], "VALIDATION", "{name}: {err}");

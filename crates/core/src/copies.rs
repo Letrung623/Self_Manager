@@ -1,5 +1,3 @@
-//! Automatic copies of the database, kept where uninstalling does not reach, and putting one back.
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -19,12 +17,12 @@ const COUNTER_GAP: i64 = 1_000_000;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct DataCopy {
-    /// `YYYY-MM-DD`
     pub name: String,
     pub saved_at: i64,
     pub tasks: i64,
     pub events: i64,
     pub diary_pages: i64,
+    pub notes: i64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -34,6 +32,7 @@ struct Content {
     tasks: i64,
     events: i64,
     diary_pages: i64,
+    notes: i64,
 }
 
 fn failed(e: impl std::fmt::Display) -> AppError {
@@ -48,7 +47,6 @@ fn copy_path(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("selfmanager-{name}.db"))
 }
 
-/// Names of the copies in `dir`, the newest day first.
 fn names(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
@@ -66,7 +64,15 @@ fn names(dir: &Path) -> Vec<String> {
 }
 
 async fn content(conn: &mut SqliteConnection) -> AppResult<Content> {
-    let (rows, tasks, events, diary_pages) = sqlx::query_as(
+    let has_notes: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'note')")
+        .fetch_one(&mut *conn)
+        .await?;
+    let (note_rows, notes): (i64, i64) = if has_notes {
+        sqlx::query_as("SELECT COUNT(*), COUNT(*) - COUNT(deleted_at) FROM note").fetch_one(&mut *conn).await?
+    } else {
+        (0, 0)
+    };
+    let (rows, tasks, events, diary_pages): (i64, i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT COUNT(*) FROM task) + (SELECT COUNT(*) FROM small_task) + (SELECT COUNT(*) FROM event)
                   + (SELECT COUNT(*) FROM goal) + (SELECT COUNT(*) FROM roadmap_item) + (SELECT COUNT(*) FROM diary_entry),
                 (SELECT COUNT(*) FROM task WHERE deleted_at IS NULL),
@@ -75,7 +81,7 @@ async fn content(conn: &mut SqliteConnection) -> AppResult<Content> {
     )
     .fetch_one(conn)
     .await?;
-    Ok(Content { rows, tasks, events, diary_pages })
+    Ok(Content { rows: rows + note_rows, tasks, events, diary_pages, notes })
 }
 
 /// Reads a copy without leaving `-wal` or `-shm` files beside it.
@@ -200,7 +206,7 @@ pub async fn offer(pool: &SqlitePool, dir: &Path) -> AppResult<Option<DataCopy>>
             .ok()
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_millis() as i64);
-        return Ok(Some(DataCopy { name, saved_at, tasks: c.tasks, events: c.events, diary_pages: c.diary_pages }));
+        return Ok(Some(DataCopy { name, saved_at, tasks: c.tasks, events: c.events, diary_pages: c.diary_pages, notes: c.notes }));
     }
     Ok(None)
 }

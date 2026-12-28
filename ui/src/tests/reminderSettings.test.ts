@@ -13,7 +13,6 @@ afterEach(() => {
 
 const RANGE_ERROR = 'Thời gian báo trước phải từ 1 đến 180 phút';
 
-/** A core that keeps settings, as the real one does. */
 function settingsCore(background: Omit<BackgroundStatus, 'notifications_blocked'>, blocked = false) {
   let settings: Settings = {
     owner_name: null,

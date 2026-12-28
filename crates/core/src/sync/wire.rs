@@ -1,5 +1,3 @@
-//! Messages between two devices and their framing: 4-byte length, then UTF-8 JSON.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -27,6 +25,8 @@ pub struct Who {
     #[serde(rename = "device_type")]
     pub kind: String,
     pub port: u16,
+    #[serde(default)]
+    pub ping_s: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

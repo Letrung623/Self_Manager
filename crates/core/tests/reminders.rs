@@ -13,7 +13,6 @@ const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 const WEDNESDAY: i64 = 3;
 
-/// A time in December 2026. The 16th is a Wednesday.
 fn at(day: u32, hour: u32, min: u32) -> i64 {
     FixedOffset::east_opt(7 * 3600)
         .unwrap()

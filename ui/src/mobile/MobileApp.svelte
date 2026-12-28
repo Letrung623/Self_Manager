@@ -7,6 +7,7 @@
   import { areaIcon, themeState } from '../lib/theme.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import DiaryPage from '../pages/DiaryPage.svelte';
+  import NotesPage from '../pages/NotesPage.svelte';
   import GoalsPage from '../pages/GoalsPage.svelte';
   import PomodoroPage from '../pages/PomodoroPage.svelte';
   import RoadmapPage from '../pages/RoadmapPage.svelte';
@@ -15,7 +16,8 @@
   import CalendarScreen from './CalendarScreen.svelte';
   import MoreScreen from './MoreScreen.svelte';
   import TodayScreen from './TodayScreen.svelte';
-  import { TABS, isDiary, type MobileRoute } from './route';
+  import { swipeStep } from './moveTask';
+  import { TABS, isDiary, swipeRoute, type MobileRoute } from './route';
   import './mobile.css';
 
   let route = $state<MobileRoute>({ tab: 'hom-nay' });
@@ -26,6 +28,7 @@
   let welcome = $state<{ name: string } | null>(null);
   let scroller = $state<HTMLElement>();
   let diaryRef = $state<DiaryPage>();
+  let notesRef = $state<NotesPage>();
   let roadmapRef = $state<RoadmapPage>();
 
   /** The core closes the diary after 60 s in the background; drafts are stored just before. */
@@ -56,6 +59,24 @@
     }
   }
 
+  async function openFromWidget() {
+    try {
+      const { target } = await api.noteWidgetTarget();
+      if (!target) return;
+      await go({ tab: 'ghi-chu' });
+      await tick();
+      if (target.id) {
+        await notesRef?.open(target.id);
+        return;
+      }
+      await notesRef?.add();
+      await new Promise((r) => setTimeout(r));
+      if (route.tab === 'ghi-chu') await api.noteShowKeyboard();
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
   /** env(safe-area-inset-*) only reports the notch and bars with viewport-fit=cover. */
   function coverViewport() {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
@@ -69,6 +90,8 @@
     const on = (name: string, cb: (p: unknown) => void) =>
       api.onEvent(name, cb).then((u) => unlisteners.push(u));
     on('data_changed', () => refreshShell());
+    on('note_open', () => openFromWidget());
+    openFromWidget();
     on('day_changed', () => refreshShell());
     on('timer_phase_ended', () => refreshShell());
     on('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status.state));
@@ -81,11 +104,15 @@
     const onVisibility = () => (document.hidden ? onHidden() : onShown());
     window.addEventListener('blur', onHidden);
     window.addEventListener('focus', onShown);
+    window.visualViewport?.addEventListener('resize', onViewport);
+    window.visualViewport?.addEventListener('scroll', onViewport);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       unlisteners.forEach((u) => u());
       window.removeEventListener('blur', onHidden);
       window.removeEventListener('focus', onShown);
+      window.visualViewport?.removeEventListener('resize', onViewport);
+      window.visualViewport?.removeEventListener('scroll', onViewport);
       document.removeEventListener('visibilitychange', onVisibility);
       clearTimeout(bgTimer);
     };
@@ -105,9 +132,79 @@
       });
       return;
     }
+    if (route.tab === 'ghi-chu' && target.tab !== 'ghi-chu' && !((await notesRef?.flush()) ?? true)) {
+      askConfirm({
+        title: 'Bỏ thay đổi?',
+        body: 'Ghi chú đang mở chưa lưu được.',
+        confirmLabel: 'Bỏ thay đổi',
+        onConfirm: () => {
+          notesRef?.discard();
+          return go(target);
+        }
+      });
+      return;
+    }
     if (leavingDiary) await diaryRef?.flushAndLock();
+    const place = (r: MobileRoute) => TABS.findIndex((t) => t.tab === r.tab) + (r.tab === 'them' && r.page ? 0.5 : 0);
+    enterFrom = Math.sign(place(target) - place(route));
     route = target;
     if (scroller) scroller.scrollTop = 0;
+  }
+
+  let keyboard = $state<{ top: number; bottom: number } | null>(null);
+  const aboveKeyboard = $derived(route.tab === 'ghi-chu' ? keyboard : null);
+
+  function onViewport() {
+    const v = window.visualViewport;
+    if (!v) return;
+    const covered = window.innerHeight - v.height;
+    keyboard =
+      covered > 120 && v.scale === 1 ? { top: v.offsetTop, bottom: covered - v.offsetTop } : null;
+  }
+
+  let enterFrom = $state(0);
+  let pull = $state(0);
+  let swipe: { x: number; y: number; id: number; sideways: boolean } | null = null;
+  let swallowClicksUntil = 0;
+  const OWN_GESTURE = 'input, textarea, select, [data-own-swipe], .man, .o-bat-len, .lich-cuon, .bang-cuon';
+
+  function onSwipeStart(e: PointerEvent) {
+    const own = (e.target as Element).closest(OWN_GESTURE);
+    swipe = own || !e.isPrimary ? null : { x: e.clientX, y: e.clientY, id: e.pointerId, sideways: false };
+  }
+
+  function onSwipeMove(e: PointerEvent) {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const [dx, dy] = [e.clientX - swipe.x, e.clientY - swipe.y];
+    if (!swipe.sideways) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (Math.abs(dx) < 1.5 * Math.abs(dy)) {
+        swipe = null;
+        return;
+      }
+      swipe.sideways = true;
+    }
+    pull = swipeRoute(route, dx < 0 ? 1 : -1) ? dx : 0;
+  }
+
+  function onSwipeEnd(e: PointerEvent) {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const step = swipeStep(e.clientX - swipe.x, e.clientY - swipe.y);
+    if (swipe.sideways) swallowClicksUntil = performance.now() + 400;
+    onSwipeCancel();
+    const target = step ? swipeRoute(route, step) : null;
+    if (target) go(target);
+  }
+
+  function onSwipeCancel() {
+    swipe = null;
+    pull = 0;
+  }
+
+  function onClickCapture(e: MouseEvent) {
+    if (performance.now() > swallowClicksUntil) return;
+    e.stopPropagation();
+    e.preventDefault();
   }
 
   async function finishWelcome(name: string | null) {
@@ -128,7 +225,14 @@
   }
 </script>
 
-<div class="dt-app" data-id="khung-dien-thoai" data-feature="chung">
+<div
+  class="dt-app"
+  class:co-ban-phim={aboveKeyboard}
+  data-id="khung-dien-thoai"
+  data-feature="chung"
+  style:top={aboveKeyboard && `${aboveKeyboard.top}px`}
+  style:bottom={aboveKeyboard && `${aboveKeyboard.bottom}px`}
+>
   <header class="dau" data-id="dau-trang" data-feature="chung">
     <img class="logo-dau" src="/logo.png" alt="Self Manager" data-id="logo" />
     <div class="ngay" data-id="ngay-hom-nay">
@@ -138,15 +242,35 @@
     <button class="huy-hieu" data-id="chip-dem-pomo" onclick={() => go({ tab: 'pomodoro' })}>⏱ {sessionsToday}/4 phiên</button>
   </header>
 
-  <main class="cuon" bind:this={scroller}>
+  <main
+    class="cuon"
+    bind:this={scroller}
+    onpointerdown={onSwipeStart}
+    onpointermove={onSwipeMove}
+    onpointerup={onSwipeEnd}
+    onpointercancel={onSwipeCancel}
+    onclickcapture={onClickCapture}
+  >
+    {#key `${route.tab}/${morePage ?? ''}`}
+    <div
+      class="man-truot"
+      class:dang-vuot={pull !== 0}
+      class:vao={enterFrom !== 0}
+      style:--tu={enterFrom}
+      style:translate={pull ? `${pull}px 0` : null}
+    >
     {#if route.tab === 'hom-nay'}
-      <TodayScreen />
+      <TodayScreen onSwipePastEnd={() => go({ tab: 'pomodoro' })} />
     {:else if route.tab === 'pomodoro'}
       <div class="nhung" data-id="khung-pomodoro">
         <PomodoroPage onTimerUpdated={(tm: Timer) => (sessionsToday = tm.sessions_today)} />
       </div>
     {:else if route.tab === 'lich'}
       <CalendarScreen onNavigateSettings={() => go({ tab: 'them', page: 'cai-dat' })} />
+    {:else if route.tab === 'ghi-chu'}
+      <div class="nhung" data-id="khung-ghi-chu">
+        <NotesPage bind:this={notesRef} />
+      </div>
     {:else if !morePage}
       <MoreScreen onOpen={(page) => go({ tab: 'them', page })} />
     {:else}
@@ -169,6 +293,8 @@
         {/if}
       </div>
     {/if}
+    </div>
+    {/key}
   </main>
 
   <nav class="tab" data-id="thanh-tab" data-feature="chung">
@@ -256,6 +382,28 @@
     flex-direction: column;
     gap: 14px;
   }
+  .cuon {
+    overflow-x: hidden;
+    touch-action: pan-y;
+  }
+  .man-truot {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: translate 0.18s ease-out;
+  }
+  .man-truot.dang-vuot {
+    transition: none;
+  }
+  .man-truot.vao {
+    animation: truot-vao 0.2s ease-out;
+  }
+  @keyframes truot-vao {
+    from {
+      translate: calc(var(--tu) * 60%) 0;
+      opacity: 0.3;
+    }
+  }
   .trang-con {
     display: flex;
     flex-direction: column;
@@ -267,11 +415,14 @@
   .tab {
     flex: none;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     background: var(--mat);
     border-top: var(--day-vien) var(--kieu-vien) var(--vien);
     padding: 6px max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
       max(6px, env(safe-area-inset-left));
+  }
+  .co-ban-phim .tab {
+    display: none;
   }
   .tab button {
     border: 0;

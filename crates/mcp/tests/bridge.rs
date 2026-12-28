@@ -9,7 +9,6 @@ use self_manager_mcp::bridge::{self, Connector, Link};
 #[derive(Default)]
 struct FakeApp {
     open: bool,
-    /// Breaks the current connection after this many more exchanges.
     break_after: Option<usize>,
     seen: Vec<Value>,
     connects: usize,

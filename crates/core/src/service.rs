@@ -9,6 +9,8 @@ use crate::db;
 use crate::diary::Unlocked;
 use crate::error::AppResult;
 use crate::goals::{self, Goal, GoalLevel};
+use crate::notes::images::{self, ImageFile, NoteImage};
+use crate::notes::{self, Note, NoteItem, NoteSaved};
 use crate::penalties::{self, Penalty};
 use crate::platform::Platform;
 use crate::pomodoro::{self, SmallTaskList, SmallTaskPatch, Timer, TimerPart};
@@ -123,6 +125,9 @@ impl CoreService {
         let task_penalties = tasks::evaluate_rules(&mut tx, &self.plat).await?;
         let (day_changed, pomo_penalties) = pomodoro::close_missed_days(&mut tx, &self.plat).await?;
         crate::ai_undo::purge_expired(&mut tx, self.plat.clock.now_ms()).await?;
+        if day_changed {
+            images::sweep(&mut tx, self.plat.clock.now_ms()).await?;
+        }
         let changed = db::change_counter(&mut tx).await? != before;
         tx.commit().await?;
         if changed {
@@ -183,6 +188,15 @@ impl CoreService {
             tasks::move_task(&mut tx, id, quadrant, due_at, after_id, &self.plat).await?;
         tx.commit().await?;
         self.emit_penalties(&new_penalties);
+        self.emit_data_changed(&["tasks"]);
+        Ok(res)
+    }
+
+    pub async fn task_reorder(&self, id: &str, after_id: Option<&str>) -> AppResult<Task> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let res = tasks::reorder(&mut tx, id, after_id, &self.plat).await?;
+        tx.commit().await?;
         self.emit_data_changed(&["tasks"]);
         Ok(res)
     }
@@ -505,6 +519,61 @@ impl CoreService {
         Ok(res)
     }
 
+    pub async fn note_list(&self) -> AppResult<Vec<NoteItem>> {
+        let mut tx = self.pool.begin().await?;
+        notes::list(&mut tx).await
+    }
+
+    pub async fn note_get(&self, id: &str) -> AppResult<Note> {
+        let mut tx = self.pool.begin().await?;
+        notes::get(&mut tx, id).await
+    }
+
+    pub async fn note_create(&self, title: &str, body: &str) -> AppResult<Note> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let note = notes::create(&mut tx, title, body, &self.plat).await?;
+        tx.commit().await?;
+        self.emit_data_changed(&["notes"]);
+        Ok(note)
+    }
+
+    pub async fn note_save(&self, id: &str, title: &str, body: &str, version: &str) -> AppResult<NoteSaved> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let saved = notes::save(&mut tx, id, title, body, version, &self.plat).await?;
+        tx.commit().await?;
+        self.emit_data_changed(&["notes"]);
+        Ok(saved)
+    }
+
+    pub async fn note_delete(&self, id: &str) -> AppResult<()> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        notes::delete(&mut tx, id, &self.plat).await?;
+        tx.commit().await?;
+        self.emit_data_changed(&["notes"]);
+        Ok(())
+    }
+
+    pub async fn note_image_add(&self, data: &str) -> AppResult<String> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let name = images::add(&mut tx, data, &self.plat).await?;
+        tx.commit().await?;
+        Ok(name)
+    }
+
+    pub async fn note_image_get(&self, id: &str) -> AppResult<NoteImage> {
+        let mut tx = self.pool.begin().await?;
+        images::get(&mut tx, id).await
+    }
+
+    pub async fn note_image_file(&self, id: &str) -> AppResult<ImageFile> {
+        let mut tx = self.pool.begin().await?;
+        images::file(&mut tx, id).await
+    }
+
     pub async fn goal_tree(&self) -> AppResult<Vec<Goal>> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
@@ -578,7 +647,6 @@ impl CoreService {
         reminders::upcoming(&mut tx, self.plat.clock.as_ref(), horizon_ms).await
     }
 
-    /// Reminders that came due since the last call. Each is returned once.
     pub async fn reminders_due(&self) -> AppResult<Vec<Reminder>> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;

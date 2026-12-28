@@ -139,6 +139,8 @@ Khung `.o-bat-len` (lớp phủ) › `.o-bat-len-than` (hộp, rộng tối đa 
 {/if}
 ```
 - Đóng bằng ✕, nút Hủy và **Escape** (mỗi trang tự nghe `keydown` trên `window`). Đóng là không lưu.
+- Bấm ra ngoài: `use:dismissOutside`, và `closeOrAsk` để hỏi khi có chữ chưa lưu ([`dismiss.ts`](../../ui/src/lib/dismiss.ts)).
+  Hiện chỉ Actually Output dùng. `BottomSheet` có sẵn cả hai (prop `dirty`) và vuốt xuống để đóng.
 - `data-id` của hộp: `o-<tên>`; tiêu đề `o-<tên>-tieu-de`; nút đóng `o-<tên>-dong`.
 - Rộng hơn thì đặt `style="width:min(620px,100%)"` trên `.o-bat-len-than` (mẫu "Các lịch đã tạo").
 - Trong vỏ điện thoại hộp thoại này vẫn dùng được (z-index 60, nằm trên sheet).

@@ -5,7 +5,7 @@ related: [architecture.md, data-model.md]
 ---
 # Tra cứu command
 
-Có **103** command trong `invoke_handler` của [`lib.rs`](../../crates/app/src/lib.rs), tất cả định
+Có **130** command trong `invoke_handler` của [`lib.rs`](../../crates/app/src/lib.rs), tất cả định
 nghĩa trong [`commands.rs`](../../crates/app/src/commands.rs). Đây là bảng tra cứu; luật và lỗi chi
 tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 
@@ -30,6 +30,7 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 | `task.list` | | `done_cursor?` | `TaskListResponse` | 4 ô + inbox, trang việc xong (50/trang), phạt đang chờ. Có thể chạy luật và phát `penalty_created` | [actually-output](features/actually-output.md) |
 | `task.create` | | `title` | `Task` | Tạo việc ở cột nhập nhanh | [actually-output](features/actually-output.md) |
 | `task.update` | | `id`, `patch: TaskPatch` | `Task` | Sửa các trường của việc | [actually-output](features/actually-output.md) |
+| `task.reorder` | | `id`, `after_id` (null = lên đầu) | `Task` | Đổi thứ tự trong cùng cột, chỉ ghi `position` | [actually-output](features/actually-output.md) |
 | `task.move` | | `id`, `quadrant`, `due_at?`, `after_id?` | `Task` | Chuyển ô / đổi thứ tự / đặt hạn | [actually-output](features/actually-output.md) |
 | `task.complete` | | `id` | `Task` | Đánh dấu xong | [actually-output](features/actually-output.md) |
 | `task.restore` | | `id`, `quadrant?`, `due_at?` | `Task` | Đưa việc đã xong trở lại | [actually-output](features/actually-output.md) |
@@ -123,6 +124,28 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 | Lệnh | Kiểu | Input | Kết quả | Việc làm | File |
 |---|---|---|---|---|---|
 | `sync.status` | | — | `SyncStatus` | Trạng thái sync, tên máy này, danh sách máy | [sync-pairing](features/sync-pairing.md) |
+| `note.list` | đ | — | `{ notes: NoteItem[] }` | Danh sách ghi chú, mới sửa trước | [notes](features/notes.md) |
+| `note.get` | đ | `id` | `Note` | Đọc một ghi chú | [notes](features/notes.md) |
+| `note.create` | đ | `title`, `body` | `Note` | Tạo ghi chú | [notes](features/notes.md) |
+| `note.save` | đ | `id`, `title`, `body`, `version` | `{ note, kept_other_copy }` | Lưu; `version` cũ thì giữ cả hai bản | [notes](features/notes.md) |
+| `note.delete` | đ | `id` | `{}` | Xoá trên mọi máy | [notes](features/notes.md) |
+| `note.imageAdd` | | `data` (base64) | `{ name }` | Cất một ảnh | [notes](features/notes.md) |
+| `note.imageGet` | đ | `id` | `{ mime, data }` | Đọc một ảnh | [notes](features/notes.md) |
+| `note.imageSave` | | `id` | `{ file_name, place }` | Lưu ảnh ra Downloads / Thư viện ảnh | [notes](features/notes.md) |
+| `note.imageCopy` | | `id` | `{}` | Đưa ảnh vào clipboard (Android) | [notes](features/notes.md) |
+| `note.imagePasted` | đ | — | `{ data }` | Ảnh trong clipboard (Android) | [notes](features/notes.md) |
+| `note.pin` | | `id` | `{ added }` | Desktop mở cửa sổ ghi chú nổi; Android xin thêm widget | [notes](features/notes.md) |
+| `note.unpin` | | `id` | `{}` | Đóng cửa sổ ghi chú nổi (desktop) | [notes](features/notes.md) |
+| `note.setOnTop` | | `id`, `on_top` | `{}` | Ghim cửa sổ nổi lên trên cửa sổ khác (desktop) | [notes](features/notes.md) |
+| `note.widgetTarget` | | — | `{ target: { id } \| null }` | Ghi chú mà widget vừa yêu cầu mở, đọc một lần; `id: null` là trang mới (Android) | [notes](features/notes.md) |
+| `note.showKeyboard` | | — | `{}` | Mở bàn phím cho trang mới tạo từ widget (Android) | [notes](features/notes.md) |
+| `note.folder` | đ | — | `NoteFolderStatus` `{ path, problem, skipped, missing }` | Thư mục lưu ghi chú và tình trạng (desktop) | [notes](features/notes.md) |
+| `note.folderCheck` | đ | `path` | `{ files }` | Đếm file `.md` trước khi chọn thư mục (desktop) | [notes](features/notes.md) |
+| `note.folderSet` | | `path` (`null` là thôi) | `NoteFolderStatus` | Chọn, đổi hoặc bỏ thư mục lưu (desktop) | [notes](features/notes.md) |
+| `note.folderMissing` | | `ids`, `delete` | `NoteFolderStatus` | Trả lời cho các file đã mất: xoá ghi chú hay ghi lại file (desktop) | [notes](features/notes.md) |
+| `sync.now` | đ | — | `SyncStatus` | Bỏ kết nối cũ, tìm và nối lại, chờ tối đa 8 giây | [sync-pairing](features/sync-pairing.md) |
+| `sync.log` | | — | `{ entries: SyncLogEntry[] }` | Nhật ký đồng bộ, mới nhất trước | [sync-pairing](features/sync-pairing.md) |
+| `sync.allowNetwork` | đ | — | `{ allowed }` | Hỏi quyền mạng nội bộ (Android 17+). Windows: luôn `true` | [sync-pairing](features/sync-pairing.md) |
 | `device.rename` | | `name` | `SyncStatus` | Đổi tên máy này | [sync-pairing](features/sync-pairing.md) |
 | `pair.offer` | đ | — | `PairOffer` | Mở cổng, hiện mã QR | [sync-pairing](features/sync-pairing.md) |
 | `pair.stopOffer` | đ | — | `{}` | Ngừng mời ghép | [sync-pairing](features/sync-pairing.md) |
@@ -225,11 +248,14 @@ Ngoài command của app, UI còn gọi plugin Tauri: `dialog` (`open`, `save` q
 
 | Sự kiện | Payload | Phát khi | Ai nghe |
 |---|---|---|---|
-| `data_changed` | `{ areas: string[] }` — `tasks`, `pomodoro`, `timer`, `timetable`, `roadmap`, `goals`, `settings`, `sync`, `diary`, `penalties` | Sau mọi lệnh ghi, sau scheduler nếu có thay đổi, sau gộp sync/backup | Gần như mọi trang; widget Android |
+| `data_changed` | `{ areas: string[] }` — `tasks`, `pomodoro`, `timer`, `timetable`, `roadmap`, `goals`, `settings`, `sync`, `diary`, `notes`, `penalties` | Sau mọi lệnh ghi, sau scheduler nếu có thay đổi, sau gộp sync/backup | Gần như mọi trang; widget Android |
 | `penalty_created` | `{ penalties: Penalty[] }` | Luật tạo phạt mới (`task.list`, `task.update/move/restore`, scheduler) | Trang Actually Output, màn Hôm nay (mobile) |
 | `timer_phase_ended` | `{ phase, timer: Timer }` | Một pha đồng hồ hết (scheduler hoặc `timer.get`) | Vỏ desktop, Pomodoro; widget Android |
 | `day_changed` | `{ today: "YYYY-MM-DD" }` | Đóng sổ ngày cũ (scheduler, `smallTask.list`) | Vỏ desktop, TKB, Lịch (mobile); widget Android |
 | `diary_locked` | `{ reason: "user" \| "background" \| "keys_changed" }` | Nhật ký đang mở bị khoá | Trang Nhật ký |
+| `note_open` | `null` | App Android trở lại phía trước; UI hỏi `note.widgetTarget` | Vỏ mobile |
+| `note_window_close` | `{ id }` | Windows yêu cầu đóng một cửa sổ ghi chú nổi | Cửa sổ ghi chú nổi |
+| `note_folder_changed` | `NoteFolderStatus` | Tình trạng thư mục lưu ghi chú đổi (Windows) | Trang Ghi chú, vỏ desktop (hỏi khi mất file) |
 | `sync_status_changed` | `{ status: SyncStatus }` | Trạng thái sync đổi | Vỏ desktop (chip đồng bộ), Cài đặt |
 | `update_ready` | `{ version }` | Đã tải xong bản mới (Windows) | Vỏ desktop, Cài đặt |
 | `ai_activity` | `{ client, tool, ok }` | App AI vừa gọi một tool ghi/xoá/hộp thoại qua MCP (Windows) | Vỏ desktop (toast) |

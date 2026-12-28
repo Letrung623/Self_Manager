@@ -32,6 +32,13 @@ Các nút màu "Chuyển sang …" trên thẻ có trong DOM nhưng chỉ hiện
   - Core trả ô thực tế. Nếu là `deadline` (vì còn ≤ 72 giờ) → toast "Còn dưới 3 ngày nên việc vào
     thẳng ô Deadline"; ngược lại "Đã chuyển sang ô <tên ô>". Lỗi core hiện ngay trong dialog.
 
+**Sắp xếp lại.** Desktop: kéo thẻ thả lên nửa trên / nửa dưới một thẻ khác **cùng ô** (hoặc cùng cột nhập nhanh); vạch
+đậm chỉ chỗ sẽ chèn. Không hỏi lại hạn chót. Bàn phím: `Alt+↑` / `Alt+↓` khi tên việc đang có focus. Điện thoại: kéo tay
+nắm `tay-nam-<id>` (chỉ hiện khi ô có từ 2 việc) hoặc bấm ↑ ↓ khi nó có focus. Gọi `task_reorder`.
+
+**Đóng cửa sổ.** Bấm ra ngoài, ✕ hoặc Esc; điện thoại thêm vuốt xuống. Đã sửa mà chưa lưu → hỏi "Bỏ thay đổi?".
+Nút "Hủy" đóng luôn, không hỏi.
+
 **Thẻ việc.** Hiện: tên (bấm mở chi tiết), chip đỏ "Quá hạn" nếu `overdue`, 🎁 nếu có thưởng riêng,
 ⚡ nếu có phạt riêng, "👤 <tên>" nếu có người nhận, "⏰ dd/MM HH:mm" nếu có hạn, chip thời gian còn lại
 (chỉ ở ô Deadline, khi chưa quá hạn: "còn N giờ" nếu < 24 giờ — tối thiểu 1 — ngược lại "còn N ngày"),
@@ -64,7 +71,7 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
 **Điện thoại** ([TodayScreen.svelte](../../../ui/src/mobile/TodayScreen.svelte), tab "Actually Output"):
 - Mỗi lúc chỉ hiện **một ô**; thanh tab `[data-id=chuyen-o]` (`tab-o-deadline`, `tab-o-quan-trong`,
   `tab-o-khong-qt`, `tab-o-nho`, nhãn ngắn "Không QT", "Nhờ người"). Vuốt ngang ≥ 50 px (và |dx| ≥ 1,5·|dy|)
-  sang ô kế. Ô trống: "Ô này trống. Thêm việc ở Nhập nhanh nhé."
+  sang ô kế; ở ô cuối vuốt tiếp thì sang tab Pomodoro. Ô trống: "Ô này trống. Thêm việc ở Nhập nhanh nhé."
 - Nhập nhanh `[data-id=khoi-nhap-nhanh]` → toast "Đã thêm vào chờ xếp"; việc chờ hiện dạng chip
   `cho-xep-<id>`. Chạm chip → sheet "Xếp vào ô nào?"; kéo chip (≥ 8 px) thả lên ô/tab → xếp ngay
   (Quan trọng/Không QT thì mở sheet).
@@ -76,6 +83,8 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
   (toast "Xong! “<tên>”" hoặc thưởng). Chi tiết là sheet `sheet-chi-tiet-viec` (giờ trống → **21:00**).
 - Đã xong: nút `[data-id=nut-da-xong]` "✓ Đã xong <n>", nút "↩ Hoàn" `nut-hoan-<id>`, "Xem thêm".
   Không kéo được việc đã xong lên ô.
+- Xoá: nút "Xóa" `s-xoa` trong sheet chuyển ô (cả việc chờ xếp), `ct-xoa` trong chi tiết, thùng rác `nut-xoa-<id>` ở
+  danh sách đã xong. Đều hỏi lại như desktop.
 
 ## Quy tắc
 
@@ -105,7 +114,9 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
   mỗi 60 giây (vòng nền trong [lib.rs](../../../crates/app/src/lib.rs)), mỗi lần `task_list`,
   `task_update`, `task_move`, `task_restore`, và sau mỗi lần merge sync / khôi phục sao lưu.
 - **BR-AO-12 Thứ tự.** Trong ô: theo `position` (chuỗi fractional index), mới thêm/chuyển vào thì xuống
-  cuối. Chuyển trong cùng ô giữ chỗ. Core nhận `after_id` để chèn sau một việc, nhưng UI hiện chưa dùng.
+  cuối. `task_reorder` đổi thứ tự trong cùng cột (cả cột nhập nhanh) và chỉ ghi `position`, nên không đụng hạn chót,
+  ô hay chip tự đẩy, kể cả khi máy khác vừa sửa chúng. Hai việc trùng `position` (hai máy cùng thêm) thì cả cột được
+  đánh số lại.
 - **BR-AO-13 (gốc UC-03) Danh sách xong** giữ vô thời hạn, phân trang 50, cursor là offset dạng chuỗi.
 
 ## Trạng thái & lỗi
@@ -121,6 +132,7 @@ Trạng thái suy ra từ cột: `inbox` → (ô) → xong (`completed_at`) → 
 | `task_already_completed` (move) | CONFLICT | "Việc đã xong, hãy dùng Hoàn lại để đưa về bảng" |
 | `task_already_completed` (complete) | CONFLICT | "Việc này đã được đánh dấu xong" |
 | `cannot_complete_inbox` | CONFLICT | "Hãy xếp việc vào một ô trước khi đánh dấu xong" |
+| `after_task_not_found` | NOT_FOUND | "Không tìm thấy vị trí đích" |
 | `task_not_completed` | CONFLICT | "Việc này chưa hoàn thành" |
 | `link_empty` | VALIDATION | "Việc này chưa có địa chỉ / link" |
 | `unsupported_link_scheme` | UNSUPPORTED | "Chỉ mở được liên kết bắt đầu bằng http:// hoặc https://" |
@@ -145,6 +157,7 @@ Bảng `task` (đồng bộ, có `versions` theo trường): `title`, `quadrant`
 | `task_create` | `{ title }` | `Task` ở `inbox` |
 | `task_update` | `{ id, patch: TaskPatch }` | `Task` |
 | `task_move` | `{ id, quadrant, due_at?, after_id? }` | `Task` (ô thực tế có thể là `deadline`) |
+| `task_reorder` | `{ id, after_id? }` (null = lên đầu) | `Task` |
 | `task_complete` | `{ id }` | `Task` |
 | `task_restore` | `{ id, quadrant?, due_at? }` | `Task` |
 | `task_delete` | `{ id }` | `{}` |
@@ -181,11 +194,9 @@ Event phát ra: `data_changed { areas: ["tasks"] }`, `penalty_created { penaltie
 - Desktop và điện thoại lệch nhau khi lưu chi tiết với giờ trống: desktop 23:59, điện thoại 21:00.
 - Sheet điện thoại gửi cả ngày khi chuyển sang Deadline/Nhờ người khác; core không kiểm hạn quá khứ ở
   hai ô này nên việc có thể vào Deadline và quá hạn ngay.
-- Điện thoại chỉ xoá được qua sheet chi tiết; danh sách đã xong trên điện thoại không có nút xoá.
 
 **Lệch spec gốc** (`WebNOcode_ideas.md`):
 - Gốc (UC-04) muốn popup mở cho mỗi việc mới bị phạt, liệt kê mọi câu phạt; code mở popup một hình
   phạt mỗi lần kèm "Còn N hình phạt nữa", và chỉ khi trang Actually Output đang mở.
 - Gốc (UC-04) liệt kê "lúc 00:00" như một thời điểm chạy luật; code chạy theo chu kỳ 60 giây, không có
   mốc riêng 00:00.
-- Sắp xếp lại trong cùng ô (`after_id`) có ở core nhưng UI chưa có.

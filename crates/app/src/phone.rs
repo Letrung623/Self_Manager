@@ -1,6 +1,3 @@
-//! Android home-screen widgets, reminders, and the switch that keeps sync running with the screen off.
-//! The snapshot is built here; Kotlin (`PhonePlugin.kt`) stores it and redraws the widgets.
-
 use self_manager_core::settings::SyncStatus;
 use self_manager_core::tasks::{Task, TaskListResponse};
 use self_manager_core::theme::color::Color;
@@ -54,16 +51,17 @@ pub fn snapshot(today: String, tasks: &TaskListResponse, sessions_today: i64, sy
     }
 }
 
-/// Whether the page behind the status bar is dark. The app's own look is light.
 pub fn dark_page(look: Option<&Look>) -> bool {
     look.and_then(|l| Color::parse(&l.theme.colors.background)).is_some_and(Color::is_dark)
 }
 
 #[cfg(target_os = "android")]
 pub mod android {
+    use std::sync::atomic::Ordering;
     use std::sync::Arc;
     use std::time::Duration;
 
+    use self_manager_core::error::{AppResult, ErrorCode};
     use self_manager_core::reminders::Reminder;
     use self_manager_core::service::CoreService;
     use self_manager_core::theme::Device;
@@ -72,6 +70,8 @@ pub mod android {
     use tokio::sync::Notify;
 
     use super::*;
+    use crate::note_widgets::{list_rows, note_widget};
+    use crate::platform::LOCAL_NETWORK_BLOCKED;
     use crate::update::android::{meta, put};
 
     /// How far ahead the system knows the reminders: the app may stay closed this long.
@@ -104,6 +104,92 @@ pub mod android {
         ask(app, "saveToDownloads", serde_json::json!({ "from": from, "name": name })).await
     }
 
+    pub(crate) async fn save_to_pictures(
+        app: &AppHandle,
+        from: &std::path::Path,
+        name: &str,
+        mime: &str,
+    ) -> Result<(), String> {
+        ask(app, "saveToPictures", serde_json::json!({ "from": from, "name": name, "mime": mime })).await
+    }
+
+    pub(crate) async fn copy_image(app: &AppHandle, from: &std::path::Path) -> Result<(), String> {
+        ask(app, "copyImage", serde_json::json!({ "from": from })).await
+    }
+
+    pub(crate) async fn clipboard_image(app: &AppHandle, to: &std::path::Path) -> Result<bool, String> {
+        #[derive(serde::Deserialize)]
+        struct Answer {
+            found: bool,
+        }
+        app.state::<Phone>()
+            .0
+            .run_mobile_plugin_async::<Answer>("clipboardImage", serde_json::json!({ "to": to }))
+            .await
+            .map(|a| a.found)
+            .map_err(|e| e.to_string())
+    }
+
+    async fn push_notes(app: &AppHandle, svc: &CoreService) -> Result<(), String> {
+        #[derive(serde::Deserialize)]
+        struct Pinned {
+            ids: Vec<String>,
+        }
+        let pinned = app
+            .state::<Phone>()
+            .0
+            .run_mobile_plugin_async::<Pinned>("pinnedNotes", serde_json::json!({}))
+            .await
+            .map_err(|e| e.to_string())?;
+        let list = list_rows(svc.note_list().await.map_err(|e| e.message)?);
+        let mut notes = Vec::new();
+        let mut gone = Vec::new();
+        for id in pinned.ids {
+            match svc.note_get(&id).await {
+                Ok(note) => notes.push(note_widget(note)),
+                Err(e) if e.code == ErrorCode::NotFound => gone.push(id),
+                Err(e) => return Err(e.message),
+            }
+        }
+        ask(app, "showNotes", serde_json::json!({ "list": list, "notes": notes, "gone": gone })).await
+    }
+
+    pub(crate) async fn pin_note(app: &AppHandle, svc: &CoreService, id: &str) -> AppResult<bool> {
+        #[derive(serde::Deserialize)]
+        struct Answer {
+            added: bool,
+        }
+        let note = note_widget(svc.note_get(id).await?);
+        Ok(app
+            .state::<Phone>()
+            .0
+            .run_mobile_plugin_async::<Answer>("pinNote", serde_json::json!({ "note": note }))
+            .await
+            .is_ok_and(|a| a.added))
+    }
+
+    pub(crate) async fn show_keyboard(app: &AppHandle) {
+        let _ = ask(app, "showKeyboard", serde_json::json!({})).await;
+    }
+
+    pub(crate) async fn note_target(app: &AppHandle) -> Option<NoteTarget> {
+        #[derive(serde::Deserialize)]
+        struct Answer {
+            target: Option<NoteTarget>,
+        }
+        let answer = app
+            .state::<Phone>()
+            .0
+            .run_mobile_plugin_async::<Answer>("noteTarget", serde_json::json!({}))
+            .await;
+        answer.ok().and_then(|a| a.target)
+    }
+
+    #[derive(serde::Deserialize, Serialize)]
+    pub(crate) struct NoteTarget {
+        id: Option<String>,
+    }
+
     async fn push_widget(app: &AppHandle, svc: &CoreService) -> Result<(), String> {
         let tasks = svc.task_list(None).await.map_err(|e| e.message)?;
         let timer = svc.timer_get().await.map_err(|e| e.message)?;
@@ -112,7 +198,6 @@ pub mod android {
         ask(app, "showWidget", snap).await
     }
 
-    /// Redraws the widgets at start and, debounced, after every change the app announces.
     pub fn watch_widget(app: AppHandle, svc: Arc<CoreService>) {
         let changed = Arc::new(Notify::new());
         for event in ["data_changed", "day_changed", "timer_phase_ended"] {
@@ -125,6 +210,9 @@ pub mod android {
                 changed.notified().await;
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 let _ = push_widget(&app, &svc).await;
+                if let Err(e) = push_notes(&app, &svc).await {
+                    eprintln!("note widgets: {e}");
+                }
             }
         });
     }
@@ -136,7 +224,6 @@ pub mod android {
         }
     }
 
-    /// Hands the coming reminders to the system at start and, debounced, after every change.
     pub fn watch_reminders(app: AppHandle, svc: Arc<CoreService>) {
         let changed = Arc::new(Notify::new());
         for event in ["data_changed", "day_changed"] {
@@ -159,7 +246,6 @@ pub mod android {
         });
     }
 
-    /// Keeps the clock and battery icons readable on the phone's look, also when it arrives by sync.
     pub fn watch_look(app: AppHandle, svc: Arc<CoreService>) {
         let changed = Arc::new(Notify::new());
         {
@@ -197,7 +283,6 @@ pub mod android {
         status(svc).await
     }
 
-    /// Asks for the battery exemption when a device is newly paired while the switch is on.
     pub fn watch_pairing(app: AppHandle, svc: Arc<CoreService>) {
         let changed = Arc::new(Notify::new());
         {
@@ -217,7 +302,35 @@ pub mod android {
         });
     }
 
+    pub async fn local_network(app: &AppHandle, svc: &CoreService, may_ask: bool) -> bool {
+        #[derive(serde::Deserialize)]
+        struct Answer {
+            allowed: bool,
+        }
+        for ask in [false, true] {
+            if ask && !may_ask {
+                return false;
+            }
+            let allowed = app
+                .state::<Phone>()
+                .0
+                .run_mobile_plugin_async::<Answer>("localNetwork", serde_json::json!({ "ask": ask }))
+                .await
+                .map_or(true, |a| a.allowed);
+            let was_blocked = LOCAL_NETWORK_BLOCKED.swap(!allowed, Ordering::Relaxed);
+            if allowed {
+                if was_blocked {
+                    svc.sync_refresh().await;
+                }
+                return true;
+            }
+        }
+        false
+    }
+
     pub async fn on_start(app: &AppHandle, svc: &CoreService) {
+        let paired = svc.paired_count().await.unwrap_or(0) > 0;
+        local_network(app, svc, paired).await;
         if enabled(svc).await {
             let _ = ask(app, "backgroundSync", serde_json::json!({ "on": true })).await;
         }

@@ -1,5 +1,5 @@
 ---
-summary: Giao diện điện thoại (4 tab dưới, bottom sheet, vuốt/kéo) và phần riêng Android — widget màn hình chính, đồng bộ nền, quét QR hệ thống, thông báo, khác biệt so với desktop.
+summary: Giao diện điện thoại (5 tab dưới, bottom sheet, vuốt/kéo) và phần riêng Android — widget màn hình chính, đồng bộ nền, quét QR hệ thống, thông báo, khác biệt so với desktop.
 code: [ui/src/Root.svelte, ui/src/lib/shell.ts, ui/src/mobile/MobileApp.svelte, ui/src/mobile/TodayScreen.svelte, ui/src/mobile/CalendarScreen.svelte, ui/src/mobile/MoreScreen.svelte, ui/src/mobile/BottomSheet.svelte, ui/src/mobile/route.ts, ui/src/mobile/moveTask.ts, ui/src/mobile/mobile.css, crates/app/src/phone.rs, crates/app/src/lib.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/MainActivity.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/PhonePlugin.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/MatrixWidget.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/SyncService.kt, crates/app/gen/android/app/src/main/java/app/selfmanager/android/Reminders.kt, crates/app/capabilities/mobile.json, crates/app/gen/android/app/src/main/AndroidManifest.xml]
 tables: [app_meta]
 related: [actually-output.md, pomodoro.md, reminders.md, timetable.md, goals.md, roadmap.md, diary.md, settings.md, sync-pairing.md, update-errlog.md, ../architecture.md]
@@ -31,7 +31,7 @@ nghiệp vụ của từng tính năng nằm ở file tính năng đó.
     bộ`, `mất kết nối`, `chưa ghép máy`), chip `[data-id=chip-dem-pomo]` "⏱ n/4 phiên" mở tab
     Pomodoro.
   - Tab dưới `[data-id=thanh-tab]`: `tab-hom-nay` "Actually Output", `tab-pomodoro` "Pomodoro",
-    `tab-lich` "Lịch", `tab-them` "Thêm". Tab là nút có `aria-current=page`, không phải `role=tab`.
+    `tab-lich` "Lịch", `tab-ghi-chu` "Ghi chú" ([notes.md](notes.md)), `tab-them` "Thêm". Tab là nút có `aria-current=page`, không phải `role=tab`.
   - Đổi tab cuộn về đầu. Rời Nhật ký → lưu chữ dở và khoá (như desktop); có trang cũ đang sửa thì hỏi
     "Bỏ thay đổi?" trước.
   - Lần đầu mở: bottom sheet `[data-id=sheet-chao-mung]` "Chào bạn đến với Self Manager", ô tên
@@ -89,6 +89,7 @@ Một ô hiện mỗi lần thay cho ma trận 4 ô. Luật xếp, hạn chót, 
    + "+N việc", 4 chấm chỉ ô đang xem, nút ‹ › đổi ô (nhớ riêng cho từng widget, khoá `board_<id>`).
    Chân rút gọn "⏱ n/4", "↻ HH:MM".
 5. Chạm vùng việc mở app (`MainActivity`). Widget chỉ để xem, không sửa được việc.
+6. Hai widget ghi chú (`NoteListWidget`, `NoteWidget`): xem [notes.md](notes.md#đưa-ghi-chú-ra-màn-hình-chính).
 
 ### Đồng bộ nền
 
@@ -98,8 +99,8 @@ Một ô hiện mỗi lần thay cho ma trận 4 ô. Luật xếp, hạn chót, 
 2. Bật → ghi `app_meta.background_sync = on` → `PhonePlugin.backgroundSync {on: true}` khởi động
    `SyncService` (foreground service loại `specialUse`) với thông báo kênh "Đồng bộ nền": "Self Manager
    đang đồng bộ" / "Giữ kết nối với máy đã ghép cả khi tắt màn hình". Service giữ `PARTIAL_WAKE_LOCK` và
-   Wi-Fi lock `SelfManager:sync`; nó không tự làm gì, chỉ giữ tiến trình Rust sống.
-3. Tắt → `off`, dừng service, nhả cả hai lock. Bật sẵn thì mỗi lần app khởi động service chạy lại.
+   Wi-Fi lock `SelfManager:sync`, `MulticastLock` `SelfManager:nearby-background`; nó không tự làm gì, chỉ giữ tiến trình Rust sống.
+3. Tắt → `off`, dừng service, nhả các lock. Bật sẵn thì mỗi lần app khởi động service chạy lại.
    Service `START_NOT_STICKY`: hệ thống giết app thì không tự bật lại.
 4. Lỗi khi bật/tắt → toast, công tắc trở về trạng thái core trả.
 
@@ -112,6 +113,7 @@ khi khởi động lại máy. Kênh thông báo "Nhắc nhở". Luật và gi�
 
 Theo thứ tự trong [`run`](../../../crates/app/src/lib.rs): đăng ký plugin `barcode-scanner`,
 `opener`, `fs`, `self-update`, `phone` → hỏi quyền thông báo (Android 13+, chỉ khi chưa trả lời) →
+hỏi quyền mạng nội bộ (Android 17+, chỉ khi đã ghép máy, xem [sync-pairing.md](sync-pairing.md)) →
 bật lại đồng bộ nền nếu đang `on` → kiểm tra tự cập nhật ([update-errlog.md](update-errlog.md)) →
 bắt đầu theo dõi widget và nhắc nhở → bật sync engine nếu đã ghép.
 
@@ -121,6 +123,9 @@ bắt đầu theo dõi widget và nhắc nhở → bật sync engine nếu đã 
   ở chế độ dev.
 - **BR-MOB-02** Vuốt đổi ô cần |dx| ≥ 50 px và |dx| ≥ 1,5 × |dy|; vuốt trái sang ô kế. Kéo chip bắt
   đầu sau 8 px; ngắn hơn là chạm. Cú click ngay sau vuốt/kéo (trong 400 ms) bị nuốt để không mở nhầm việc.
+- **BR-MOB-08** Vuốt ngang ngoài khung ma trận đổi tab theo thứ tự thanh dưới (cùng ngưỡng BR-MOB-02), màn chạy theo ngón
+  tay; hai đầu đứng yên. Trong trang con của Thêm, vuốt sang phải về Thêm. Bắt đầu vuốt từ ô nhập, sheet, bảng cuộn ngang
+  hoặc phần tử `data-own-swipe` thì không đổi tab.
 - **BR-MOB-03 (gốc BR-02)** Sheet chuyển ô kiểm trước như core: "Quan trọng"/"Không quan trọng lắm" cần
   hạn chót ở tương lai ("Ô này bắt buộc có hạn chót", "Hạn chót phải ở tương lai", "Ngày hoặc giờ không
   hợp lệ"); tên rỗng → "Hãy nhập tên việc". Core đẩy vào Deadline nếu còn ≤ 3 ngày → toast "Còn dưới 3
@@ -151,6 +156,7 @@ bắt đầu theo dõi widget và nhắc nhở → bật sync engine nếu đã 
 | `app_meta` | `background_sync` | `on` / `off` |
 | SharedPreferences `matrix_widget` | `snapshot` | JSON `{date, sessions_today, sync_at_ms, boards[4]: {key, count, titles}}` |
 | SharedPreferences `matrix_widget` | `board_<widgetId>` | Ô đang xem của widget nhỏ (0–3) |
+| SharedPreferences `note_widgets` | `list`, `note_<widgetId>` | Danh sách ghi chú; nội dung ghi chú của từng widget (`gone: true` khi đã xoá) |
 | Kho khoá | – | Android Keystore qua `android_native_keyring_store` ([diary.md](diary.md)) |
 
 ## Commands
@@ -161,14 +167,15 @@ bắt đầu theo dõi widget và nhắc nhở → bật sync engine nếu đã 
 | `backgroundSync.set {enabled}` | Android: ghi meta + bật/tắt service |
 | `app.state` | `platform` (`windows`/`android`) quyết định bố cục |
 
-Lệnh plugin native (không gọi từ UI): `phone|showWidget`, `phone|systemBars`, `phone|backgroundSync`, `phone|scheduleReminders`; plugin
+Lệnh plugin native (không gọi từ UI): `phone|showWidget`, `phone|systemBars`, `phone|backgroundSync`, `phone|scheduleReminders`,
+`phone|localNetwork`, `phone|showNotes`, `phone|pinnedNotes`, `phone|pinNote`, `phone|noteTarget`, `phone|showKeyboard`; plugin
 `self-update` xem [update-errlog.md](update-errlog.md).
 
 ## Giao diện
 
 | Khác biệt | Desktop | Điện thoại |
 |---|---|---|
-| Điều hướng | Thanh bên `thanh-ben` | Header + 4 tab dưới |
+| Điều hướng | Thanh bên `thanh-ben` | Header + 5 tab dưới |
 | Hộp thoại | Dialog giữa màn | Bottom sheet ([`BottomSheet.svelte`](../../../ui/src/mobile/BottomSheet.svelte)): chạm nền mờ hoặc Escape để đóng |
 | Ma trận việc | 4 ô + cột nhập nhanh, kéo thả chuột | 1 ô mỗi lần, vuốt, kéo chip |
 | Mở khoá nhật ký | Bấm "Mở khóa" | Tự mở ở số thứ 6 |

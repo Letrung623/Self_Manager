@@ -34,6 +34,7 @@ Preconditions:
   Result: the page moves to `Rà soát & chỉnh sửa · Lịch tạo ngày dd/mm/yyyy`. `[data-id=bang-su-kien]` reads `Sự kiện trong tuần 2` with two `Mạng máy tính` rows (Thứ 4 07:00–08:45, Thứ 5 09:50–11:35, room `G8.104`), each marked `kiểm tra lại giờ`.
   A yellow card reads `Một số dòng trong file chưa xếp được tự động (1):` with `Dòng 2: Đồ án cơ sở ngành (không có thứ hoặc tiết)`: the fixture has one row with no weekday or period, and it is skipped on purpose.
   The query `select t.name, count(e.id) as events, sum(e.needs_review) as review from timetable t left join event e on e.timetable_id=t.id and e.deleted_at is null where t.deleted_at is null group by t.id` returns `events: 2`, `review: 2`.
+- **Refuse.** Before a real import, drop a file named `x.html` the same way. Result: a toast that starts with `Chỉ nhận file .xlsx, .csv, .ics, .pdf`, and the page stays on the import step.
 - **Activate.** Click `[data-id=nut-xong-xem-lich]`.
   Result: `[data-id=luoi-lich-tuan]` shows both sessions. The review query now returns `events: 2`, `review: 0`: activating clears `needs_review` on every event.
   `verify.ps1 db "select json_extract(s.value,'$') = t.id as active from setting s join timetable t on t.deleted_at is null where s.id='active_timetable_id'"` returns `active: 1`.

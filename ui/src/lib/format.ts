@@ -1,4 +1,4 @@
-import type { Quadrant, SyncStatus } from './types';
+import type { Quadrant, SyncLogEntry, SyncStatus } from './types';
 
 export const WEEKDAY_NAMES = [
   'Thứ 2',
@@ -122,8 +122,31 @@ export function syncProblemText(problem: SyncStatus['problem']): string {
       return 'Hãy cập nhật app trên máy kia.';
     case 'clock_skew':
       return 'Đồng hồ hai máy lệch nhau quá 1 giờ. Hãy chỉnh lại giờ rồi đồng bộ sẽ tự chạy tiếp.';
+    case 'permission_needed':
+      return 'Điện thoại đang chặn app dùng mạng nội bộ. Bấm “Đồng bộ ngay” rồi chọn Cho phép. Nếu không thấy hỏi, hãy bật quyền “Thiết bị ở gần” cho Self Manager trong cài đặt điện thoại.';
+    case 'not_paired':
+      return 'Máy kia đã gỡ ghép đôi với máy này. Hãy bấm Gỡ ở đây rồi quét lại mã QR.';
+    case 'bad_data':
+      return 'Hai máy không đọc được dữ liệu của nhau. Hãy cập nhật app trên cả hai máy lên bản mới nhất.';
     default:
       return '';
+  }
+}
+
+export function syncLogText(entry: SyncLogEntry): string {
+  switch (entry.kind) {
+    case 'connected':
+      return 'Đã kết nối và đồng bộ';
+    case 'received':
+      return 'Đã nhận dữ liệu mới';
+    case 'disconnected':
+      return 'Mất kết nối';
+    case 'problem': {
+      const [problem, detail] = (entry.reason ?? '').split(/:(.*)/s);
+      if (detail === 'silent') return 'Máy kia ngừng trả lời';
+      const text = syncProblemText(problem as SyncStatus['problem']) || 'Có lỗi khi đồng bộ';
+      return detail ? `${text} (${detail})` : text;
+    }
   }
 }
 

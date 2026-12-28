@@ -29,4 +29,6 @@ Preconditions: a fresh instance, welcome closed, three tasks added.
 
 - A fresh instance has no copy: an empty database is not copied, and the next look is an hour later or at the next start.
 - A restore starts a new process, so `verify.ps1 stop` and `doctor` no longer know its pid. Attach again with `playwright-cli attach --cdp=http://127.0.0.1:9222 --session=a`, and stop the new pid yourself.
+- An app started by hand is unknown to `verify.ps1 stop` as well: note each pid and stop it yourself before `stop`.
+- `✕` and Escape decline the offer like `Hủy`.
 - The click on `Khôi phục` may not return, because the page goes away.

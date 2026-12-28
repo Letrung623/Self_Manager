@@ -3,7 +3,6 @@ import type { Quadrant } from '../lib/types';
 
 export type Board = Exclude<Quadrant, 'inbox'>;
 
-/** The core's default time of day for a due date. */
 export const DEFAULT_DUE_TIME = '21:00';
 
 export type MoveCheck = { ok: true; dueAt: number | undefined } | { ok: false; error: string };
@@ -49,8 +48,13 @@ export const BOARD_IDS: Record<Board, string> = {
 
 export const SWIPE_MIN_PX = 50;
 
+export function swipeStep(dx: number, dy: number): -1 | 0 | 1 {
+  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 1.5 * Math.abs(dy)) return 0;
+  return dx < 0 ? 1 : -1;
+}
+
 export function swipeBoard(current: Board, dx: number, dy: number): Board | null {
-  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 1.5 * Math.abs(dy)) return null;
-  const i = BOARDS.findIndex((b) => b.key === current) + (dx < 0 ? 1 : -1);
-  return BOARDS[i]?.key ?? null;
+  const step = swipeStep(dx, dy);
+  if (step === 0) return null;
+  return BOARDS[BOARDS.findIndex((b) => b.key === current) + step]?.key ?? null;
 }

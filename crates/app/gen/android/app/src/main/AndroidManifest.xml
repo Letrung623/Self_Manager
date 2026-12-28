@@ -8,7 +8,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- "Đồng bộ cả khi tắt màn hình": a foreground service holding wake and Wi-Fi locks. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -51,7 +52,6 @@
                 android:value="Keeps the encrypted local-network sync with the owner's paired computer running while the screen is off, when the owner turns it on in Settings." />
         </service>
 
-        <!-- Shows a reminder when its alarm rings, and sets the alarms again after a restart. -->
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false">
@@ -84,6 +84,35 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_matrix_small" />
         </receiver>
+
+        <receiver
+            android:name=".NoteListWidget"
+            android:exported="false"
+            android:label="@string/widget_note_list_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_note_list" />
+        </receiver>
+
+        <receiver
+            android:name=".NoteWidget"
+            android:exported="false"
+            android:label="@string/widget_note_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_note" />
+        </receiver>
+
+        <service
+            android:name=".NoteRowsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
 
         <provider
           android:name="androidx.core.content.FileProvider"

@@ -20,6 +20,7 @@ export const AREA_ICONS: Record<ThemeArea, string> = {
   roadmap: 'compass',
   goals: 'target',
   diary: 'notebook-pen',
+  notes: 'clipboard-list',
   settings: 'settings',
   more: 'ellipsis'
 };

@@ -1,5 +1,3 @@
-//! When to remind the owner of timetable events and task deadlines, and with which words.
-
 use serde::Serialize;
 use sqlx::{Sqlite, Transaction};
 
@@ -45,7 +43,6 @@ struct TaskRow {
     due_at: i64,
 }
 
-/// What reminders are made of. A kind the owner turned off is left empty.
 struct Source {
     events: Vec<EventRow>,
     event_lead_ms: i64,
@@ -125,7 +122,6 @@ fn due_label(due_ms: i64, shown_ms: i64, clock: &dyn Clock) -> String {
     }
 }
 
-/// Every mark in `(from_ms, to_ms]`, soonest first.
 fn marks<'a>(source: &'a Source, clock: &dyn Clock, from_ms: i64, to_ms: i64) -> Vec<Mark<'a>> {
     use chrono::Datelike;
     let mut out = Vec::new();

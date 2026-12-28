@@ -1,7 +1,7 @@
 # Phone shell
 
-The phone layout of the same app: a header, four bottom tabs (Actually Output, Pomodoro,
-Lịch, Thêm) and bottom sheets in place of dialogs. It is what Android shows. On
+The phone layout of the same app: a header, five bottom tabs (Actually Output, Pomodoro,
+Lịch, Ghi chú, Thêm) and bottom sheets in place of dialogs. It is what Android shows. On
 the desktop debug build it can be switched on for testing, so most of it can be
 driven without a phone.
 
@@ -10,12 +10,14 @@ driven without a phone.
 - `ph-shell` shows the phone frame and bottom tabs in place of the sidebar.
 - `ph-add` quick-adds a task on Actually Output; it waits in the `chờ xếp` chip row.
 - `ph-move` taps a waiting chip, picks a board and a due date in the sheet `Xếp vào ô nào?`.
-- `ph-swipe` swipes the board left or right to the next or previous board.
+- `ph-swipe` swipes the board left or right to the next or previous board; a left swipe on the last board opens Pomodoro.
 - `ph-drag` drags a waiting chip onto a board tab or the open board; Quan trọng and Không QT ask for a due date, Deadline and Nhờ người move at once.
 - `ph-task` opens `Chi tiết việc` from a row (`mo-viec-<id>`), moves it with `⋯` (`nut-chuyen-<id>`), and restores a done one (`nut-da-xong`, `nut-hoan-<id>`).
-- `ph-tabs` switches to Lịch, Thêm and Pomodoro.
+- `ph-order` drags `[data-id=tay-nam-<id>]` to reorder a board; `ph-delete` uses `s-xoa` in the move sheet or `nut-xoa-<id>` in the done list.
+- `ph-swipe-tabs` swipes outside the board to change tab (the mouse works); `ph-pull` pulls a sheet down to close it and needs real touches: CDP `Input.dispatchTouchEvent`, not the mouse.
+- `ph-tabs` switches to Lịch, Ghi chú, Thêm and Pomodoro; `chip-dem-pomo` in the header opens Pomodoro, and `nut-ve-them` leaves a page opened from Thêm.
 - `ph-diary-auto` unlocks the diary on the sixth PIN digit, with no `Mở khóa` press.
-- `ph-widget` (Android only) two home-screen widgets: `Actually Output · 4 ô` (4x2, all boards) and `Actually Output · từng ô` (2x2, one board, `‹` `›` cycle it).
+- `ph-widget` (Android only) two task widgets on the home screen (the note widgets are in [notes.md](./notes.md)): `Actually Output · 4 ô` (4x2, all boards) and `Actually Output · từng ô` (2x2, one board, `‹` `›` cycle it).
 - `ph-bg-sync` (Android only) `Đồng bộ cả khi tắt màn hình`, Thêm → Cài đặt → `[data-id=cd-cong-tac-dong-bo-nen]`, off by default. On, it runs the foreground service `SyncService` so sync keeps going with the screen off. Hidden on the desktop.
 - `ph-update` (Android only) self-updates from the latest GitHub release; Thêm → Cài đặt → `[data-id=cd-cong-tac-cap-nhat]`. The Windows app updates differently, see [app-update.md](./app-update.md).
 
@@ -51,7 +53,8 @@ Preconditions:
   Dropped on `tab-o-quan-trong` or `tab-o-khong-qt` instead, the sheet `Xếp vào ô nào?` opens with that board pressed and `21:00`; nothing moves until `s-luu`.
 - **Task row.** Under `tab-o-nho`, click `[data-id=mo-viec-<id>]`: `[data-id=sheet-chi-tiet-viec]` opens and Escape closes it. Click `[data-id=nut-chuyen-<id>]`, then `s-o-deadline` and `s-luu` (no date needed). Under `tab-o-deadline`, click `[data-id=nut-xong-<id>]`, `[data-id=nut-da-xong]`, then `[data-id=nut-hoan-<id>]`.
   Result: the row has `quadrant: "deadline"` and `completed_at: null` again.
-- **Tabs.** Click `tab-lich`, `tab-them`, `tab-pomodoro`. Each shows `[data-id=trang-lich]`, `trang-them`, `trang-pomodoro`.
+- **Edit.** Click `[data-id=mo-viec-<id>]`, fill `[data-id=ct-ghi-chu]` and click `[data-id=ct-luu]`. The sheet closes and the row has the note.
+- **Tabs.** Click `tab-lich`, `tab-ghi-chu`, `tab-them`, `tab-pomodoro`. Each shows `[data-id=trang-lich]`, `khung-ghi-chu`, `trang-them`, `trang-pomodoro`.
 - **Diary on the sixth digit.** Needs a fresh instance, and the first 60 seconds after `start` or the window in front (see the Diary gotchas). Set the PIN on the desktop layout, lock, then switch to the phone layout. Open `tab-them` → `di-nhat-ky` and click `[data-id=phim-1]` … `phim-6`.
   Result: `[data-id=o-viet-nhat-ky]` appears with no `nut-mo-khoa` click.
 - **Proof.** Snapshot `[data-id=trang-hom-nay]` into `target/verify-evidence/phone-shell/` and save the `task` row.
@@ -92,11 +95,11 @@ Native screens: read them with `adb exec-out uiautomator dump /dev/tty` and tap 
 
 ### Pairing the emulator with a desktop instance
 
-The emulator cannot reach the desktop's LAN address (Android 17 blocks local-network access), and a QR code on the desktop screen cannot be scanned. Pairing is only a precondition here, so it goes through `adb reverse` and the app's own `pair_accept`:
+A QR code on the desktop screen cannot be scanned by the emulator, so pairing goes through the app's own `pair_accept`. Android 17 also blocks LAN addresses until the nearby-devices permission is allowed: on the phone press `[data-id=cd-quet-qr]` or, when already paired, `[data-id=cd-dong-bo-ngay]`, and tap Allow in the system dialog (`uiautomator dump`, `permission_allow_button`):
 
 1. `verify.ps1 start`, close the welcome dialog, Settings → `cd-hien-qr`.
 2. Decode the code in the desktop page: `playwright-cli -s=a run-code` with a function that serialises `[data-id=o-ma-qr-lon] svg` to an image and passes it to `readQr` from `/src/lib/qr.ts`. The result is the JSON payload with `port`.
-3. `adb reverse tcp:<port> tcp:<port>` and replace `addresses` with `["127.0.0.1"]`.
+3. Keep the payload as it is: with the permission the emulator reaches the desktop's LAN address. Without it, use `adb reverse tcp:<port> tcp:<port>` and replace `addresses` with `["127.0.0.1"]`.
 4. On the phone session: `eval "window.__TAURI_INTERNALS__.invoke('pair_accept',{input:{qr:<payload string>}})"`. Result: `state: paired`; the phone's tasks appear in the desktop `task` table.
 
 Read the phone database with `adb exec-out run-as app.selfmanager.android cat selfmanager.db` and `selfmanager.db-wal` into one folder and open it with Python `sqlite3` (debug builds only).

@@ -20,6 +20,7 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed, at le
 
 - **Refuse.** Click `[data-id=cd-xuat-sao-luu]`, fill `#bk-p1` and `#bk-p2` with `ngan`, click `[data-id=o-xuat-sao-luu] button.nut`.
   Result: `Mật khẩu sao lưu cần ít nhất 8 ký tự`, and nothing is saved.
+- **Mismatch.** Fill `#bk-p1` with `matkhau123` and `#bk-p2` with `matkhau124`, then click `Lưu`. Result: `Hai lần nhập mật khẩu không khớp`.
 - **Save.** Fill both with `matkhau123` and click `Lưu` again.
   Result: the dialog closes, the toast reads `Đã lưu vào thư mục Downloads: <file>`, and that file is in `<data folder>/Downloads` (a debug instance never writes to the real Downloads).
 - **Restore.** Only on Android, see below: on Windows the file is picked in a native dialog.
@@ -35,4 +36,5 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed, at le
 
 - Saving takes about a second (the password is stretched on purpose); wait for the dialog to close.
 - A diary without a recovery code adds a warning to the toast.
+- An AI app can ask for a save or a restore; see [ai-apps.md](./ai-apps.md).
 - The automatic copies are another feature: [Data copies](./data-copies.md).

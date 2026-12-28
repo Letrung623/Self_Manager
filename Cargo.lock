@@ -4269,6 +4269,7 @@ name = "self_manager_app"
 version = "0.1.0"
 dependencies = [
  "android-native-keyring-store",
+ "base64 0.23.1",
  "chrono",
  "if-addrs 0.16.0",
  "image",

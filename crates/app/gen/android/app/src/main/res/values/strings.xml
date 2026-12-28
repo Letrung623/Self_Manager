@@ -5,4 +5,9 @@
     <string name="widget_large_description">"Việc hôm nay ở cả bốn ô"</string>
     <string name="widget_small_name">"Actually Output · từng ô"</string>
     <string name="widget_small_description">"Một ô mỗi lần, bấm ‹ › để đổi ô"</string>
+    <string name="widget_note_list_name">"Ghi chú · danh sách"</string>
+    <string name="widget_note_list_description">"Các ghi chú mới nhất, bấm ＋ để viết trang mới"</string>
+    <string name="widget_note_name">"Ghi chú · một trang"</string>
+    <string name="widget_note_description">"Nội dung của một ghi chú"</string>
+    <string name="widget_note_add">"Ghi chú mới"</string>
 </resources>

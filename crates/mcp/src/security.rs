@@ -80,7 +80,6 @@ pub fn owner_only_sddl(sid: &str) -> String {
     format!("D:P(A;;GA;;;{sid})")
 }
 
-/// A self-relative security descriptor allocated by the system.
 pub struct OwnerOnly {
     descriptor: PSECURITY_DESCRIPTOR,
 }
@@ -202,7 +201,6 @@ pub fn file_dacl(path: &Path) -> std::io::Result<String> {
     unsafe { dacl_text(descriptor) }
 }
 
-/// The DACL of an open kernel object (such as a pipe) as SDDL.
 pub fn handle_dacl(handle: HANDLE) -> std::io::Result<String> {
     let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
     let rc = unsafe {

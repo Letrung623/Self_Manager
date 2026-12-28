@@ -25,7 +25,6 @@ use super::{Ui, Server, Session};
 pub const MAX_CONNECTIONS: usize = 8;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
-/// Requests per second one connection may send; more are slowed down, not refused.
 const RATE_PER_SECOND: u32 = 20;
 
 struct Running {
@@ -38,7 +37,6 @@ pub struct McpHost {
     data_dir: PathBuf,
     server: Arc<Server>,
     running: tokio::sync::Mutex<Option<Running>>,
-    /// Token of the file this process wrote, so exit can remove it without async.
     written: Mutex<Option<String>>,
 }
 
@@ -68,8 +66,6 @@ impl McpHost {
         self.running.lock().await.is_some()
     }
 
-    /// Opens a new pipe with a new token. A running one is closed first: every bridge holding
-    /// the old token is cut off.
     pub async fn start(&self) -> AppResult<()> {
         let mut running = self.running.lock().await;
         if let Some(old) = running.take() {
@@ -124,7 +120,6 @@ impl McpHost {
 }
 
 async fn stopped(stop: &mut watch::Receiver<bool>) {
-    // A dropped sender also means stop.
     let _ = stop.wait_for(|s| *s).await;
 }
 
@@ -185,7 +180,6 @@ async fn serve(
     };
     let Ok(Ok(Ok(Some(line)))) = hello else { return };
     let Ok(hello) = serde_json::from_str::<Hello>(&line) else { return };
-    // A wrong token gets no answer at all.
     if !wire::same_token(&hello.token, &token) {
         return;
     }

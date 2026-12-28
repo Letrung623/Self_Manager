@@ -9,6 +9,7 @@ pub mod errlog;
 pub mod error;
 pub mod goals;
 pub mod import;
+pub mod notes;
 pub mod penalties;
 pub mod platform;
 pub mod pomodoro;

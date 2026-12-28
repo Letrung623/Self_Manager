@@ -44,6 +44,7 @@ Mọi file mô tả **code bản 0.3.0**. Code là sự thật: thấy tài li�
 | [roadmap.md](spec/features/roadmap.md) | `BR-RM` | Lộ trình dài hạn tự xếp vào khoảng trống, quỹ giờ tuần |
 | [goals.md](spec/features/goals.md) | `BR-GOAL` | Cây mục tiêu năm → 3 tháng → tuần, tiến độ |
 | [diary.md](spec/features/diary.md) | `BR-DIA` | Nhật ký PIN 6 số, mã hoá, mã khôi phục, tự khoá 60 s |
+| [notes.md](spec/features/notes.md) | `BR-NOTE` | Ghi chú Markdown, tự lưu, giữ cả hai bản khi sửa ở hai máy, thư mục `.md` hai chiều trên laptop |
 | [sync-pairing.md](spec/features/sync-pairing.md) | `BR-SYN` | Ghép máy bằng QR, đồng bộ LAN, thu hồi |
 | [sync-protocol.md](spec/features/sync-protocol.md) | (xem file chính) | Chi tiết giao thức: QR, TLS, mDNS, HLC, merge |
 | [backup.md](spec/features/backup.md) | `BR-BAK` | File `.smbackup` mã hoá, khôi phục bằng gộp |

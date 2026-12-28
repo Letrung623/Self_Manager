@@ -53,6 +53,7 @@ Preconditions:
 
 ## Gotchas
 
+- Off stops the automatic check and the notice, not `Kiểm tra ngay`, which still downloads a newer version.
 - A normal debug build has no `[data-id=cd-cap-nhat]` section and never checks: debug builds update only from `http://127.0.0.1:`.
 - `upd-install` cannot be proven on this instance. It needs an installer with its own product name, identifier and update key, so that it cannot touch the installed app.
 - The app also saves a copy of its data before installing; see [data-copies.md](./data-copies.md).

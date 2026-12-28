@@ -160,6 +160,9 @@ pub enum SyncProblem {
     PeerUnreachable,
     VersionMismatch,
     ClockSkew,
+    PermissionNeeded,
+    NotPaired,
+    BadData,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

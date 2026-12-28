@@ -1,0 +1,412 @@
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
+import { markdown } from '@codemirror/lang-markdown';
+import { indentUnit, syntaxTree } from '@codemirror/language';
+import {
+  Annotation,
+  EditorSelection,
+  EditorState,
+  type Extension,
+  type Range,
+  type StateCommand,
+  type TransactionSpec
+} from '@codemirror/state';
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  keymap,
+  placeholder,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType
+} from '@codemirror/view';
+import { Strikethrough, TaskList } from '@lezer/markdown';
+import { fillMissing, htmlWithImages, imageIdOf, imageLink, imagePicture, onAndroid } from './noteImages';
+
+const LINE_START = /^(\s*)(#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\](?:\s+|$))?)?/;
+const TASK = /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\](?:\s|$)/;
+const BULLET = /^\s*[-*+]\s+/;
+
+function changeLineStarts(state: EditorState, next: (texts: string[]) => string): TransactionSpec {
+  const numbers = new Set<number>();
+  for (const r of state.selection.ranges) {
+    const last = state.doc.lineAt(r.to).number;
+    for (let n = state.doc.lineAt(r.from).number; n <= last; n++) numbers.add(n);
+  }
+  const all = [...numbers].map((n) => state.doc.line(n));
+  const filled = all.filter((l) => l.text.trim());
+  const lines = filled.length ? filled : all.slice(0, 1);
+  const start = next(lines.map((l) => l.text));
+  const changes = state.changes(
+    lines.map((l) => {
+      const [whole, indent] = LINE_START.exec(l.text)!;
+      return { from: l.from + indent.length, to: l.from + whole.length, insert: start };
+    })
+  );
+  return { changes, selection: state.selection.map(changes, 1), scrollIntoView: true, userEvent: 'input' };
+}
+
+const lineCommand =
+  (next: (texts: string[]) => string): StateCommand =>
+  ({ state, dispatch }) => {
+    dispatch(state.update(changeLineStarts(state, next)));
+    return true;
+  };
+
+export const toggleTask = lineCommand((texts) => (texts.every((t) => TASK.test(t)) ? '' : '- [ ] '));
+
+export const toggleList = lineCommand((texts) =>
+  texts.every((t) => BULLET.test(t) && !TASK.test(t)) ? '' : '- '
+);
+
+export const cycleHeading = lineCommand(([first]) => {
+  const level = /^\s*(#{1,6})\s/.exec(first)?.[1].length ?? 0;
+  return level >= 3 ? '' : `${'#'.repeat(level + 1)} `;
+});
+
+export const toggleBold: StateCommand = ({ state, dispatch }) => {
+  const spec = state.changeByRange((range) => {
+    const { from, to } = range.empty ? (state.wordAt(range.head) ?? range) : range;
+    const around = state.sliceDoc(Math.max(0, from - 2), from) === '**' && state.sliceDoc(to, to + 2) === '**';
+    if (around) {
+      return {
+        changes: [
+          { from: from - 2, to: from },
+          { from: to, to: to + 2 }
+        ],
+        range: EditorSelection.range(range.anchor - 2, range.head - 2)
+      };
+    }
+    const text = state.sliceDoc(from, to);
+    if (text.length > 4 && text.startsWith('**') && text.endsWith('**')) {
+      return { changes: { from, to, insert: text.slice(2, -2) }, range: EditorSelection.range(from, to - 4) };
+    }
+    return {
+      changes: [
+        { from, insert: '**' },
+        { from: to, insert: '**' }
+      ],
+      range: EditorSelection.range(range.anchor + 2, range.head + 2)
+    };
+  });
+  dispatch(state.update(spec, { scrollIntoView: true, userEvent: 'input' }));
+  return true;
+};
+
+export function toggleTaskAt(state: EditorState, pos: number): TransactionSpec | null {
+  const line = state.doc.lineAt(pos);
+  const mark = /\[[ xX]\]/.exec(line.text.slice(pos - line.from));
+  if (!mark) return null;
+  const at = pos + mark.index + 1;
+  return {
+    changes: { from: at, to: at + 1, insert: mark[0] === '[ ]' ? 'x' : ' ' },
+    userEvent: 'input'
+  };
+}
+
+class TaskBox extends WidgetType {
+  constructor(readonly done: boolean) {
+    super();
+  }
+
+  eq(other: TaskBox) {
+    return other.done === this.done;
+  }
+
+  toDOM(view: EditorView) {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'o-tick nd-o';
+    box.checked = this.done;
+    box.setAttribute('aria-label', 'Đã xong');
+    box.addEventListener('mousedown', (e) => e.preventDefault());
+    box.addEventListener('click', (e) => {
+      e.preventDefault();
+      const spec = toggleTaskAt(view.state, view.posAtDOM(box));
+      if (spec) view.dispatch(spec);
+    });
+    return box;
+  }
+}
+
+class Bullet extends WidgetType {
+  eq() {
+    return true;
+  }
+
+  toDOM() {
+    const dot = document.createElement('span');
+    dot.className = 'nd-cham';
+    dot.textContent = '•';
+    return dot;
+  }
+}
+
+class Picture extends WidgetType {
+  constructor(readonly id: string) {
+    super();
+  }
+
+  eq(other: Picture) {
+    return other.id === this.id;
+  }
+
+  toDOM() {
+    return imagePicture(this.id);
+  }
+
+  ignoreEvent(e: Event) {
+    return e.type !== 'mousedown';
+  }
+}
+
+const HIDE = Decoration.replace({});
+const DOT = Decoration.replace({ widget: new Bullet() });
+const BOXES = [false, true].map((done) => Decoration.replace({ widget: new TaskBox(done) }));
+const INLINE: Record<string, Decoration> = {
+  StrongEmphasis: Decoration.mark({ class: 'nd-dam' }),
+  Emphasis: Decoration.mark({ class: 'nd-nghieng' }),
+  Strikethrough: Decoration.mark({ class: 'nd-gach' }),
+  InlineCode: Decoration.mark({ class: 'nd-ma' }),
+  Link: Decoration.mark({ class: 'nd-link' })
+};
+const INLINE_MARKS = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark']);
+
+export function liveMarks(
+  state: EditorState,
+  ranges: readonly { from: number; to: number }[],
+  focused: boolean
+): { shown: DecorationSet; boxes: DecorationSet } {
+  const shown: Range<Decoration>[] = [];
+  const boxes: Range<Decoration>[] = [];
+  const touched = (from: number, to: number) =>
+    focused && state.selection.ranges.some((r) => r.from <= to && r.to >= from);
+  const lineTouched = (pos: number) => {
+    const line = state.doc.lineAt(pos);
+    return touched(line.from, line.to);
+  };
+  const eachLine = (from: number, to: number, cls: string) => {
+    const deco = Decoration.line({ class: cls });
+    const last = state.doc.lineAt(to).number;
+    for (let n = state.doc.lineAt(from).number; n <= last; n++) shown.push(deco.range(state.doc.line(n).from));
+  };
+  const withSpace = (to: number) => (state.sliceDoc(to, to + 1) === ' ' ? to + 1 : to);
+
+  for (const { from, to } of ranges) {
+    syntaxTree(state).iterate({
+      from,
+      to,
+      enter: ({ name, from, to, node }) => {
+        const heading = /^ATXHeading(\d)$/.exec(name);
+        if (heading) return eachLine(from, from, `nd-h${heading[1]}`);
+        if (name === 'HeaderMark' || name === 'QuoteMark') {
+          if (!lineTouched(from)) shown.push(HIDE.range(from, withSpace(to)));
+          return;
+        }
+        if (name === 'Image') {
+          const id = imageIdOf(state.sliceDoc(from, to));
+          if (!id) return;
+          const picture = Decoration.replace({ widget: new Picture(id) }).range(from, to);
+          shown.push(picture);
+          boxes.push(picture);
+          return false;
+        }
+        if (name === 'Blockquote') return eachLine(from, to, 'nd-trich');
+        if (name === 'FencedCode') {
+          eachLine(from, to, 'nd-khoi-ma');
+          return false;
+        }
+        if (name === 'HorizontalRule') {
+          if (!lineTouched(from)) {
+            eachLine(from, from, 'nd-ke');
+            shown.push(HIDE.range(from, to));
+          }
+          return;
+        }
+        if (INLINE[name]) {
+          shown.push(INLINE[name].range(from, to));
+          return;
+        }
+        if (INLINE_MARKS.has(name) && node.parent && !touched(node.parent.from, node.parent.to)) {
+          shown.push(HIDE.range(from, to));
+          return;
+        }
+        if (name !== 'ListMark') return;
+        const marker = node.parent?.getChild('Task')?.getChild('TaskMarker');
+        const bullet = node.parent?.parent?.name === 'BulletList';
+        if (marker) {
+          const done = state.sliceDoc(marker.from, marker.to) !== '[ ]';
+          const box = BOXES[done ? 1 : 0].range(bullet ? from : marker.from, marker.to);
+          shown.push(box);
+          boxes.push(box);
+          eachLine(from, from, done ? 'nd-viec nd-xong' : 'nd-viec');
+        } else if (bullet && !touched(from, to)) {
+          shown.push(DOT.range(from, to));
+        }
+      }
+    });
+  }
+  return { shown: Decoration.set(shown, true), boxes: Decoration.set(boxes, true) };
+}
+
+const livePreview = ViewPlugin.fromClass(
+  class {
+    marks: ReturnType<typeof liveMarks>;
+
+    constructor(view: EditorView) {
+      this.marks = liveMarks(view.state, view.visibleRanges, view.hasFocus);
+    }
+
+    update(u: ViewUpdate) {
+      const parsed = syntaxTree(u.startState) !== syntaxTree(u.state);
+      if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || parsed) {
+        this.marks = liveMarks(u.state, u.view.visibleRanges, u.view.hasFocus);
+      }
+    }
+  },
+  {
+    decorations: (p) => p.marks.shown,
+    provide: (plugin) => EditorView.atomicRanges.of((view) => view.plugin(plugin)?.marks.boxes ?? Decoration.none)
+  }
+);
+
+const inList = (state: EditorState) => LINE_START.exec(state.doc.lineAt(state.selection.main.head).text)?.[2] !== undefined;
+
+const imagesOf = (data: DataTransfer | null) => [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+
+function copyWithImages(e: ClipboardEvent, view: EditorView): boolean {
+  const { from, to, empty } = view.state.selection.main;
+  const text = view.state.sliceDoc(from, to);
+  const html = empty ? null : htmlWithImages(text);
+  if (!html || !e.clipboardData) return false;
+  e.preventDefault();
+  e.clipboardData.setData('text/plain', text);
+  e.clipboardData.setData('text/html', html);
+  if (e.type === 'cut') view.dispatch(view.state.replaceSelection(''), { userEvent: 'delete.cut' });
+  return true;
+}
+
+const External = Annotation.define<boolean>();
+
+export const noteLanguage: Extension = markdown({
+  extensions: [
+    Strikethrough,
+    TaskList,
+    { remove: ['SetextHeading', 'IndentedCode', 'HTMLBlock', 'HTMLTag'] }
+  ],
+  completeHTMLTags: false,
+  pasteURLAsLink: false
+});
+
+export function createNoteEditor(options: { parent: HTMLElement; doc: string; onEdit: (text: string) => void; onImages: (files: Blob[]) => void; onHiddenPaste: () => void }) {
+  const view = new EditorView({
+    parent: options.parent,
+    state: EditorState.create({
+      doc: options.doc,
+      extensions: [
+        history(),
+        noteLanguage,
+        indentUnit.of('\t'),
+        livePreview,
+        EditorView.lineWrapping,
+        placeholder('Viết gì đó… Gõ “# ” để có tiêu đề, “- [ ] ” để có ô tick'),
+        EditorView.contentAttributes.of({
+          'aria-label': 'Nội dung ghi chú',
+          'data-id': 'gc-noi-dung',
+          autocapitalize: 'sentences'
+        }),
+        EditorView.domEventHandlers({
+          copy: copyWithImages,
+          cut: copyWithImages,
+          paste(e) {
+            const files = imagesOf(e.clipboardData);
+            const text = e.clipboardData?.getData('text/plain').trim() ?? '';
+            const hidden = onAndroid() && (!text || text.startsWith('content://'));
+            if (!hidden && (!files.length || text)) return false;
+            e.preventDefault();
+            if (hidden) options.onHiddenPaste();
+            else options.onImages(files);
+            return true;
+          },
+          drop(e, view) {
+            const files = imagesOf(e.dataTransfer);
+            if (!files.length) return false;
+            e.preventDefault();
+            const at = view.posAtCoords({ x: e.clientX, y: e.clientY });
+            if (at !== null) view.dispatch({ selection: { anchor: at } });
+            options.onImages(files);
+            return true;
+          }
+        }),
+        keymap.of([
+          { key: 'Mod-b', run: toggleBold },
+          { key: 'Tab', run: (v) => inList(v.state) && indentMore(v), shift: (v) => inList(v.state) && indentLess(v) },
+          ...historyKeymap,
+          ...defaultKeymap
+        ]),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged && !u.transactions.some((t) => t.annotation(External))) options.onEdit(u.state.doc.toString());
+        })
+      ]
+    })
+  });
+
+  const showCursor = () => {
+    if (!view.hasFocus) return;
+    view.dispatch({
+      effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'nearest', yMargin: 70 })
+    });
+  };
+  let justInserted = false;
+  view.dom.addEventListener(
+    'load',
+    () => {
+      view.requestMeasure();
+      if (justInserted) showCursor();
+      justInserted = false;
+    },
+    true
+  );
+
+  return {
+    view,
+    run(command: StateCommand) {
+      command(view);
+      view.focus();
+    },
+    insertImage(name: string) {
+      const { from, to } = view.state.selection.main;
+      const before = view.state.doc.lineAt(from);
+      const lead = view.state.sliceDoc(before.from, from).trim() ? '\n' : '';
+      justInserted = true;
+      const insert = `${lead}${imageLink(name)}\n`;
+      view.dispatch({
+        changes: { from, to, insert },
+        selection: { anchor: from + insert.length },
+        scrollIntoView: true,
+        userEvent: 'input.paste'
+      });
+    },
+    fillMissing: () => fillMissing(view.dom),
+    showCursor,
+    replace(text: string) {
+      const old = view.state.doc.toString();
+      if (old === text) return;
+      let start = 0;
+      while (start < Math.min(old.length, text.length) && old[start] === text[start]) start++;
+      let tail = 0;
+      while (
+        tail < Math.min(old.length, text.length) - start &&
+        old[old.length - 1 - tail] === text[text.length - 1 - tail]
+      ) {
+        tail++;
+      }
+      view.dispatch({
+        changes: { from: start, to: old.length - tail, insert: text.slice(start, text.length - tail) },
+        annotations: External.of(true)
+      });
+    }
+  };
+}
+
+export type NoteEditor = ReturnType<typeof createNoteEditor>;

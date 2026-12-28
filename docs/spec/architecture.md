@@ -67,6 +67,10 @@ flowchart LR
 | [`copies.rs`](../../crates/app/src/copies.rs) | Chỗ lưu và lịch lưu bản sao dữ liệu, khôi phục rồi mở lại app; luật nằm ở `crates/core/src/copies.rs`. Xem [data-copies.md](features/data-copies.md) |
 | [`update.rs`](../../crates/app/src/update.rs) | Tự cập nhật từ GitHub Releases; phần `android` gọi `SelfUpdatePlugin`, [`update/windows.rs`](../../crates/app/src/update/windows.rs) dùng `tauri-plugin-updater` |
 | [`backup_files.rs`](../../crates/app/src/backup_files.rs) | Lưu bản dự phòng vào Downloads, đọc file người dùng chọn (kể cả `content://`) |
+| [`note_windows.rs`](../../crates/app/src/note_windows.rs) | **Chỉ Windows.** Cửa sổ ghi chú nổi (nhãn `note-<id>`, quyền ở `capabilities/note-window.json`): mở, ghim, nhớ chỗ, mở lại cùng app |
+| [`note_folder.rs`](../../crates/app/src/note_folder.rs) | **Chỉ Windows.** Luồng riêng nhìn thư mục lưu mỗi 2 giây và sau mỗi lần ghi chú đổi, đưa file vào Thùng rác; luật nằm ở `crates/core/src/notes/folder.rs` |
+| [`note_widgets.rs`](../../crates/app/src/note_widgets.rs) | Đổi ghi chú thành dữ liệu cho widget Android: danh sách, từng dòng không có ký hiệu Markdown |
+| [`note_images.rs`](../../crates/app/src/note_images.rs) | Lưu, copy ảnh trong ghi chú và đọc ảnh từ clipboard Android |
 | [`errors.rs`](../../crates/app/src/errors.rs) | Panic hook ghi nhật ký lỗi, dựng và ghi báo cáo lỗi (kể cả URI `content://` trên Android) |
 | [`mcp/`](../../crates/app/src/mcp/) | **Chỉ Windows.** `mod.rs` (JSON-RPC của MCP, gọi tool), `tools.rs` (danh sách tool cố định → `CoreService`), `host.rs` (named pipe, token, giới hạn), `window.rs` (toast, hộp thoại "nhờ"), `connect.rs` (ghi cấu hình app AI), `autoconnect.rs` (tự quét và kết nối). Xem [mcp.md](features/mcp.md) |
 
@@ -85,7 +89,7 @@ Không phụ thuộc `crates/core` hay Tauri.
 - [`Root.svelte`](../../ui/src/Root.svelte) hỏi `app.state` (thử lại tối đa 20 lần, mỗi lần 100 ms,
   vì Android release có thể gọi trước khi core sẵn sàng) rồi chọn vỏ bằng
   [`chooseShell`](../../ui/src/lib/shell.ts): `platform = "android"` → `mobile/MobileApp.svelte`,
-  còn lại → `App.svelte` (desktop, 7 trang trong `pages/`). Bản dev có thể ép vỏ mobile bằng
+  còn lại → `App.svelte` (desktop, 8 trang trong `pages/`); địa chỉ có `?note=<id>` → `NoteWindow.svelte` (cửa sổ ghi chú nổi). Bản dev có thể ép vỏ mobile bằng
   `localStorage["sm-mobile"] = "1"`.
 - [`lib/api.ts`](../../ui/src/lib/api.ts) là file duy nhất gọi `invoke`. Xem [commands.md](commands.md).
 - [`lib/types.ts`](../../ui/src/lib/types.ts) là kiểu TypeScript **viết tay**, không import từ
@@ -98,10 +102,11 @@ Nằm trong `crates/app/gen/android/app/src/main/java/app/selfmanager/android/`:
 | File | Vai trò |
 |---|---|
 | `MainActivity.kt` | `TauriActivity`, bật edge-to-edge; `SystemBars` đặt màu biểu tượng thanh hệ thống theo giao diện |
-| `PhonePlugin.kt` | Plugin `phone`: `showWidget` (lưu snapshot JSON cho widget), `systemBars` (nền trang tối hay sáng), `backgroundSync` (bật/tắt `SyncService`), `scheduleReminders` |
+| `PhonePlugin.kt` | Plugin `phone`: `showWidget` (lưu snapshot JSON cho widget), `systemBars` (nền trang tối hay sáng), `backgroundSync` (bật/tắt `SyncService`), `scheduleReminders`, `showNotes` / `pinnedNotes` / `pinNote` / `noteTarget` / `showKeyboard` (widget ghi chú) |
 | `Reminders.kt` | Giữ danh sách nhắc do core tính, hẹn bằng `AlarmManager`, hiện thông báo khi tới mốc và hẹn lại sau khi khởi động lại máy |
 | `SyncService.kt` | Foreground service giữ wake lock và Wi-Fi lock để vòng sync Rust sống khi tắt màn hình; không tự làm việc gì, `START_NOT_STICKY` |
 | `MatrixWidget.kt` | Hai widget màn hình chính (`MatrixWidgetLarge`, `MatrixWidgetSmall`) vẽ từ snapshot trong SharedPreferences |
+| `NoteWidgets.kt` | Widget ghi chú: `NoteListWidget`, `NoteWidget`, dòng cuộn được gửi kèm widget (Android 12+) hoặc qua `NoteRowsService` (cũ hơn); `NoteTarget` giữ ghi chú mà widget muốn mở |
 | `SelfUpdatePlugin.kt` | Plugin `self-update`: `canInstall`, `requestInstallPermission`, `unmetered`, `install` |
 
 ## Luồng một lệnh
@@ -219,7 +224,7 @@ không cửa sổ nào của app nằm trước mặt (`in_front`, theo `GetFore
   `penalty_created` nếu có. Cũng chạy lúc mở app và sau mỗi lần gộp dữ liệu sync
   (`after_merge`, kèm huỷ phạt oan `void_unearned_penalties`).
 - **Sync**: `SyncEngine` có `accept_loop` (nghe TLS) và `dial_loop` (gọi máy khác mỗi 5 s), ping
-  15 s, coi mất kết nối sau 45 s im lặng; mDNS chạy trên một thread riêng. Chi tiết ở
+  5 s, coi mất kết nối sau 20 s im lặng (45 s với bản cũ); mDNS chạy trên một thread riêng. Chi tiết ở
   `features/sync-pairing.md`.
 - **Android**: `watch_widget` gộp các sự kiện `data_changed`, `day_changed`, `timer_phase_ended`,
   đợi 500 ms rồi đẩy snapshot mới sang widget. `watch_reminders` làm tương tự với danh sách nhắc.

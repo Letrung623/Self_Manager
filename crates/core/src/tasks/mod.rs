@@ -7,7 +7,9 @@ use crate::error::{AppError, AppResult};
 use crate::penalties::{self, Penalty, PenaltyKind};
 use crate::platform::Platform;
 use crate::settings::{self, deserialize_double_option};
-use crate::util::{clean_optional_text, clean_required_text, position_after, position_between};
+use crate::util::{
+    clean_optional_text, clean_required_text, position_after, position_between, positions_for_insert,
+};
 
 pub const THREE_DAYS_MS: i64 = 72 * 3600 * 1000;
 
@@ -184,7 +186,7 @@ async fn next_position_in_quadrant(
     match after_id {
         None => {
             if let Some((_, first_pos)) = rows.first() {
-                Ok(position_between(None, Some(first_pos)))
+                Ok(position_between(None, Some(first_pos)).unwrap_or_else(|| position_after(None)))
             } else {
                 Ok(position_after(None))
             }
@@ -193,7 +195,7 @@ async fn next_position_in_quadrant(
             if let Some(idx) = rows.iter().position(|(id, _)| id == target_id) {
                 let prev = Some(rows[idx].1.as_str());
                 let next = rows.get(idx + 1).map(|(_, p)| p.as_str());
-                Ok(position_between(prev, next))
+                Ok(position_between(prev, next).unwrap_or_else(|| position_after(prev)))
             } else {
                 let last = rows.last().map(|(_, p)| p.as_str());
                 Ok(position_after(last))
@@ -466,6 +468,66 @@ pub async fn move_task(
     let new_penalties = evaluate_rules(tx, plat).await?;
     let updated = fetch_task_row(tx, id).await?.unwrap();
     Ok((row_to_task(&updated, now_ms), new_penalties))
+}
+
+pub async fn reorder(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+    after_id: Option<&str>,
+    plat: &Platform,
+) -> AppResult<Task> {
+    let row = fetch_task_row(tx, id)
+        .await?
+        .ok_or_else(|| AppError::not_found("Không tìm thấy việc này", "task_not_found"))?;
+    if row.11.is_some() {
+        return Err(AppError::conflict(
+            "Việc đã xong, hãy dùng Hoàn lại để đưa về bảng",
+            "task_already_completed",
+        ));
+    }
+
+    let mut rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT id, position, versions FROM task
+         WHERE deleted_at IS NULL AND completed_at IS NULL AND quadrant = ? AND id <> ?
+         ORDER BY position ASC, id ASC",
+    )
+    .bind(&row.2)
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let at = match after_id {
+        None => 0,
+        Some(after) => {
+            rows.iter().position(|(other, _, _)| other == after).ok_or_else(|| {
+                AppError::not_found("Không tìm thấy vị trí đích", "after_task_not_found")
+            })? + 1
+        }
+    };
+    let others: Vec<&str> = rows.iter().map(|(_, pos, _)| pos.as_str()).collect();
+    let placed = positions_for_insert(&others, at);
+    rows.insert(at, (id.to_string(), row.10.clone(), row.15.clone()));
+
+    let now_ms = plat.clock.now_ms();
+    let dev_id = device_id(tx).await?;
+    for (i, pos) in placed {
+        let (task_id, _, versions) = &rows[i];
+        let seq = next_local_seq(tx).await?;
+        let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
+        sqlx::query(
+            "UPDATE task SET position = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
+        )
+        .bind(pos)
+        .bind(now_ms)
+        .bind(&dev_id)
+        .bind(update_stamp_map(versions, &["position"], &stamp))
+        .bind(seq)
+        .bind(task_id)
+        .execute(&mut **tx)
+        .await?;
+    }
+
+    let updated = fetch_task_row(tx, id).await?.unwrap();
+    Ok(row_to_task(&updated, now_ms))
 }
 
 pub async fn complete(

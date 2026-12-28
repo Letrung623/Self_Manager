@@ -25,7 +25,6 @@ const KEEP_VERSIONS: i64 = 10;
 const MAX_IMAGES: usize = 12;
 const MAX_IMAGES_ASKED: usize = 4;
 const MAX_WISH: usize = 1000;
-/// The first answer and two corrections.
 const TRIES: usize = 3;
 const FILE_KEY: &str = "self_manager_theme";
 const MAX_FILE: usize = 16 * 1024 * 1024;
@@ -62,7 +61,6 @@ pub struct Version {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ThemeState {
-    /// None: the app's own look.
     pub look: Option<Look>,
     pub versions: Vec<Version>,
 }
@@ -301,7 +299,6 @@ impl CoreService {
         Ok(image)
     }
 
-    /// Themes that used the picture simply go without it.
     pub async fn theme_image_delete(&self, id: &str) -> AppResult<()> {
         {
             let _guard = self.write_lock.lock().await;

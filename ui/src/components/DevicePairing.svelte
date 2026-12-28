@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { api, errorMessage, isAppError } from '../lib/api';
-  import { formatSyncedAt, syncProblemText } from '../lib/format';
+  import { formatDueShort, formatHhMmUtc, formatSyncedAt, syncLogText, syncProblemText } from '../lib/format';
   import { scanQrNative } from '../lib/nativeScan';
   import { readQr } from '../lib/qr';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
-  import type { PairedDevice, PairResult, SyncStatus } from '../lib/types';
+  import type { PairedDevice, PairResult, SyncLogEntry, SyncStatus } from '../lib/types';
 
   let { sync, onChanged }: { sync: SyncStatus; onChanged: () => void } = $props();
 
@@ -75,6 +75,8 @@
     hideOffer();
     scanMessage = '';
     scanOpen = true;
+    await allowNetwork();
+    if (!scanOpen || gone) return;
     nativeScan = (await api.appState().catch(() => null))?.platform === 'android';
     if (nativeScan) {
       await scanWithPhone();
@@ -208,6 +210,57 @@
     pending = null;
   }
 
+  let syncing = $state(false);
+  async function syncNow() {
+    if (syncing) return;
+    syncing = true;
+    try {
+      await allowNetwork();
+      const after = await api.syncNow();
+      showToast(
+        after.state === 'synced'
+          ? 'Đã đồng bộ'
+          : after.state === 'syncing'
+            ? 'Đã kết nối, đang đồng bộ tiếp'
+            : syncProblemText(after.problem) || 'Chưa kết nối được với máy kia'
+      );
+      onChanged();
+    } catch (e) {
+      showToast(errorMessage(e));
+    } finally {
+      syncing = false;
+    }
+  }
+
+  async function allowNetwork() {
+    await api.syncAllowNetwork().catch(() => null);
+  }
+
+  let logOpen = $state(false);
+  let log = $state<SyncLogEntry[]>([]);
+  $effect(() => {
+    void sync;
+    if (!logOpen) return;
+    api
+      .syncLog()
+      .then((r) => (log = r.entries))
+      .catch((e) => showToast(errorMessage(e)));
+  });
+
+  function logTime(e: SyncLogEntry): string {
+    return `${formatDueShort(e.last_at)}${e.count > 1 ? ` (${e.count} lần từ ${formatHhMmUtc(e.first_at)})` : ''}`;
+  }
+
+  async function copyLog() {
+    const text = log.map((e) => `${logTime(e)} · ${e.device_name} · ${syncLogText(e)}`).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Đã sao chép nhật ký đồng bộ');
+    } catch {
+      showToast('Không sao chép được');
+    }
+  }
+
   async function saveName() {
     const name = deviceName.trim();
     if (!name || name === sync.this_device_name) return;
@@ -254,12 +307,11 @@
   <div>
     <div class="qr" data-id="cd-ma-qr" class:qr-trong={!offerSvg}>
       {#if offerSvg}
-        <!-- Drawn by the local core, never by another device. -->
         <button class="phong-to" aria-label="Phóng to mã QR" onclick={() => (bigOpen = true)}>{@html offerSvg}</button>
       {:else}
         <button class="nut-nho" data-id="cd-hien-qr" onclick={() => {
             bigOpen = true;
-            showOffer();
+            allowNetwork().then(showOffer);
           }}>Hiện mã QR</button>
       {/if}
     </div>
@@ -311,6 +363,26 @@
         <button class="nut-nho" onclick={() => revoke(device)}>Gỡ</button>
       </div>
     {/each}
+    {#if sync.devices.length > 0}
+      <div>
+        <button class="nut-phu" data-id="cd-dong-bo-ngay" disabled={syncing} onclick={syncNow}>
+          {syncing ? 'Đang đồng bộ…' : 'Đồng bộ ngay'}
+        </button>
+      </div>
+      <details data-id="cd-nhat-ky-dong-bo" bind:open={logOpen}>
+        <summary>Nhật ký đồng bộ</summary>
+        {#if log.length === 0}
+          <p class="nho">Chưa có gì.</p>
+        {:else}
+          <ul class="nhat-ky-dong-bo">
+            {#each log as e (`${e.first_at}-${e.kind}-${e.device_name}-${e.reason}`)}
+              <li><b>{logTime(e)}</b> · {e.device_name} · {syncLogText(e)}</li>
+            {/each}
+          </ul>
+          <button class="nut-nho" data-id="cd-chep-nhat-ky" onclick={copyLog}>Sao chép</button>
+        {/if}
+      </details>
+    {/if}
   </div>
 </div>
 
@@ -414,6 +486,22 @@
   .loi {
     color: var(--nguy-hiem);
     font-weight: 700;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+  }
+  .nhat-ky-dong-bo {
+    max-height: 260px;
+    margin: 8px 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    font-size: 13px;
+  }
+  .nhat-ky-dong-bo li {
+    padding: 5px 0;
+    border-bottom: 1px solid var(--vien);
   }
   .khung-quet {
     overflow: hidden;

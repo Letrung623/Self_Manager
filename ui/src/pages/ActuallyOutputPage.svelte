@@ -1,10 +1,11 @@
 <script lang="ts" module>
-  /** Penalties already announced since the app started; leaving the page keeps them. */
   const knownPenaltyIds = new Set<string>();
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { flip } from 'svelte/animate';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { api, errorMessage } from '../lib/api';
   import {
     formatDueShort,
@@ -14,6 +15,8 @@
     toLocalInputDate,
     toLocalInputTime
   } from '../lib/format';
+  import { closeOrAsk, dismissOutside } from '../lib/dismiss';
+  import { isBelowMiddle, placeAfter, placeStep } from '../lib/reorder';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Penalty, Quadrant, Task, TaskListResponse } from '../lib/types';
 
@@ -40,6 +43,8 @@
   let nowMs = $state(Date.now());
   let draggingTaskId = $state<string | null>(null);
   let draggingFromDone = $state(false);
+  let dropAt = $state<{ id: string; below: boolean } | null>(null);
+  const flipMs = $derived(prefersReducedMotion.current ? 0 : 160);
 
   let dueDialogOpen = $state(false);
   let dueDialogTask = $state<Task | null>(null);
@@ -89,7 +94,7 @@
 
   onMount(() => {
     reload();
-    const tick = setInterval(() => {
+    const clock = setInterval(() => {
       nowMs = Date.now();
     }, 30000);
     let unlistenData: (() => void) | null = null;
@@ -101,14 +106,14 @@
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        dueDialogOpen = false;
-        detailOpen = false;
-        penaltyModalOpen = false;
+        if (penaltyModalOpen) penaltyModalOpen = false;
+        else if (dueDialogOpen) closeDue();
+        else if (detailOpen) closeDetail();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      clearInterval(tick);
+      clearInterval(clock);
       unlistenData?.();
       unlistenPenalty?.();
       window.removeEventListener('keydown', onKey);
@@ -139,6 +144,7 @@
       dueDialogDate = toLocalInputDate(task.due_at);
       dueDialogTime = toLocalInputTime(task.due_at) || '21:00';
       dueDialogError = '';
+      dueOpened = dueForm();
       dueDialogOpen = true;
       return;
     }
@@ -156,6 +162,13 @@
       showToast(errorMessage(e));
     }
   }
+
+  const dueForm = () => JSON.stringify([dueDialogDate, dueDialogTime]);
+  const detailForm = () => JSON.stringify([dtTitle, dtDate, dtTime, dtLink, dtNote, dtReward, dtPenalty, dtDelegate]);
+  let dueOpened = '';
+  let detailOpened = '';
+  const closeDue = () => closeOrAsk(dueForm() !== dueOpened, () => (dueDialogOpen = false));
+  const closeDetail = () => closeOrAsk(detailForm() !== detailOpened, () => (detailOpen = false));
 
   async function confirmDueDialog() {
     if (!dueDialogTask) return;
@@ -195,6 +208,7 @@
     dtPenalty = task.penalty ?? '';
     dtDelegate = task.delegate_name ?? '';
     detailError = '';
+    detailOpened = detailForm();
     detailOpen = true;
   }
 
@@ -306,8 +320,62 @@
     const fromDone = draggingFromDone;
     draggingTaskId = null;
     draggingFromDone = false;
+    const at = dropAt;
+    dropAt = null;
     if (!task) return;
+    if (!fromDone && task.quadrant === target) {
+      await dropInOrder(data[target], task, at);
+      return;
+    }
     await moveTaskTo(task, target, fromDone);
+  }
+
+  function onDragEnd() {
+    draggingTaskId = null;
+    draggingFromDone = false;
+    dropAt = null;
+  }
+
+  function onDragOverRow(e: DragEvent, rows: Task[], over: Task) {
+    e.preventDefault();
+    const sameColumn = !draggingFromDone && rows.some((t) => t.id === draggingTaskId);
+    if (!sameColumn || over.id === draggingTaskId) {
+      dropAt = null;
+      return;
+    }
+    const below = isBelowMiddle(e.currentTarget as Element, e.clientY);
+    if (dropAt?.id !== over.id || dropAt.below !== below) dropAt = { id: over.id, below };
+  }
+
+  async function onDropInbox(e: DragEvent) {
+    e.preventDefault();
+    const task = draggingFromDone ? undefined : data.inbox.find((t) => t.id === draggingTaskId);
+    const at = dropAt;
+    onDragEnd();
+    if (task) await dropInOrder(data.inbox, task, at);
+  }
+
+  async function dropInOrder(rows: Task[], task: Task, at: { id: string; below: boolean } | null) {
+    if (at) await reorder(task, placeAfter(rows.map((t) => t.id), task.id, at.id, at.below));
+  }
+
+  async function reorder(task: Task, afterId: string | null | undefined) {
+    if (afterId === undefined) return;
+    try {
+      await api.taskReorder(task.id, afterId);
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+    await reload();
+  }
+
+  async function onTitleKey(e: KeyboardEvent, rows: Task[], task: Task) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const title = e.currentTarget as HTMLElement;
+    await reorder(task, placeStep(rows.map((t) => t.id), task.id, e.key === 'ArrowUp' ? -1 : 1));
+    await tick();
+    title.focus();
   }
 
   function canOpenHttp(link: string): boolean {
@@ -381,13 +449,19 @@
               <div
                 class="the-viec"
                 class:qua-han={task.overdue}
+                class:dang-keo={draggingTaskId === task.id}
+                class:chen-tren={dropAt?.id === task.id && !dropAt.below}
+                class:chen-duoi={dropAt?.id === task.id && dropAt.below}
                 draggable="true"
                 role="group"
                 data-id={task.id}
                 aria-describedby={task.note ? `ghi-chu-${task.id}` : undefined}
                 ondragstart={(e) => onDragStart(e, task, false)}
+                ondragend={onDragEnd}
+                ondragover={(e) => onDragOverRow(e, quad.tasks, task)}
+                animate:flip={{ duration: flipMs }}
               >
-                <span class="tay-nam">⋮⋮</span>
+                <span class="tay-nam" title="Kéo để đổi thứ tự hoặc đổi ô">⋮⋮</span>
                 <input
                   type="checkbox"
                   class="o-tick"
@@ -395,7 +469,12 @@
                   onchange={() => completeTask(task)}
                 />
                 <div class="noi">
-                  <button class="ten-viec" onclick={() => openDetail(task)}>{task.title}</button>
+                  <button
+                    class="ten-viec"
+                    aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                    onkeydown={(e) => onTitleKey(e, quad.tasks, task)}
+                    onclick={() => openDetail(task)}
+                  >{task.title}</button>
                   <div class="phu">
                     {#if task.overdue}
                       <span class="chip chip-do">Quá hạn</span>
@@ -471,18 +550,35 @@
               onclick={addQuickTask}
             >＋</button>
           </div>
-          <div class="danh-sach-manh">
+          <div
+            class="danh-sach-manh"
+            role="list"
+            aria-label="Việc chờ xếp ô"
+            ondragover={(e) => e.preventDefault()}
+            ondrop={onDropInbox}
+          >
             {#each data.inbox as item (item.id)}
               <div
                 class="manh-nhap"
+                class:dang-keo={draggingTaskId === item.id}
+                class:chen-tren={dropAt?.id === item.id && !dropAt.below}
+                class:chen-duoi={dropAt?.id === item.id && dropAt.below}
                 draggable="true"
                 role="group"
                 data-id={item.id}
                 ondragstart={(e) => onDragStart(e, item, false)}
+                ondragend={onDragEnd}
+                ondragover={(e) => onDragOverRow(e, data.inbox, item)}
+                animate:flip={{ duration: flipMs }}
               >
-                <span class="tay-nam">⋮⋮</span>
+                <span class="tay-nam" title="Kéo để đổi thứ tự hoặc đổi ô">⋮⋮</span>
                 <div style="flex:1;min-width:0">
-                  <button class="ten-viec" onclick={() => openDetail(item)}>{item.title}</button>
+                  <button
+                    class="ten-viec"
+                    aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                    onkeydown={(e) => onTitleKey(e, data.inbox, item)}
+                    onclick={() => openDetail(item)}
+                  >{item.title}</button>
                   <div class="chuyen-o">
                     <button class="nen-deadline" title="Chuyển sang Deadline" onclick={() => moveTaskTo(item, 'deadline')}></button>
                     <button class="nen-quan-trong" title="Chuyển sang Quan trọng" onclick={() => moveTaskTo(item, 'important')}></button>
@@ -524,6 +620,7 @@
               role="group"
               data-id={task.id}
               ondragstart={(e) => onDragStart(e, task, true)}
+              ondragend={onDragEnd}
             >
               <input
                 type="checkbox"
@@ -557,11 +654,11 @@
 </section>
 
 {#if dueDialogOpen}
-  <div class="o-bat-len" data-id="o-chon-han">
+  <div class="o-bat-len" data-id="o-chon-han" role="presentation" use:dismissOutside={closeDue}>
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chon-han-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-chon-han-tieu-de">Chọn hạn chót</h2>
-        <button class="nut-icon" data-id="o-chon-han-dong" onclick={() => (dueDialogOpen = false)}>✕</button>
+        <button class="nut-icon" data-id="o-chon-han-dong" onclick={closeDue}>✕</button>
       </div>
       <div class="o-bat-len-noi">
         <p class="mo-ta">
@@ -590,11 +687,11 @@
 {/if}
 
 {#if detailOpen && detailTask}
-  <div class="o-bat-len" data-id="o-chi-tiet-viec">
+  <div class="o-bat-len" data-id="o-chi-tiet-viec" role="presentation" use:dismissOutside={closeDetail}>
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chi-tiet-viec-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-chi-tiet-viec-tieu-de">Chi tiết việc</h2>
-        <button class="nut-icon" data-id="o-chi-tiet-viec-dong" onclick={() => (detailOpen = false)}>✕</button>
+        <button class="nut-icon" data-id="o-chi-tiet-viec-dong" onclick={closeDetail}>✕</button>
       </div>
       <div class="o-bat-len-noi">
         <div class="nhom-o">
@@ -663,7 +760,7 @@
 
 {#if penaltyModalOpen && penaltyModalItems.length > 0}
   {@const p0 = penaltyModalItems[0]}
-  <div class="o-bat-len" data-id="o-phat-kich-hoat">
+  <div class="o-bat-len" data-id="o-phat-kich-hoat" role="presentation" use:dismissOutside={() => (penaltyModalOpen = false)}>
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-phat-kich-hoat-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-phat-kich-hoat-tieu-de">⚡ Hình phạt đã kích hoạt</h2>
@@ -720,8 +817,29 @@
   .manh-nhap:focus-within .chuyen-o {
     display: flex;
   }
-  .the-viec {
+  .the-viec,
+  .manh-nhap {
     position: relative;
+  }
+  .dang-keo {
+    opacity: 0.4;
+  }
+  .chen-tren::before,
+  .chen-duoi::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    height: 3px;
+    border-radius: 99px;
+    background: var(--chu);
+    pointer-events: none;
+  }
+  .chen-tren::before {
+    top: -7px;
+  }
+  .chen-duoi::after {
+    bottom: -7px;
   }
   .ghi-chu-noi {
     position: absolute;

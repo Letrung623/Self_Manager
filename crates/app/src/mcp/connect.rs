@@ -68,13 +68,11 @@ fn folders_named(parent: &Path, prefix: &str) -> Vec<PathBuf> {
     found
 }
 
-/// Where the AI apps keep their settings. Tests point these at a temporary folder.
 #[derive(Debug, Clone)]
 pub struct Places {
     pub home: PathBuf,
     pub app_data: PathBuf,
     pub local_app_data: PathBuf,
-    /// Passed to the `claude` CLI as `CLAUDE_CONFIG_DIR` when set (test runs only).
     pub claude_config_dir: Option<PathBuf>,
 }
 
@@ -86,7 +84,6 @@ impl Places {
         Some(Self { home, app_data, local_app_data, claude_config_dir: None })
     }
 
-    /// A pretend user under a test data folder, so verification never edits real settings.
     pub fn under(dir: &Path) -> Self {
         let home = dir.join("home");
         Self {
@@ -184,7 +181,6 @@ fn io(e: std::io::Error) -> AppError {
     AppError::io(format!("Không ghi được cài đặt của app AI: {e}"), "connect_io")
 }
 
-/// The command an AI app runs. Args are empty: the bridge finds the app by itself.
 pub fn server_entry(bridge: &Path) -> Value {
     json!({ "command": plain_path(bridge), "args": [] })
 }
@@ -226,7 +222,6 @@ fn has_entry(map: &Map<String, Value>) -> bool {
     map.get("mcpServers").and_then(Value::as_object).is_some_and(|s| s.contains_key(ENTRY))
 }
 
-/// The entry starts a program that is gone, for example after the app moved to another folder.
 fn entry_is_stale(map: &Map<String, Value>) -> bool {
     map.get("mcpServers")
         .and_then(|s| s.get(ENTRY))
@@ -259,7 +254,6 @@ fn write_object(path: &Path, map: &Map<String, Value>) -> AppResult<()> {
     std::fs::rename(&tmp, path).map_err(io)
 }
 
-/// Adds or replaces only the `self-manager` entry under `mcpServers`.
 fn set_entry(path: &Path, entry: Value) -> AppResult<Option<String>> {
     let mut map = read_object(path)?;
     let backup = back_up(path)?;
@@ -275,7 +269,6 @@ fn set_entry(path: &Path, entry: Value) -> AppResult<Option<String>> {
     Ok(backup)
 }
 
-/// Runs the `claude` CLI, found on PATH or in its usual install folder.
 pub trait ClaudeCli: Send + Sync {
     fn found(&self) -> bool;
     fn run(&self, args: &[&str], config_dir: Option<&Path>) -> AppResult<()>;
@@ -373,7 +366,6 @@ impl Connector {
         }
     }
 
-    /// Connects every installed app that has no working entry yet, except those `skip` names.
     pub fn connect_new(&self, skip: &[AiApp]) -> Vec<(AiApp, AppResult<Changed>)> {
         if self.need_bridge().is_err() {
             return Vec::new();

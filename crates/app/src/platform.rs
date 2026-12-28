@@ -1,5 +1,7 @@
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{
@@ -341,6 +343,8 @@ impl Files for OsFiles {
 
 const SERVICE_TYPE: &str = "_selfmanager._tcp.local.";
 
+pub static LOCAL_NETWORK_BLOCKED: AtomicBool = AtomicBool::new(false);
+
 #[derive(Default)]
 pub struct MdnsDiscovery {
     daemon: Mutex<Option<ServiceDaemon>>,
@@ -352,6 +356,10 @@ fn mdns_error(e: mdns_sd::Error) -> AppError {
 
 impl Discovery for MdnsDiscovery {
     fn start(&self, id: &str, port: u16, found: PeerFound) -> AppResult<()> {
+        let mut current = self.daemon.lock().unwrap();
+        if let Some(Ok(done)) = current.take().map(|old| old.shutdown()) {
+            let _ = done.recv_timeout(Duration::from_millis(500));
+        }
         let daemon = ServiceDaemon::new().map_err(mdns_error)?;
         let props = [("v", "1"), ("id", id)];
         let info = ServiceInfo::new(SERVICE_TYPE, id, &format!("{id}.local."), "", port, &props[..])
@@ -377,9 +385,7 @@ impl Discovery for MdnsDiscovery {
                 }
             }
         });
-        if let Some(old) = self.daemon.lock().unwrap().replace(daemon) {
-            let _ = old.shutdown();
-        }
+        *current = Some(daemon);
         Ok(())
     }
 
@@ -397,6 +403,10 @@ impl Discovery for MdnsDiscovery {
             .map(|i| i.ip())
             .filter(|ip| matches!(ip, IpAddr::V4(v4) if v4.is_private()))
             .collect()
+    }
+
+    fn blocked(&self) -> bool {
+        LOCAL_NETWORK_BLOCKED.load(Ordering::Relaxed)
     }
 }
 

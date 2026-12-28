@@ -37,6 +37,7 @@ pub struct BackupSummary {
     pub tasks: i64,
     pub timetables: i64,
     pub goals: i64,
+    pub notes: i64,
     pub diary_pages: i64,
     pub needs_recovery_code: bool,
 }
@@ -151,6 +152,12 @@ impl CoreService {
             (content, has_code)
         };
         let bytes = encode(&content, password, &self.plat).await?;
+        if bytes.len() as u64 > MAX_FILE {
+            return Err(AppError::validation(
+                "Dữ liệu nhiều ảnh quá nên không tạo được bản dự phòng, hãy xóa bớt ghi chú có ảnh",
+                "backup_too_large",
+            ));
+        }
 
         // Write beside the target first, so a failure never damages an older backup.
         let dest = Path::new(destination);
@@ -198,6 +205,7 @@ impl CoreService {
             tasks: count("task"),
             timetables: count("timetable"),
             goals: count("goal"),
+            notes: count("note"),
             diary_pages: if matches!(plan, DiaryPlan::Unreadable) { 0 } else { dates.len() as i64 },
             needs_recovery_code: matches!(plan, DiaryPlan::Convert(_)),
         }

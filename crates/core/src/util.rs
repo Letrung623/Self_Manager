@@ -44,63 +44,62 @@ pub fn clean_optional_text(
     }
 }
 
+const POSITION_DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+
 pub fn position_after(prev: Option<&str>) -> String {
     match prev {
         None => "m00000".to_string(),
-        Some(p) => position_between(Some(p), None),
+        Some(p) => position_from(p.as_bytes(), None),
     }
 }
 
-pub fn position_between(prev: Option<&str>, next: Option<&str>) -> String {
-    const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    let lo_bytes = prev.unwrap_or("").as_bytes();
-    let hi_bytes = next.unwrap_or("").as_bytes();
+pub fn position_between(prev: Option<&str>, next: Option<&str>) -> Option<String> {
+    let pos = position_from(prev.unwrap_or("").as_bytes(), next.map(str::as_bytes));
+    let fits = prev.is_none_or(|p| p < pos.as_str()) && next.is_none_or(|n| pos.as_str() < n);
+    fits.then_some(pos)
+}
 
-    let val = |b: u8| -> usize {
-        match b {
-            b'0'..=b'9' => (b - b'0') as usize,
-            b'a'..=b'z' => (b - b'a' + 10) as usize,
-            _ => 0,
-        }
+fn position_from(lo: &[u8], mut hi: Option<&[u8]>) -> String {
+    let base = POSITION_DIGITS.len();
+    let digit = |s: &[u8], i: usize| {
+        s.get(i).and_then(|b| POSITION_DIGITS.iter().position(|d| d == b)).unwrap_or(0)
     };
-
-    let mut out = Vec::new();
-    let max_len = lo_bytes.len().max(hi_bytes.len()) + 2;
-    let mut prefix_equal = true;
-
-    for i in 0..max_len {
-        let a = if i < lo_bytes.len() {
-            val(lo_bytes[i])
-        } else {
-            0
-        };
-        let b = if !hi_bytes.is_empty() && i < hi_bytes.len() {
-            val(hi_bytes[i])
-        } else if hi_bytes.is_empty() {
-            DIGITS.len()
-        } else {
-            0
-        };
-
-        if prefix_equal && a + 1 < b {
-            let mid = (a + b) / 2;
-            out.push(DIGITS[mid]);
-            return String::from_utf8(out).unwrap();
+    let longest = lo.len().max(hi.map_or(0, <[u8]>::len)) + 1;
+    let mut out = String::new();
+    for i in 0..=longest {
+        let a = digit(lo, i);
+        let b = hi.map_or(base, |h| digit(h, i));
+        if b > a + 1 {
+            out.push(POSITION_DIGITS[(a + b) / 2] as char);
+            return out;
         }
-        if prefix_equal && a == b {
-            out.push(DIGITS[a]);
-            continue;
+        out.push(POSITION_DIGITS[a] as char);
+        if b == a + 1 {
+            hi = None;
         }
-        prefix_equal = false;
-        if a + 1 < DIGITS.len() {
-            let mid = (a + DIGITS.len()) / 2;
-            out.push(DIGITS[mid]);
-            return String::from_utf8(out).unwrap();
-        }
-        out.push(DIGITS[a]);
     }
-    out.push(b'm');
-    String::from_utf8(out).unwrap()
+    out
+}
+
+pub fn positions_for_insert(others: &[&str], at: usize) -> Vec<(usize, String)> {
+    let prev = at.checked_sub(1).map(|i| others[i]);
+    let next = others.get(at).copied();
+    let single = match (prev, next) {
+        (None, None) => Some(position_after(None)),
+        _ => position_between(prev, next),
+    };
+    if let Some(pos) = single {
+        return vec![(at, pos)];
+    }
+    let mut last = position_after(None);
+    (0..=others.len())
+        .map(|i| {
+            if i > 0 {
+                last = position_after(Some(&last));
+            }
+            (i, last.clone())
+        })
+        .collect()
 }
 
 pub fn is_valid_date_str(s: &str) -> bool {
@@ -135,5 +134,46 @@ pub fn clock_to_event_min(hhmm: &str) -> Option<i64> {
         Some(m + 1440)
     } else {
         Some(m)
+    }
+}
+
+#[cfg(test)]
+mod position_tests {
+    use super::*;
+
+    #[test]
+    fn a_position_always_lands_between_its_neighbours() {
+        for (lo, hi) in [("m", "n"), ("y", "z"), ("m00000", "t"), ("a", "az"), ("mz", "n"), ("m", "m1")] {
+            let mid = position_between(Some(lo), Some(hi)).unwrap();
+            assert!(lo < mid.as_str() && mid.as_str() < hi, "{lo} < {mid} < {hi}");
+        }
+        assert_eq!(position_between(Some("m"), Some("m")), None);
+        assert_eq!(position_between(Some("m"), Some("m0")), None);
+    }
+
+    #[test]
+    fn many_moves_to_the_same_place_keep_the_order() {
+        let mut first = position_after(None);
+        let mut low = "m".to_string();
+        let mut last = position_after(None);
+        for _ in 0..200 {
+            let before = position_between(None, Some(&first)).unwrap();
+            assert!(before < first);
+            first = before;
+            let after_low = position_between(Some(&low), Some("n")).unwrap();
+            assert!(low < after_low && after_low.as_str() < "n");
+            low = after_low;
+            let after = position_after(Some(&last));
+            assert!(last < after);
+            last = after;
+        }
+    }
+
+    #[test]
+    fn equal_neighbours_are_spread_out() {
+        assert_eq!(positions_for_insert(&["b", "d"], 1), [(1, "c".to_string())]);
+        let spread = positions_for_insert(&["t", "t", "t"], 1);
+        assert_eq!(spread.iter().map(|p| p.0).collect::<Vec<_>>(), [0, 1, 2, 3]);
+        assert!(spread.windows(2).all(|w| w[0].1 < w[1].1));
     }
 }

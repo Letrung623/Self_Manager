@@ -12,7 +12,9 @@ tasks. Tasks moved into Quan trọng or Không quan trọng lắm must get a due
 - `ao-done` ticks a matrix task done and it moves to Những việc đã xong.
 - `ao-detail` opens a task's detail dialog `Chi tiết việc` by clicking its title.
 - `ao-note-hover` shows a matrix task's note in a tooltip while the pointer rests on its card.
-- `ao-restore` returns a done task to the quadrant it came from with `↩ Hoàn lại`.
+- `ao-restore` returns a done task to the quadrant it came from with `↩ Hoàn lại`; one from Quan trọng or Không quan trọng lắm that is due within 72 hours goes to Deadline.
+- `ao-order` reorders the inbox or a quadrant by drag, or with Alt+↑ / Alt+↓ on a focused title.
+- `ao-move-direct` drags into Deadline or Nhờ người khác, which move at once with no due-date dialog.
 - `ao-delete` deletes a task from its card, its done row or its detail dialog, after a confirm.
 
 ## How to get to it (user POV)
@@ -39,6 +41,8 @@ Preconditions:
   Result: the card sits in `region "Quan trọng"` showing `⏰ 15/01 21:00`, and the quadrant counter reads `1`.
   The DB row has `quadrant: "important"` and `due_at` equal to 2027-01-15 14:00 UTC (`1800021600000`).
 - **Cancel instead.** Add a second task, drag it, then `playwright-cli -s=a click '[data-id=o-chon-han-huy]'`. The task stays in the inbox and its row keeps `quadrant: "inbox"`, `due_at: null`.
+- **Move without a date.** Run `playwright-cli -s=a drag '[data-id=cot-nhap-nhanh] [role=group]' '[data-id=o-nho]'`. No dialog opens and the row has `quadrant: "delegated"`. `[data-id=o-deadline]` works the same way.
+- **Reorder.** With two or more inbox tasks, focus the title of the last one (click it, then Escape) and `press Alt+ArrowUp`. It moves up one place.
 - **Detail.** Run `playwright-cli -s=a click 'role=button[name="Viết báo cáo verify"]'`.
   Result: `dialog "Chi tiết việc"` with `Tên việc` and `Hạn chót` filled. Escape closes it.
 - **Note and hover.** In the detail dialog fill `[data-id=ct-ghi-chu]` with `Ghi chú thử`, then click `[data-id=ct-luu]`. The card now shows `📝` before its due chip.
@@ -61,5 +65,6 @@ Preconditions:
 - The note tooltip is shown by CSS `:hover` through `visibility`; its `display` is always `block`, so do not judge by that. An ARIA snapshot taken after `hover` does not include it; read it with `eval` as above. Inbox cards have no tooltip and no `Đánh dấu xong` checkbox.
 - A card's title is also part of its delete button's name. The CLI's `role=button[name="…"]` matches the whole name; `getByRole` in `run-code` matches part of it and finds both, so use `page.locator('role=…')` there.
 - Due dates are stored as UTC milliseconds. The machine is UTC+7, so 21:00 local is 14:00 UTC.
+- A date and time for a Deadline task are set in its detail dialog (`ct-han-ngay`, `ct-han-gio`).
 - Done is `task.completed_at`; there is no `done_at` column.
 - A click that fails with "intercepts pointer events" means a dialog is still open, usually the welcome dialog.

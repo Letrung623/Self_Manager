@@ -12,12 +12,14 @@
   import AreaIcon from './components/AreaIcon.svelte';
   import UpdateNotice from './components/UpdateNotice.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
+  import MissingNoteFiles from './components/MissingNoteFiles.svelte';
   import ActuallyOutputPage from './pages/ActuallyOutputPage.svelte';
   import PomodoroPage from './pages/PomodoroPage.svelte';
   import TimetablePage from './pages/TimetablePage.svelte';
   import RoadmapPage from './pages/RoadmapPage.svelte';
   import GoalsPage from './pages/GoalsPage.svelte';
   import DiaryPage from './pages/DiaryPage.svelte';
+  import NotesPage from './pages/NotesPage.svelte';
   import SettingsPage from './pages/SettingsPage.svelte';
 
   type PageKey =
@@ -27,6 +29,7 @@
     | 'lo-trinh'
     | 'muc-tieu'
     | 'nhat-ky'
+    | 'ghi-chu'
     | 'cai-dat';
 
   let currentPage = $state<PageKey>('actually-output');
@@ -69,6 +72,7 @@
   let welcomeName = $state('');
 
   let diaryRef = $state<DiaryPage | undefined>(undefined);
+  let notesRef = $state<NotesPage | undefined>(undefined);
   let roadmapRef = $state<RoadmapPage | undefined>(undefined);
 
   /** The core closes the diary after 60 s without focus; drafts are stored just before. */
@@ -114,8 +118,6 @@
     api.onEvent('day_changed', () => refreshShell()).then((u) => (unlistenDay = u));
     api.onEvent('timer_phase_ended', () => refreshShell()).then((u) => (unlistenPhase = u));
 
-    // An AI asked over MCP for a backup, the error report or a timetable file. The page that
-    // owns the dialog asks the user first; nothing opens while another question is up.
     api
       .onEvent('ai_dialog_request', (p) => {
         const req = parseAiDialogRequest(p);
@@ -125,7 +127,6 @@
       })
       .then((u) => (unlistenAiDialog = u));
 
-    // Every change an AI makes over MCP is announced.
     api
       .onEvent('ai_activity', (p) => {
         const a = p as McpActivity;
@@ -172,6 +173,18 @@
         confirmLabel: 'Bỏ thay đổi',
         onConfirm: () => {
           diaryRef?.discardEdit();
+          return navigateTo(target);
+        }
+      });
+      return;
+    }
+    if (currentPage === 'ghi-chu' && target !== 'ghi-chu' && !((await notesRef?.flush()) ?? true)) {
+      askConfirm({
+        title: 'Bỏ thay đổi?',
+        body: 'Ghi chú đang mở chưa lưu được.',
+        confirmLabel: 'Bỏ thay đổi',
+        onConfirm: () => {
+          notesRef?.discard();
           return navigateTo(target);
         }
       });
@@ -266,6 +279,13 @@
     ><span class="bieu-tuong"><AreaIcon area="diary" glyph="✎" /></span>Nhật ký</button>
 
     <button
+      class="muc-menu"
+      class:dang-chon={currentPage === 'ghi-chu'}
+      data-id="menu-ghi-chu"
+      onclick={() => navigateTo('ghi-chu')}
+    ><span class="bieu-tuong"><AreaIcon area="notes" glyph="▤" /></span>Ghi chú</button>
+
+    <button
       class="muc-menu muc-menu-day"
       class:dang-chon={currentPage === 'cai-dat'}
       data-id="menu-cai-dat"
@@ -324,6 +344,8 @@
       />
     {:else if currentPage === 'nhat-ky'}
       <DiaryPage bind:this={diaryRef} />
+    {:else if currentPage === 'ghi-chu'}
+      <NotesPage bind:this={notesRef} />
     {:else}
       <SettingsPage
         onSettingsChanged={(s, sy) => {
@@ -336,6 +358,7 @@
 </div>
 
 <ConfirmDialog />
+<MissingNoteFiles hold={welcomeOpen} />
 
 {#if welcomeOpen}
   <div class="o-bat-len" data-id="o-chao-mung">
@@ -356,7 +379,7 @@
   </div>
 {/if}
 
-<UpdateNotice hold={timerRunning || welcomeOpen} beforeInstall={async () => { await diaryRef?.flushAndLock(); }} />
+<UpdateNotice hold={timerRunning || welcomeOpen} beforeInstall={async () => { await diaryRef?.flushAndLock(); await notesRef?.flush(); }} />
 
 {#if toastState.visible}
   <div class="thong-bao-nho" role="status">{toastState.message}</div>

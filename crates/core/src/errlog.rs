@@ -131,7 +131,6 @@ impl ErrorLog {
         }
     }
 
-    /// Oldest first. Lines that fail to parse are skipped.
     pub fn events(&self) -> Vec<ErrorEvent> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut events: Vec<ErrorEvent> = [&self.older, &self.current]

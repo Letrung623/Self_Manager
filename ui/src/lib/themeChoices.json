@@ -9,7 +9,7 @@
   },
   "patterns": ["none", "dots", "grid", "stars", "hearts", "scanlines"],
   "icon_sets": ["classic", "lucide"],
-  "areas": ["actually-output", "pomodoro", "timetable", "roadmap", "goals", "diary", "settings", "more"],
+  "areas": ["actually-output", "pomodoro", "timetable", "roadmap", "goals", "diary", "notes", "settings", "more"],
   "icons": [
     "square-check-big", "list-checks", "layout-grid", "clipboard-list", "zap", "rocket", "flame", "target",
     "flag", "trophy", "crown", "star", "sparkles", "heart", "gem", "timer", "alarm-clock", "hourglass", "clock",

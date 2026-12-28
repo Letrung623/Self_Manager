@@ -22,7 +22,6 @@ private val STYLES = listOf(
 private const val DOT_OFF = 0xFFD5D9DC.toInt()
 private val WEEKDAYS = listOf("Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy")
 
-/** Parsed `WidgetSnapshot` from crates/app/src/phone.rs. */
 internal class Snapshot(json: JSONObject) {
   val date: String = json.optString("date")
   val sessions: Int = json.optInt("sessions_today")

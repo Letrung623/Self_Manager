@@ -1,6 +1,3 @@
-//! Where the automatic copies live, and when they are made. The work is in
-//! [`self_manager_core::copies`].
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,7 +29,6 @@ fn today() -> String {
     chrono::Local::now().format("%Y-%m-%d").to_string()
 }
 
-/// Returns whether a restore just replaced the data.
 pub async fn before_open(app: &AppHandle, db_path: &Path) -> AppResult<bool> {
     let dir = dir(app)?;
     #[cfg(windows)]

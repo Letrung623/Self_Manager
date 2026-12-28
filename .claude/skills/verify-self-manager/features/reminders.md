@@ -28,11 +28,11 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed.
   With `500` the toast reads `Thời gian báo trước phải từ 1 đến 180 phút` and the box goes back to `30`.
 - **Switch.** `uncheck '[data-id=cd-cong-tac-nhac-lich]'`. The minutes box becomes disabled and `remind_events` is `false`. Turn it on again.
 - **Deadline.** Add a task and move it to Deadline with a due time 62 minutes from now ([Actually Output](./actually-output.md)). Wait two to three minutes.
-  Result: a Windows notification `Còn 1 giờ: <title>` / `Hạn HH:MM hôm nay`, once.
-- **Event.** In the timetable in use, add an event that starts 17 minutes from now, inside a part of the day. The notification comes 15 minutes before, once.
+  Result: a Windows notification `Còn 1 giờ: <title>` / `Hạn HH:MM hôm nay` (`ngày mai` past midnight), once.
+- **Event.** A fresh instance has no timetable: make one by hand first ([Timetable import](./timetable-import.md)). In the timetable in use, add an event that starts 17 minutes from now, inside a part of the day. The notification comes 15 minutes before, once.
   Outside the parts of the day, add the event at the start of the next part and set the minutes to the time left minus two (at most 180).
 - **Tray.** Post `WM_CLOSE` to the instance's own window, or let the user press ✕.
-  Result: the window is gone, `verify.ps1 doctor` still reports the app pid, and the first time a notification `Self Manager vẫn chạy ở khay` shows. With `[data-id=cd-cong-tac-chay-ngam]` off, the process ends instead, unless Pomodoro is running.
+  Result: the window is gone, `verify.ps1 doctor` still reports the app pid, and the first time a notification `Self Manager vẫn chạy ở khay` shows. With `[data-id=cd-cong-tac-chay-ngam]` off, the process ends instead, unless Pomodoro is running or a note window is open.
 - **Proof.** ARIA snapshot of the card, the `setting` rows, `select key, value from app_meta where key in ('reminders_checked_at','run_in_background','background_notice_shown')`, and a screenshot of a notification, in `target/verify-evidence/reminders/`.
 
 ## On Android

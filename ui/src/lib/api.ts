@@ -23,6 +23,11 @@ import type {
   SettingsPatch,
   SmallTaskList,
   SmallTaskPatch,
+  Note,
+  NoteItem,
+  NoteFolderStatus,
+  NoteSaved,
+  SyncLogEntry,
   SyncStatus,
   Look,
   Theme,
@@ -49,12 +54,10 @@ export type UpdateStatus = {
   available: boolean;
   enabled: boolean;
   version: string;
-  /** Windows: the page may check now, and installs when the user says so. */
   can_check: boolean;
   ready_version: string | null;
 };
 export type BackgroundSyncStatus = { available: boolean; enabled: boolean };
-/** Windows: closing hides to the tray and the app starts with Windows. */
 export type BackgroundStatus = { available: boolean; enabled: boolean; notifications_blocked: boolean };
 
 export function setApiTransport(fn: TransportFn | null) {
@@ -143,6 +146,30 @@ export const api = {
   settingsGet: () => call<Settings>('settings.get'),
   settingsUpdate: (patch: SettingsPatch) => call<Settings>('settings.update', { patch }),
   syncStatus: () => call<SyncStatus>('sync.status'),
+  noteList: () => call<{ notes: NoteItem[] }>('note.list'),
+  noteGet: (id: string) => call<Note>('note.get', { id }),
+  noteCreate: (title: string, body: string) => call<Note>('note.create', { title, body }),
+  noteSave: (id: string, title: string, body: string, version: string) =>
+    call<NoteSaved>('note.save', { id, title, body, version }),
+  noteImageAdd: (data: string) => call<{ name: string }>('note.imageAdd', { data }),
+  noteImageGet: (id: string) => call<{ mime: string; data: string }>('note.imageGet', { id }),
+  noteImageSave: (id: string) => call<{ file_name: string; place: string }>('note.imageSave', { id }),
+  noteImageCopy: (id: string) => call<Record<string, never>>('note.imageCopy', { id }),
+  noteImagePasted: () => call<{ data: string | null }>('note.imagePasted'),
+  notePin: (id: string) => call<{ added: boolean }>('note.pin', { id }),
+  noteUnpin: (id: string) => call<Record<string, never>>('note.unpin', { id }),
+  noteSetOnTop: (id: string, on_top: boolean) => call<Record<string, never>>('note.setOnTop', { id, on_top }),
+  noteWidgetTarget: () => call<{ target: { id: string | null } | null }>('note.widgetTarget'),
+  noteShowKeyboard: () => call<Record<string, never>>('note.showKeyboard'),
+  noteFolder: () => call<NoteFolderStatus>('note.folder'),
+  noteFolderCheck: (path: string) => call<{ files: number }>('note.folderCheck', { path }),
+  noteFolderSet: (path: string | null) => call<NoteFolderStatus>('note.folderSet', { path }),
+  noteFolderMissing: (ids: string[], remove: boolean) =>
+    call<NoteFolderStatus>('note.folderMissing', { ids, delete: remove }),
+  noteDelete: (id: string) => call<Record<string, never>>('note.delete', { id }),
+  syncNow: () => call<SyncStatus>('sync.now'),
+  syncLog: () => call<{ entries: SyncLogEntry[] }>('sync.log'),
+  syncAllowNetwork: () => call<{ allowed: boolean }>('sync.allowNetwork'),
   deviceRename: (name: string) => call<SyncStatus>('device.rename', { name }),
   systemOpenSettings: (kind: 'exact_alarm' | 'notifications' | 'camera' | 'battery') =>
     call<Record<string, never>>('system.openSettings', { kind }),
@@ -158,6 +185,7 @@ export const api = {
       ...(due_at !== undefined ? { due_at } : {}),
       ...(after_id !== undefined ? { after_id } : {})
     }),
+  taskReorder: (id: string, after_id: string | null) => call<Task>('task.reorder', { id, after_id }),
   taskComplete: (id: string) => call<Task>('task.complete', { id }),
   taskRestore: (id: string, quadrant?: Exclude<Quadrant, 'inbox'>, due_at?: number) =>
     call<Task>('task.restore', {
@@ -289,7 +317,6 @@ export const api = {
   updateStatus: () => call<UpdateStatus>('update.status'),
   updateSet: (enabled: boolean) => call<UpdateStatus>('update.set', { enabled }),
   updateCheck: () => call<UpdateStatus>('update.check'),
-  /** On success the app closes, so this does not return. */
   updateInstall: () => call<void>('update.install'),
 
   backgroundSyncStatus: () => call<BackgroundSyncStatus>('backgroundSync.status'),
@@ -328,14 +355,12 @@ export const api = {
     call<Record<string, never>>('theme.export', { device, destination }),
   themeImages: () => call<{ images: ThemeImage[] }>('theme.images'),
   themeImageData: (id: string) => call<{ url: string }>('theme.imageData', { id }),
-  /** `data` is the file in base64. */
   themeImageAdd: (name: string, data: string) => call<ThemeImage>('theme.imageAdd', { name, data }),
   themeImageDelete: (id: string) => call<Record<string, never>>('theme.imageDelete', { id }),
 
   errorsExport: (destination: string) =>
     call<Record<string, never>>('errors.export', { destination }),
 
-  /** The app saves to the Downloads folder. */
   backupExport: (password: string) =>
     call<{ warning: 'none' | 'no_recovery_code'; file_name: string }>('backup.export', { password }),
   backupInspect: (source: string, password: string) =>
@@ -347,9 +372,7 @@ export const api = {
       ...(recovery_code ? { recovery_code } : {})
     }),
 
-  /** A copy only when the app is empty and one exists. */
   copiesOffer: () => call<DataCopy | null>('copies.offer'),
-  /** On success the app restarts, so this does not return. */
   copiesRestore: (name: string) => call<void>('copies.restore', { name }),
 
   onEvent: (name: string, cb: (payload: unknown) => void): Promise<UnlistenFn> => {
@@ -359,7 +382,6 @@ export const api = {
     return listen(name, (ev) => cb(ev.payload));
   },
 
-  /** Gives a file dropped on the window a path, which the import command needs. */
   stashDroppedFile: async (file: File): Promise<string> =>
     invoke<string>('stash_dropped_file', new Uint8Array(await file.arrayBuffer()), {
       headers: { 'file-name': encodeURIComponent(file.name) }
@@ -367,6 +389,7 @@ export const api = {
 
   pickFile: (filters: { name: string; extensions: string[] }[]) =>
     open({ multiple: false, filters }),
+  pickFolder: () => open({ directory: true, multiple: false }),
   pickSaveFile: (defaultPath: string, filters: { name: string; extensions: string[] }[]) =>
     save({ defaultPath, filters })
 };

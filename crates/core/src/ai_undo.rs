@@ -22,7 +22,6 @@ pub const KEEP_MS: i64 = 5 * 24 * 3600 * 1000;
 pub enum UndoTarget {
     Timetable(String),
     Event(String),
-    /// A timetable that does not exist yet; its id is set with [`CoreService::ai_undo_set_timetable`].
     NewTimetable,
     EventIn(String),
     Categories,
@@ -119,7 +118,6 @@ impl CoreService {
         let before = match &timetable_id {
             Some(id) => match timetable::get_timetable(&mut tx, id).await {
                 Ok(t) => Some(SnapTimetable { name: t.timetable.name, events: snap_events(t.events) }),
-                // The tool will fail on a missing timetable; nothing to keep.
                 Err(_) => None,
             },
             None => None,
@@ -157,7 +155,6 @@ impl CoreService {
         Ok(id)
     }
 
-    /// Records the timetable an AI just created, so undo deletes it.
     pub async fn ai_undo_set_timetable(&self, id: &str, timetable_id: &str, name: &str) -> AppResult<()> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;

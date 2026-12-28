@@ -279,7 +279,6 @@ async fn timetable_changes_leave_an_undo_and_failures_do_not() {
     assert_eq!(actions, ["save_category", "create_timetable"], "the failed save_event left none");
     assert!(undos.iter().all(|u| u.client == "Claude"));
     assert_eq!(undos[1].timetable_name.as_deref(), Some("HK2"));
-    // Non-timetable tools leave none.
     ok(&call(&server, "add_task", json!({ "title": "Việc" })).await);
     assert_eq!(svc.ai_undo_list().await.unwrap().len(), 2);
     svc.ai_undo_restore(&undos[1].id).await.unwrap();
@@ -323,7 +322,6 @@ async fn dialog_tools_only_open_the_app_dialog() {
     assert_eq!(failed_reason(&call(&server, "ask_user_to_restore_backup", json!({})).await), "dialog_busy");
     assert_eq!(calls.1.lock().unwrap().len(), 1);
 
-    // Arguments such as a path are refused and open nothing.
     let (server, _, calls) = self::server().await;
     let answer = call(&server, "ask_user_to_import_timetable_file", json!({ "file": "C:/x.csv" })).await;
     assert_eq!(failed_reason(&answer), "invalid_arguments");

@@ -180,6 +180,12 @@ textarea.o-dien { resize: vertical; min-height: 84px; }
 .cham { width: 12px; height: 12px; border-radius: calc(4px * var(--ti-bo)); display: inline-block; flex: none; }
 
 .o-bat-len { position: fixed; inset: 0; background: var(--mo-nen); z-index: 50; display: grid; place-items: center; padding: 20px; }
+@media (prefers-reduced-motion: no-preference) {
+  .o-bat-len { animation: hop-nen .16s ease-out; }
+  .o-bat-len-than { animation: hop-vao .18s ease-out; }
+}
+@keyframes hop-nen { from { opacity: 0; } }
+@keyframes hop-vao { from { opacity: 0; translate: 0 14px; scale: .97; } }
 .o-bat-len-than {
   background: var(--be-mat); border-radius: calc(18px * var(--ti-bo)); width: min(480px, 100%);
   max-height: 90vh; overflow: auto; box-shadow: var(--bong-lon);
@@ -261,7 +267,6 @@ textarea.o-dien { resize: vertical; min-height: 84px; }
 .so-lon { font-size: calc(62px * var(--ti-chu)); font-weight: 800; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
 .phien-chip { font-size: calc(12px * var(--ti-chu)); font-weight: 800; text-transform: uppercase; letter-spacing: .08em; background: var(--nhan); color: var(--tren-nhan); padding: 3px 10px; border-radius: 99px; margin-bottom: 8px; }
 .cac-phien { --khe: 10px; --cot: calc((100% - var(--khe)) / 3); position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 2fr; gap: var(--khe); }
-/* The highlight is one box that slides between the two parts. */
 .cac-phien::after { content: ""; box-sizing: border-box; position: absolute; top: 0; bottom: 0; left: calc(var(--cot) + var(--khe)); width: calc(var(--cot) * 2); pointer-events: none; border: calc(var(--day-vien) + 1px) var(--kieu-vien) var(--chinh); border-radius: calc(12px * var(--ti-bo)); background: var(--chinh-nhat); transition: left .22s ease-out, width .22s ease-out; }
 .cac-phien.chon-chuan-bi::after { left: 0; width: var(--cot); }
 .phien { position: relative; min-width: 0; border: var(--day-vien) var(--kieu-vien) var(--vien); border-radius: calc(12px * var(--ti-bo)); padding: 12px 14px; background: var(--be-mat-2); }

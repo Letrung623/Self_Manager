@@ -1,7 +1,6 @@
 import { api } from './api';
 import { askConfirm } from './uiState.svelte';
 
-/** Asks when the app opened empty although a copy of its data exists. Returns whether it asked. */
 export async function offerLostData(onDeclined: () => void): Promise<boolean> {
   const copy = await api.copiesOffer();
   if (!copy) return false;
@@ -14,7 +13,7 @@ export async function offerLostData(onDeclined: () => void): Promise<boolean> {
   });
   askConfirm({
     title: 'Tìm thấy dữ liệu cũ của bạn',
-    body: `App đang trống, nhưng máy còn bản sao lúc ${when}: ${copy.tasks} việc · ${copy.events} lịch · ${copy.diary_pages} trang nhật ký. Bạn muốn khôi phục không?`,
+    body: `App đang trống, nhưng máy còn bản sao lúc ${when}: ${copy.tasks} việc · ${copy.events} lịch · ${copy.diary_pages} trang nhật ký${copy.notes ? ` · ${copy.notes} ghi chú` : ''}. Bạn muốn khôi phục không?`,
     confirmLabel: 'Khôi phục',
     danger: false,
     onConfirm: () => api.copiesRestore(copy.name),

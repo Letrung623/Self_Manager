@@ -29,6 +29,8 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | Widget màn hình chính Android | [mobile-android.md](features/mobile-android.md) |
 | Công tắc đồng bộ nền Android (foreground service); spec gốc: chỉ khi app ở foreground | [sync-pairing.md](features/sync-pairing.md) |
 | Từ chối đồng bộ khi đồng hồ hai máy lệch > 1 giờ (`clock_skew`) | [sync-pairing.md](features/sync-pairing.md) |
+| Trang Ghi chú (Markdown, đồng bộ, sao lưu), widget ghi chú Android, cửa sổ ghi chú nổi và thư mục file `.md` hai chiều trên Windows | [notes.md](features/notes.md) |
+| Nút "Đồng bộ ngay", nhật ký đồng bộ, sự cố `permission_needed` / `not_paired` / `bad_data` | [sync-pairing.md](features/sync-pairing.md) |
 | Trạng thái nhật ký `needs_unify` + `diary.unify` (hai máy tự tạo nhật ký sau khi đã ghép) | [diary.md](features/diary.md) |
 | Khoá `first_launch_done` (được đồng bộ) | [settings.md](features/settings.md) |
 | Lỗi sự kiện `incomplete`, cho phép trường NULL để chứa hàng AI đọc thiếu | [timetable.md](features/timetable.md) |

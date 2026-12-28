@@ -63,18 +63,19 @@ Vỏ **không** đổi theo độ rộng cửa sổ. Cửa sổ desktop hẹp (�
 │ main.cuon (cuộn dọc)          │
 │   màn của tab đang chọn       │
 ├──────────────────────────────┤
-│ nav.tab: AO | Pomodoro | Lịch | Thêm │  ← safe-area dưới
+│ nav.tab: AO | Pomodoro | Lịch | Ghi chú | Thêm │  ← safe-area dưới
 └──────────────────────────────┘
 ```
 
 - Gốc `.dt-app` cố định toàn màn (`position: fixed; inset: 0`), cột flex. Mọi CSS điện thoại nằm dưới
   `.dt-app` nên không lọt sang desktop.
-- **4 tab** (từ `TABS` trong [`route.ts`](../../ui/src/mobile/route.ts)), icon SVG nét + chữ:
+- **5 tab** (từ `TABS` trong [`route.ts`](../../ui/src/mobile/route.ts)), icon SVG nét + chữ:
 
 | Tab | `data-id` | Nội dung |
 |---|---|---|
 | Actually Output | `tab-hom-nay` | [`TodayScreen`](../../ui/src/mobile/TodayScreen.svelte): ma trận dạng bảng vuốt |
 | Pomodoro | `tab-pomodoro` | `PomodoroPage` desktop nhúng trong `.nhung` |
+| Ghi chú | `tab-ghi-chu` | [`NotesPage`](../../ui/src/pages/NotesPage.svelte): danh sách, mở một ghi chú thì trang soạn thay danh sách |
 | Lịch | `tab-lich` | [`CalendarScreen`](../../ui/src/mobile/CalendarScreen.svelte): "Xem lịch" / "Rà soát & sửa", dải 7 ngày |
 | Thêm | `tab-them` | [`MoreScreen`](../../ui/src/mobile/MoreScreen.svelte): Mục tiêu, Lộ trình dài hạn, Nhật ký, Cài đặt |
 
@@ -95,6 +96,8 @@ Kéo thả **luôn có đường thay thế** bằng chạm và bàn phím. Bả
 | Chỗ | Kéo thả | Thay thế |
 |---|---|---|
 | Ma trận desktop | HTML5 `draggable` trên `.the-viec`, `.manh-nhap`, `.dong-xong`; thả vào `.o-ma-tran` | Nút màu `.chuyen-o` (4 ô, có `title` "Chuyển sang …"): hiện khi ≤ 900px **hoặc** khi thẻ có focus bên trong (`:focus-within`) |
+| Thứ tự việc trong ô (và cột nhập nhanh) desktop | Kéo thẻ lên nửa trên / dưới thẻ cùng ô, vạch `.chen-tren` / `.chen-duoi` | `Alt+↑` / `Alt+↓` trên tên việc |
+| Thứ tự việc trong ô điện thoại | Kéo tay nắm `.tay-nam` | ↑ ↓ khi tay nắm có focus |
 | Thả vào Quan trọng / Không QT | — | Hỏi hạn chót qua hộp `#o-chon-han` ("Đưa vào ô") |
 | Khu đã xong desktop | Kéo lên ô | Nút "↩ Hoàn lại", bỏ tick |
 | Việc nhỏ Pomodoro | Kéo dòng `.dong-viec-nho` để sắp thứ tự | Nút ↑ ↓ `.len-xuong`: **chỉ hiện khi ≤ 900px** |
@@ -114,7 +117,10 @@ Quy tắc khi làm kéo thả mới:
 `swipeBoard` trong [`moveTask.ts`](../../ui/src/mobile/moveTask.ts): vuốt ngang ≥ 50px
 (`SWIPE_MIN_PX`) và độ lệch ngang ≥ 1.5 lần độ lệch dọc thì sang bảng kế (trái → bảng sau).
 Thứ tự bảng: Deadline → Quan trọng → Không QT → Nhờ người. Hàng tab ô phía trên (`role="tablist"`) là
-cách thay thế bằng chạm. Vuốt dọc vẫn là cuộn trang.
+cách thay thế bằng chạm. Vuốt dọc vẫn là cuộn trang. Ở ô cuối vuốt tiếp thì sang Pomodoro.
+
+Ngoài khung ma trận, vuốt ngang đổi tab (`swipeRoute` trong [`route.ts`](../../ui/src/mobile/route.ts)). Vùng có cử chỉ
+ngang riêng phải mang `data-own-swipe`.
 
 ## 6. Chuyển động
 
@@ -129,10 +135,14 @@ Chuyển động ít, ngắn (≤ 0.22s), chỉ để chỉ hướng hoặc ph�
 | Đổi bảng ma trận điện thoại | Svelte `fly` ngang 40px theo hướng vuốt | 160ms (0 khi không có hướng) |
 | Bảng ma trận khi kéo | Chuyển `box-shadow`/viền | 0.2s |
 | `BottomSheet` | Lớp phủ mờ dần (`hien`) + tấm trượt lên (`len`, ease-out) | 0.18s / 0.22s |
+| `BottomSheet` khi đóng | Trượt xuống tiếp từ chỗ ngón tay thả, lớp phủ mờ dần | 0.18s |
+| Đổi tab điện thoại | Màn cũ chạy theo ngón tay, màn mới trượt vào từ phía đó | 0.2s |
+| Hộp thoại `.o-bat-len` | Mờ dần, nhích lên 14px | 0.18s |
+| Đổi thứ tự việc | `animate:flip` | 160ms |
 | Vòng Pomodoro `.vong-chay` | Chuyển `stroke-dashoffset`, ease-out | 0.22s |
 | Đổi phần Pomodoro (Chuẩn bị ⇄ Làm + Nghỉ) | Khung chọn `.cac-phien::after` trượt; số trong vòng và hàng chế độ hiện dần (`hien-em`), chỉ sau lần đổi đầu tiên. Desktop có reduced-motion: không trượt, chỉ mờ dần | 0.22s |
 
 - `prefers-reduced-motion: reduce` **chỉ được tôn trọng trong vỏ điện thoại** (`mobile.css` tắt mọi
-  animation/transition dưới `.dt-app`). Trên desktop chỉ trang Pomodoro và con trỏ tiêu đề có luật này.
-- Không dùng animation lặp, nhấp nháy, hay chuyển trang có hiệu ứng. Đổi trang là thay ngay.
+  animation/transition dưới `.dt-app`). Trên desktop có ở trang Pomodoro, con trỏ tiêu đề, hộp thoại và `flip`.
+- Không dùng animation lặp, nhấp nháy, hay chuyển trang có hiệu ứng trên desktop. Đổi trang desktop là thay ngay.
 - Chuyển động mới: ≤ 0.22s, dùng `ease-out`, và phải tắt được bởi reduced-motion.

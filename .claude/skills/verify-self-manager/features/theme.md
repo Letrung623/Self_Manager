@@ -31,6 +31,8 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed, studi
   Result: the preview's `aria-label` carries the new name, or `[data-id=cd-gd-loi]` says why not. This is a real request to the AI the user is signed in to.
 - **Picture.** Click `'label:has([data-id=cd-gd-them-anh])'`, then `playwright-cli -s=a upload <file>`. Open `[data-id=cd-gd-mo-chinh-tay]` and `select '[data-id=cd-gd-nen]' image`.
   Result: the preview shows the picture. An SVG is refused in `[data-id=cd-gd-loi]`.
+- **Cancel and both.** `[data-id=cd-gd-huy]` drops a preview. With a sample in preview, `[data-id=cd-gd-ca-hai]` and then `[data-id=cd-gd-ap-dung]` stores it as `theme_laptop` and `theme_phone`.
+- **Delete a picture.** Click `'[data-id=cd-gd-anh] .anh-xoa >> nth=0'`, then `'[data-id=o-xac-nhan] .o-bat-len-cuoi button.nut'`. The picture is gone and its `theme_image:*` row holds `null`.
 - **Reset.** Run `playwright-cli -s=a press Control+Alt+0` on any page.
   Result: toast `Đã khôi phục giao diện mặc định`, and `document.documentElement` has no inline style left.
 - **Earlier look.** Open `[data-id=cd-gd-mo-phien-ban]` and click a `[data-id=cd-gd-dung-lai]`. The look returns at once, without `Áp dụng`.

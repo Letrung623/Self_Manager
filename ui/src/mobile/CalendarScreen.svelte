@@ -43,6 +43,9 @@
   let evError = $state('');
   let newCatName = $state('');
 
+  const evForm = () => JSON.stringify([evCat, evWeekday, evStart, evEnd, evNote]);
+  let evOpened = '';
+
   const days = $derived.by(() => {
     if (!week) return [];
     const [y, m, d] = week.week_start.split('-').map(Number);
@@ -121,6 +124,7 @@
     evNote = event?.note ?? '';
     evError = '';
     newCatName = '';
+    evOpened = evForm();
     sheet = { kind: 'event', event };
   }
 
@@ -284,7 +288,7 @@
 
 {#if sheet}
   {@const event = sheet.event}
-  <BottomSheet id="sheet-su-kien" title={event ? 'Sửa sự kiện' : 'Thêm sự kiện'} onClose={() => (sheet = null)}>
+  <BottomSheet id="sheet-su-kien" title={event ? 'Sửa sự kiện' : 'Thêm sự kiện'} onClose={() => (sheet = null)} dirty={() => evForm() !== evOpened}>
     {#if event?.source === 'roadmap'}
       <p class="goi-y">🧭 Buổi này do app tự xếp từ Lộ trình.</p>
     {/if}

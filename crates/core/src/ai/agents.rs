@@ -254,7 +254,6 @@ impl<'p> Acp<'p> {
     }
 
     pub async fn read(mut self, system: &str, text: &str, jpeg: Option<&[u8]>) -> AppResult<String> {
-        // Also starts the conversation, so it runs without a picture too.
         if !self.reads_images().await? && jpeg.is_some() {
             return Err(no_images());
         }

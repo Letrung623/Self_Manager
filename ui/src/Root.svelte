@@ -3,15 +3,18 @@
   import { api, errorMessage } from './lib/api';
   import { chooseShell, readDevOverride, type Shell } from './lib/shell';
   import { isResetShortcut, loadTheme, paint, resetTheme, themeState } from './lib/theme.svelte';
+  import { floatingNote } from './lib/noteWindow';
   import { showToast } from './lib/uiState.svelte';
   import type { AppStateInfo } from './lib/types';
   import ThemeBackdrop from './components/ThemeBackdrop.svelte';
   import App from './App.svelte';
+  import NoteWindow from './NoteWindow.svelte';
   import MobileApp from './mobile/MobileApp.svelte';
 
   let { isDev = import.meta.env.DEV }: { isDev?: boolean } = $props();
 
   let shell = $state<Shell | null>(null);
+  const floating = floatingNote(window.location.search);
 
   // On a cold start of a release build on Android the first call can arrive
   // before the core is ready, so a failure is retried before giving up.
@@ -56,11 +59,13 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#if themeState.look}
+{#if themeState.look && !floating}
   <ThemeBackdrop look={themeState.look} />
 {/if}
 
-{#if shell === 'mobile'}
+{#if shell && floating}
+  <NoteWindow note={floating} />
+{:else if shell === 'mobile'}
   <MobileApp />
 {:else if shell === 'desktop'}
   <App />

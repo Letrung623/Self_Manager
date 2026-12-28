@@ -1,17 +1,13 @@
-//! `mcp-endpoint.json`: where the running app listens and the token it expects.
-
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 pub const FILE_NAME: &str = "mcp-endpoint.json";
 
-/// The app's data folder name under `%APPDATA%` (its Tauri identifier).
 pub const APP_IDENTIFIER: &str = "app.selfmanager.desktop";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Endpoint {
-    /// [`crate::wire::WIRE_VERSION`] of the app that wrote the file.
     pub version: u32,
     /// Full pipe path, `\\.\pipe\self-manager-mcp-<hex>`.
     pub pipe: String,

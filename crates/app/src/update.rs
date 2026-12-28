@@ -34,7 +34,6 @@ pub struct UpdateStatus {
     pub available: bool,
     pub enabled: bool,
     pub version: String,
-    /// The page may ask for a check now and install when the user says so (Windows).
     pub can_check: bool,
     pub ready_version: Option<String>,
 }
@@ -182,8 +181,6 @@ pub mod android {
         check(app, svc, false).await;
     }
 
-    /// Runs on start, on return to the foreground and when the switch is turned on;
-    /// `now` skips the once-a-day limit.
     pub async fn check(app: AppHandle, svc: Arc<CoreService>, now: bool) {
         static RUNNING: AtomicBool = AtomicBool::new(false);
         if RUNNING.swap(true, Ordering::AcqRel) {

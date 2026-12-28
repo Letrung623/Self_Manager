@@ -1,6 +1,3 @@
-//! `self-manager-mcp`: the program an AI app (Claude Desktop, Cursor, Claude Code…) starts to
-//! reach Self Manager. It speaks MCP over stdin/stdout and relays to the running app.
-
 #[cfg(windows)]
 #[tokio::main(flavor = "current_thread")]
 async fn main() {

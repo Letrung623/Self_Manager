@@ -2,7 +2,6 @@
   import { pictures } from '../lib/theme.svelte';
   import type { Look } from '../lib/types';
 
-  /** `inside`: fills a preview box instead of the window. */
   let { look, inside = false }: { look: Look; inside?: boolean } = $props();
 
   let bg = $derived(look.theme.background);
@@ -33,7 +32,6 @@
     return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   });
 
-  /** Fixed spots, so nothing jumps when the page redraws. */
   const SPOTS = [
     [8, 18], [22, 72], [35, 34], [47, 88], [58, 12], [66, 55], [74, 80], [82, 28], [91, 64], [14, 46], [52, 62], [95, 10]
   ];

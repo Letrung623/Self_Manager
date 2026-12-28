@@ -22,7 +22,6 @@ fn event(timetable_id: &str, category_id: &str, weekday: i64, start: &str, end: 
     }
 }
 
-/// (weekday, start, end, note) of every event, sorted.
 async fn shape(svc: &CoreService, timetable_id: &str) -> Vec<(Option<i64>, Option<String>, Option<String>, Option<String>)> {
     let mut v: Vec<_> = svc
         .timetable_get(timetable_id)

@@ -444,7 +444,6 @@ async fn ac_19_continuous_run_120_minutes() {
     let list = svc.small_task_list().await.unwrap();
     assert_eq!(list.done, 0);
 
-    // The next run is work again, never preparation.
     let t = svc.timer_start().await.unwrap();
     assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Work), 1));
 }
@@ -550,7 +549,6 @@ async fn switching_parts_drops_the_run_and_keeps_finished_sessions() {
     let running = svc.timer_get().await.unwrap();
     assert_eq!((running.phase, running.cycle), (Some(TimerPhase::Work), 2));
 
-    // The selected part again: nothing moves, and the alarms stay.
     let scheduled = alarm.scheduled.lock().unwrap().clone();
     assert_eq!(svc.timer_select(TimerPart::Focus).await.unwrap(), running);
     assert_eq!(*alarm.scheduled.lock().unwrap(), scheduled);
@@ -560,7 +558,6 @@ async fn switching_parts_drops_the_run_and_keeps_finished_sessions() {
     assert_eq!((t.sessions_today, t.focus_minutes_today), (1, 25));
     assert!(alarm.scheduled.lock().unwrap().is_empty());
 
-    // Same for a running preparation, and leaving it.
     let prep = svc.timer_start().await.unwrap();
     assert_eq!(svc.timer_select(TimerPart::Prep).await.unwrap(), prep);
     let t = svc.timer_select(TimerPart::Focus).await.unwrap();
@@ -576,7 +573,6 @@ async fn a_preparation_of_zero_minutes_cannot_run() {
     let set_prep = |m| SettingsPatch { prep_minutes: Some(m), ..Default::default() };
     let (svc, _clock, _alarm, _files) = setup().await;
 
-    // Set to 0 while picked, or back at its full length.
     svc.timer_select(TimerPart::Prep).await.unwrap();
     svc.settings_update(set_prep(0)).await.unwrap();
     assert_eq!(svc.timer_get().await.unwrap().status, TimerStatus::Idle);
@@ -1032,5 +1028,55 @@ proptest! {
             }
             Ok(())
         })?;
+    }
+}
+
+#[tokio::test]
+async fn tasks_can_be_reordered_inside_their_board() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let titles = |l: &[self_manager_core::tasks::Task]| {
+        l.iter().map(|t| t.title.clone()).collect::<Vec<_>>().join("")
+    };
+    let due = local_ms(2026, 12, 18, 21, 0, 0);
+    let mut ids = Vec::new();
+    for name in ["A", "B", "C"] {
+        let t = svc.task_create(name).await.unwrap();
+        svc.task_move(&t.id, Quadrant::Important, Some(due), None).await.unwrap();
+        ids.push(t.id);
+    }
+
+    svc.task_reorder(&ids[2], None).await.unwrap();
+    assert_eq!(titles(&svc.task_list(None).await.unwrap().deadline), "CAB");
+    let moved = svc.task_reorder(&ids[2], Some(&ids[0])).await.unwrap();
+    assert_eq!(titles(&svc.task_list(None).await.unwrap().deadline), "ACB");
+    assert_eq!(moved.auto_pushed_from, Some(Quadrant::Important));
+    assert_eq!(moved.due_at, Some(due));
+
+    for _ in 0..20 {
+        for id in &ids {
+            svc.task_reorder(id, None).await.unwrap();
+        }
+        assert_eq!(titles(&svc.task_list(None).await.unwrap().deadline), "CBA");
+    }
+
+    let waiting = svc.task_create("D").await.unwrap();
+    let e = svc.task_reorder(&waiting.id, Some(&ids[0])).await.unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
+    svc.task_complete(&ids[0]).await.unwrap();
+    let e = svc.task_reorder(&ids[0], None).await.unwrap_err();
+    assert_eq!(e.code, ErrorCode::Conflict);
+}
+
+#[tokio::test]
+async fn small_tasks_keep_their_order_after_many_moves_to_the_top() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    for name in ["A", "B", "C"] {
+        svc.small_task_create(name).await.unwrap();
+    }
+    for _ in 0..20 {
+        let list = svc.small_task_list().await.unwrap();
+        let last = list.items.last().unwrap().id.clone();
+        let list = svc.small_task_reorder(&last, None).await.unwrap();
+        assert_eq!(list.items[0].id, last);
     }
 }

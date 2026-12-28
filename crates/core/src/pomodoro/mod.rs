@@ -8,7 +8,7 @@ use crate::error::{AppError, AppResult};
 use crate::penalties::{self, Penalty, PenaltyKind};
 use crate::platform::Platform;
 use crate::settings::{self, deserialize_double_option, TimerMode};
-use crate::util::{clean_optional_text, clean_required_text, position_after, position_between};
+use crate::util::{clean_optional_text, clean_required_text, position_after, positions_for_insert};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -556,53 +556,37 @@ pub async fn reorder_small_task(
             "small_task_not_found",
         ));
     };
-    let versions = visible[idx].2.clone();
-
-    let others: Vec<(String, String)> = visible
-        .into_iter()
-        .filter(|(tid, _, _)| tid != id)
-        .map(|(tid, pos, _)| (tid, pos))
-        .collect();
-
-    let new_pos = match after_id {
-        None => {
-            if let Some((_, first_pos)) = others.first() {
-                position_between(None, Some(first_pos))
-            } else {
-                position_after(None)
-            }
-        }
+    let moved = visible.remove(idx);
+    let at = match after_id {
+        None => 0,
         Some(aid) => {
-            if let Some(pos_idx) = others.iter().position(|(tid, _)| tid == aid) {
-                let prev = Some(others[pos_idx].1.as_str());
-                let next = others.get(pos_idx + 1).map(|(_, p)| p.as_str());
-                position_between(prev, next)
-            } else {
-                return Err(AppError::not_found(
-                    "Không tìm thấy vị trí đích",
-                    "after_small_task_not_found",
-                ));
-            }
+            visible.iter().position(|(tid, _, _)| tid == aid).ok_or_else(|| {
+                AppError::not_found("Không tìm thấy vị trí đích", "after_small_task_not_found")
+            })? + 1
         }
     };
+    let others: Vec<&str> = visible.iter().map(|(_, pos, _)| pos.as_str()).collect();
+    let placed = positions_for_insert(&others, at);
+    visible.insert(at, moved);
 
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
-    let new_versions = update_stamp_map(&versions, &["position"], &stamp);
-
-    sqlx::query(
-        "UPDATE small_task SET position = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
-    )
-    .bind(&new_pos)
-    .bind(now_ms)
-    .bind(&dev_id)
-    .bind(&new_versions)
-    .bind(seq)
-    .bind(id)
-    .execute(&mut **tx)
-    .await?;
+    for (i, pos) in placed {
+        let (task_id, _, versions) = &visible[i];
+        let seq = next_local_seq(tx).await?;
+        let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
+        sqlx::query(
+            "UPDATE small_task SET position = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
+        )
+        .bind(pos)
+        .bind(now_ms)
+        .bind(&dev_id)
+        .bind(update_stamp_map(versions, &["position"], &stamp))
+        .bind(seq)
+        .bind(task_id)
+        .execute(&mut **tx)
+        .await?;
+    }
 
     list_small_tasks(tx, plat).await
 }

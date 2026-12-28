@@ -2,7 +2,6 @@
   import { areaIcon, themeState } from '../lib/theme.svelte';
   import type { Look, ThemeArea } from '../lib/types';
 
-  /** `glyph` is the app's own icon, used unless the theme brings a set. */
   let { area, glyph, look }: { area: ThemeArea; glyph: string; look?: Look } = $props();
 
   let icon = $derived(areaIcon(look ?? themeState.look, area));

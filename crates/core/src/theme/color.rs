@@ -1,5 +1,3 @@
-//! Colours, and the WCAG contrast rules that keep every theme readable.
-
 /// WCAG AA for normal text.
 pub const AA: f64 = 4.5;
 

@@ -11,6 +11,7 @@ use sqlx::{AssertSqlSafe, Sqlite, Transaction};
 use crate::crypto;
 use crate::db::{self, device_id, make_stamp, next_local_seq, stamp_wall, update_stamp_map};
 use crate::error::{AppError, AppResult};
+use crate::notes;
 use crate::penalties;
 use crate::platform::Platform;
 
@@ -104,6 +105,8 @@ const TABLES: &[Table] = &[
             ("ciphertext", Blob), ("seen", Text),
         ],
     },
+    Table { name: IMAGES, area: "notes", cols: &[("data", Text)] },
+    Table { name: "note", area: "notes", cols: &[("title", Text), ("body", Text), ("seen", Text)] },
     Table {
         name: "ai_key",
         area: "settings",
@@ -118,6 +121,9 @@ pub const WRAPS_UNIT: &str = "pin_wrap";
 pub const ENTRY_UNIT: &str = "entry";
 /// An AI key row changes as a whole: the provider, the sealed key and its tombstone go together.
 pub const AI_UNIT: &str = "ai";
+pub const NOTE_UNIT: &str = "note";
+pub const IMAGE_UNIT: &str = "data";
+const IMAGES: &str = "note_image";
 
 pub type Row = Map<String, Value>;
 
@@ -125,6 +131,10 @@ pub type Row = Map<String, Value>;
 pub struct TableRow {
     pub table: String,
     pub row: Row,
+}
+
+pub fn image_id(row: &TableRow) -> Option<&str> {
+    (row.table == IMAGES).then(|| row.row.get("id").and_then(Value::as_str)).flatten()
 }
 
 fn table(name: &str) -> Option<&'static Table> {
@@ -157,8 +167,28 @@ pub async fn export_rows(
     tx: &mut Transaction<'_, Sqlite>,
     after_seq: i64,
 ) -> AppResult<Vec<TableRow>> {
+    export_tables(tx, after_seq, true).await
+}
+
+pub async fn export_changes(
+    tx: &mut Transaction<'_, Sqlite>,
+    after_seq: i64,
+) -> AppResult<(Vec<TableRow>, Vec<String>)> {
+    let rows = export_tables(tx, after_seq, false).await?;
+    let images = sqlx::query_scalar("SELECT id FROM note_image WHERE local_seq > ? ORDER BY local_seq")
+        .bind(after_seq)
+        .fetch_all(&mut **tx)
+        .await?;
+    Ok((rows, images))
+}
+
+async fn export_tables(
+    tx: &mut Transaction<'_, Sqlite>,
+    after_seq: i64,
+    with_images: bool,
+) -> AppResult<Vec<TableRow>> {
     let mut out = Vec::new();
-    for t in TABLES {
+    for t in TABLES.iter().filter(|t| with_images || t.name != IMAGES) {
         let sql = select_sql(t, "local_seq > ? ORDER BY local_seq");
         let rows: Vec<(String,)> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(after_seq)
@@ -245,10 +275,14 @@ struct Unit {
 fn units(t: &'static Table) -> Vec<Unit> {
     let single = |c: &'static str| Unit { cols: vec![c], stamp_key: c, ranked: None };
     let mut out = match t.name {
-        "diary_entry" | "ai_key" => {
+        "diary_entry" | "ai_key" | "note" => {
             let mut cols: Vec<&'static str> = t.cols.iter().map(|c| c.0).collect();
             cols.push("deleted_at");
-            let stamp_key = if t.name == "ai_key" { AI_UNIT } else { ENTRY_UNIT };
+            let stamp_key = match t.name {
+                "ai_key" => AI_UNIT,
+                "note" => NOTE_UNIT,
+                _ => ENTRY_UNIT,
+            };
             return vec![Unit { cols, stamp_key, ranked: None }];
         }
         "diary_key" => vec![
@@ -310,6 +344,11 @@ pub async fn row_of(
     Ok(load_row(tx, t, id).await?.map(|row| TableRow { table: name.to_string(), row }))
 }
 
+pub async fn put_row(tx: &mut Transaction<'_, Sqlite>, name: &'static str, row: &Row) -> AppResult<()> {
+    let t = table(name).ok_or_else(|| bad_row("unknown_table"))?;
+    write_row(tx, t, row).await
+}
+
 async fn write_row(tx: &mut Transaction<'_, Sqlite>, t: &Table, row: &Row) -> AppResult<()> {
     let seq = next_local_seq(tx).await?;
     let base = ["id", "created_at", "updated_at", "updated_by", "deleted_at"];
@@ -368,6 +407,12 @@ pub async fn merge_rows(
         let t = table(&item.table).ok_or_else(|| bad_row("unknown_table"))?;
         let remote = &item.row;
         check_row(t, remote)?;
+        if t.name == "note" {
+            notes::check(remote)?;
+        }
+        if t.name == IMAGES {
+            notes::images::check(remote)?;
+        }
         let rv = versions_of(remote)?;
         max_wall = rv.values().filter_map(|s| stamp_wall(s)).max().unwrap_or(0).max(max_wall);
 
@@ -377,6 +422,25 @@ pub async fn merge_rows(
             areas.insert(t.area);
             continue;
         };
+
+        if t.name == "note" {
+            let (merged, copy) = notes::merge(&local, remote)?;
+            if notes::deleted(remote) && !notes::deleted(&merged) {
+                let body = merged["body"].as_str().unwrap_or_default();
+                notes::images::send_new(tx, "", body).await?;
+            }
+            if merged != local {
+                write_row(tx, t, &merged).await?;
+                areas.insert(t.area);
+            }
+            if let Some(copy) = copy
+                && load_row(tx, t, copy["id"].as_str().unwrap_or_default()).await?.is_none()
+            {
+                write_row(tx, t, &copy).await?;
+                areas.insert(t.area);
+            }
+            continue;
+        }
 
         let lv = versions_of(&local)?;
         let mut merged = local.clone();

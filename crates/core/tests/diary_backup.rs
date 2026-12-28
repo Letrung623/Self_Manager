@@ -206,11 +206,14 @@ async fn ac_57_restore_on_fresh_install() {
     fill(&a).await;
     let code = a.svc.diary_setup(PIN).await.unwrap();
     a.svc.diary_save("2026-12-16", SECRET_TEXT).await.unwrap();
+    let gif = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    let image = a.svc.note_image_add(gif).await.unwrap();
+    let note = a.svc.note_create("Mua sắm", &format!("- [ ] sữa\n![](images/{image})")).await.unwrap();
     assert!(a.svc.backup_export("matkhau123", file).await.unwrap());
 
     let b = mem("Laptop mới", 900_000).await;
     let s = b.svc.backup_inspect(file, "matkhau123").await.unwrap();
-    assert_eq!((s.tasks, s.goals, s.timetables, s.diary_pages), (1, 1, 1, 1));
+    assert_eq!((s.tasks, s.goals, s.timetables, s.notes, s.diary_pages), (1, 1, 1, 1, 1));
     assert!(!s.needs_recovery_code);
     assert_eq!(s.device_name, "Laptop cũ");
     assert_eq!(b.svc.task_list(None).await.unwrap().inbox.len(), 0);
@@ -218,6 +221,9 @@ async fn ac_57_restore_on_fresh_install() {
     b.svc.backup_restore(file, "matkhau123", None).await.unwrap();
     b.svc.backup_restore(file, "matkhau123", None).await.unwrap();
     assert_eq!(b.svc.task_list(None).await.unwrap().inbox.len(), 1);
+    assert_eq!(b.svc.note_list().await.unwrap().len(), 1);
+    assert_eq!(b.svc.note_get(&note.id).await.unwrap(), note);
+    assert_eq!(b.svc.note_image_get(image.trim_end_matches(".gif")).await.unwrap().data, gif);
     assert_eq!(b.svc.settings_get().await.unwrap().owner_name.as_deref(), Some("An"));
     assert_eq!(b.svc.diary_status().await.unwrap().state, DiaryState::NeedsRecovery);
     b.svc.diary_recover(&code, "111222").await.unwrap();

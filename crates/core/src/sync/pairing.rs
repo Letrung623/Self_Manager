@@ -1,5 +1,3 @@
-//! Pairing through a QR code (UC-17, BR-19). Neither side keeps anything until both agree.
-
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 

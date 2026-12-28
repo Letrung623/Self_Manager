@@ -8,9 +8,9 @@ import MobileApp from '../mobile/MobileApp.svelte';
 import TodayScreen from '../mobile/TodayScreen.svelte';
 import { checkMove, swipeBoard } from '../mobile/moveTask';
 import DiaryPage from '../pages/DiaryPage.svelte';
-import { setApiTransport } from '../lib/api';
+import { api, setApiTransport } from '../lib/api';
 import { fromLocalDateAndTime } from '../lib/format';
-import { toastState } from '../lib/uiState.svelte';
+import { closeConfirm, confirmState, toastState } from '../lib/uiState.svelte';
 import type { Task } from '../lib/types';
 import { appError, fakeCore } from './fakeCore';
 
@@ -20,15 +20,6 @@ vi.mock('@tauri-apps/plugin-barcode-scanner', () => ({
   requestPermissions: async () => 'granted',
   scan: async () => ({ content: 'sm-pair:abc', format: 'QR_CODE', bounds: null })
 }));
-
-// jsdom has no Web Animations API; Svelte transitions need element.animate.
-if (!Element.prototype.animate) {
-  Element.prototype.animate = function () {
-    const anim = { onfinish: null as null | (() => void), cancel() {}, finished: Promise.resolve() };
-    queueMicrotask(() => anim.onfinish?.());
-    return anim as unknown as Animation;
-  };
-}
 
 afterEach(() => {
   cleanup();
@@ -318,6 +309,139 @@ describe('Swipe and drag on Actually Output', () => {
     await fireEvent.pointerUp(chip, { clientX: 51, clientY: 601, pointerId: 4 });
     await fireEvent.click(chip);
     expect(screen.getByRole('dialog', { name: 'Xếp vào ô nào?' })).toBeTruthy();
+  });
+});
+
+describe('Deleting, closing and ordering on the phone', () => {
+  const board = () => [task('a', 'Một', { quadrant: 'deadline' }), task('b', 'Hai', { quadrant: 'deadline' })];
+
+  it('deletes a waiting task and a done one', async () => {
+    const core = fakeCore({
+      'task.list': () => ({
+        ...emptyTasks,
+        inbox: [task('t1', 'Gõ nhầm')],
+        done: [task('t2', 'Cũ', { completed_at: 1, completed_from: 'deadline' })],
+        done_count: 1
+      }),
+      'task.delete': () => ({})
+    });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('cho-xep-t1')).toBeTruthy());
+    await fireEvent.click(byId('cho-xep-t1')!);
+    await fireEvent.click(byId('s-xoa')!);
+    expect(confirmState.body).toContain('“Gõ nhầm”');
+    await confirmState.onConfirm!();
+    await waitFor(() => expect(byId('sheet-chuyen-o')).toBeNull());
+    await fireEvent.click(byId('nut-da-xong')!);
+    await fireEvent.click(byId('nut-xoa-t2')!);
+    await confirmState.onConfirm!();
+    closeConfirm();
+    expect(core.inputsOf('task.delete')).toEqual([{ id: 't1' }, { id: 't2' }]);
+  });
+
+  async function pullDown(sheet: HTMLElement, px: number) {
+    const at = (y: number) => ({ touches: [{ clientX: 100, clientY: y }] });
+    await fireEvent.touchStart(sheet, at(300));
+    await fireEvent.touchMove(sheet, at(300 + px / 2));
+    await fireEvent.touchMove(sheet, at(300 + px));
+    await fireEvent.touchEnd(sheet, { touches: [] });
+  }
+
+  it('closes the sheet when it is pulled down, and asks first when something was typed', async () => {
+    fakeCore({ 'task.list': () => ({ ...emptyTasks, deadline: board() }) });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('mo-viec-a')).toBeTruthy());
+
+    await fireEvent.click(byId('mo-viec-a')!);
+    await pullDown(byId('sheet-chi-tiet-viec')!, 150);
+    await waitFor(() => expect(byId('sheet-chi-tiet-viec')).toBeNull());
+    expect(confirmState.open).toBe(false);
+
+    await fireEvent.click(byId('mo-viec-a')!);
+    await fireEvent.input(byId('ct-ten')!, { target: { value: 'Một sửa' } });
+    await pullDown(byId('sheet-chi-tiet-viec')!, 150);
+    expect(confirmState.title).toBe('Bỏ thay đổi?');
+    expect(byId('sheet-chi-tiet-viec')).toBeTruthy();
+    confirmState.onConfirm!();
+    closeConfirm();
+    await waitFor(() => expect(byId('sheet-chi-tiet-viec')).toBeNull());
+  });
+
+  it('reorders a board with the handle and with the arrow keys', async () => {
+    const core = fakeCore({
+      'task.list': () => ({ ...emptyTasks, deadline: board() }),
+      'task.reorder': ({ id }) => task(id as string, '')
+    });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('tay-nam-a')).toBeTruthy());
+    document.elementFromPoint = () => byId('viec-b');
+    await fireEvent.pointerDown(byId('tay-nam-a')!, { clientX: 300, clientY: 200, pointerId: 5, button: 0 });
+    await fireEvent.pointerMove(byId('tay-nam-a')!, { clientX: 300, clientY: 260, pointerId: 5 });
+    await fireEvent.pointerUp(byId('tay-nam-a')!, { clientX: 300, clientY: 260, pointerId: 5 });
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    await fireEvent.keyDown(byId('tay-nam-b')!, { key: 'ArrowUp' });
+    await waitFor(() =>
+      expect(core.inputsOf('task.reorder')).toEqual([
+        { id: 'a', after_id: 'b' },
+        { id: 'b', after_id: null }
+      ])
+    );
+  });
+
+  it('opens the note a home screen widget asked for, or a new one', async () => {
+    const targets = [{ id: 'n1' }, { id: null }];
+    let resumed: (p: unknown) => void = () => {};
+    vi.spyOn(api, 'onEvent').mockImplementation(async (name, cb) => {
+      if (name === 'note_open') resumed = cb;
+      return () => {};
+    });
+    const core = shellCore('android', {
+      'smallTask.list': () => ({ items: [], done_count: 0, total: 0, can_undo: false }),
+      'note.widgetTarget': () => ({ target: targets.shift() ?? null }),
+      'note.list': () => ({ notes: [] }),
+      'note.get': () => ({ id: 'n1', title: 'Đi chợ', body: '', version: 'v1', updated_at: 0 }),
+      'note.showKeyboard': () => ({})
+    });
+    render(MobileApp);
+    const name = () => (byId('gc-ten') as HTMLInputElement | null)?.value;
+    await waitFor(() => expect(name()).toBe('Đi chợ'));
+    expect(core.inputsOf('note.showKeyboard')).toEqual([]);
+    resumed(null);
+    await waitFor(() => expect(name()).toBe(''));
+    await waitFor(() => expect(core.inputsOf('note.showKeyboard')).toHaveLength(1));
+    resumed(null);
+    await waitFor(() => expect(core.inputsOf('note.widgetTarget')).toHaveLength(3));
+    expect(name()).toBe('');
+    vi.restoreAllMocks();
+  });
+
+  it('swipes between the tabs, and past the last board', async () => {
+    shellCore('android', {
+      'smallTask.list': () => ({ items: [], done_count: 0, total: 0, can_undo: false })
+    });
+    render(MobileApp);
+    await waitFor(() => expect(byId('chip-dem-pomo')!.textContent).toContain('2/4'));
+    const swipe = async (el: HTMLElement, from: number, to: number) => {
+      await fireEvent.pointerDown(el, { clientX: from, clientY: 300, pointerId: 6, isPrimary: true });
+      await fireEvent.pointerMove(el, { clientX: (from + to) / 2, clientY: 300, pointerId: 6, isPrimary: true });
+      await fireEvent.pointerUp(el, { clientX: to, clientY: 300, pointerId: 6, isPrimary: true });
+    };
+    const tab = () => document.querySelector('[data-id^="tab-"][aria-current="page"]')?.getAttribute('data-id');
+    const main = document.querySelector<HTMLElement>('main.cuon')!;
+
+    await swipe(main, 100, 300);
+    expect(tab()).toBe('tab-hom-nay');
+    await swipe(main, 300, 100);
+    expect(tab()).toBe('tab-pomodoro');
+    await swipe(main, 100, 300);
+    expect(tab()).toBe('tab-hom-nay');
+
+    for (let i = 0; i < 3; i++) {
+      await swipe(byId('khu-ma-tran')!, 300, 100);
+      expect(tab()).toBe('tab-hom-nay');
+    }
+    await swipe(byId('khu-ma-tran')!, 300, 100);
+    expect(tab()).toBe('tab-pomodoro');
   });
 });
 

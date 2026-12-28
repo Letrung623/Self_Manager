@@ -50,7 +50,6 @@ describe('dialog requests from an outside AI', () => {
     expect(byId('o-xuat-sao-luu')).toBeNull();
     await confirmState.onConfirm!();
     await waitFor(() => expect(byId('o-xuat-sao-luu')).toBeTruthy());
-    // The password is typed by the user in the app's dialog; nothing was saved yet.
     expect(core.inputsOf('backup.export')).toEqual([]);
   });
 

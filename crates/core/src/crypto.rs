@@ -49,7 +49,6 @@ pub fn random_salt(random: &dyn RandomSource) -> [u8; SALT_LEN] {
     salt
 }
 
-/// Runs off the async threads because it is deliberately slow.
 pub async fn derive_key(
     password: &str,
     salt: &[u8],

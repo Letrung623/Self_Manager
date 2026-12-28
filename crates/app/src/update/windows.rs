@@ -18,7 +18,6 @@ use tokio::sync::Mutex;
 
 use super::{UpdateStatus, CHECK_EVERY_MS, META_ENABLED};
 
-/// Told to the page when an update is downloaded; carries `{ version }`.
 pub const READY_EVENT: &str = "update_ready";
 const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(60 * 60);
 const DOWNLOAD_LIMIT: Duration = Duration::from_secs(600);
@@ -73,7 +72,6 @@ pub async fn set_enabled(app: &AppHandle, svc: &Arc<CoreService>, on: bool) -> A
     status(app, svc).await
 }
 
-/// Checks at every start and once a day while the app stays open.
 pub async fn keep_checking(app: AppHandle, svc: Arc<CoreService>) {
     if !supported(&app) {
         return;
@@ -85,7 +83,6 @@ pub async fn keep_checking(app: AppHandle, svc: Arc<CoreService>) {
     }
 }
 
-/// Looks for a newer release and downloads it, so that installing needs no waiting.
 pub async fn check(app: &AppHandle) -> AppResult<()> {
     if !supported(app) {
         return Ok(());
@@ -131,7 +128,6 @@ pub async fn check(app: &AppHandle) -> AppResult<()> {
     Ok(())
 }
 
-/// Copies the data, starts the installer and ends the app. The installer opens the new version.
 pub async fn install(app: &AppHandle, svc: &CoreService) -> AppResult<()> {
     let updates = app.state::<Updates>();
     let _one_at_a_time = updates.0.lock().await;

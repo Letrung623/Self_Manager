@@ -24,7 +24,6 @@ object Reminders {
   private const val STORE = "reminders"
   private const val PLAN = "plan"
 
-  /** Forgets the plan given before and arms this one. Reminders already on screen stay. */
   fun replace(context: Context, plan: JSONArray) {
     val alarms = context.getSystemService(AlarmManager::class.java)
     for (r in saved(context)) alarms.cancel(alarmIntent(context, r))

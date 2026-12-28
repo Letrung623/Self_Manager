@@ -92,7 +92,6 @@ fn unknown_fields_are_dropped_and_numbers_pulled_into_range() {
     for bad in ["evil", "css", "script", "secret", "onclick", "hack"] {
         assert!(!out.contains(bad), "{bad}");
     }
-    // Reading what was written changes nothing more.
     assert_eq!(Theme::read(&serde_json::from_str(&out).unwrap(), Device::Phone, &[]).unwrap(), t);
 }
 
@@ -189,7 +188,6 @@ async fn apply_go_back_and_reset() {
 
     s.theme_apply(&[Device::Laptop, Device::Phone], &valid()).await.unwrap();
     assert_eq!(s.theme_get(Device::Phone).await.unwrap().look.unwrap().theme.meta.device, Device::Phone);
-    // The ordinary settings are untouched by theme rows.
     assert_eq!(s.settings_get().await.unwrap().prep_minutes, 10);
 }
 
@@ -208,7 +206,6 @@ async fn pictures_are_used_shared_and_forgotten() {
     s.theme_apply(&[Device::Laptop], &v).await.unwrap();
     let file = s.theme_export(Device::Laptop).await.unwrap();
 
-    // Another person opens the file: the picture comes along, nothing is applied yet.
     let other = world().await;
     let look = other.svc.theme_import(Device::Phone, &file).await.unwrap();
     let theirs = other.svc.theme_images().await.unwrap();

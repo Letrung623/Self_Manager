@@ -26,7 +26,6 @@ pub enum Effect {
     Read,
     Write,
     Delete,
-    /// Opens a dialog for the user to finish; the tool itself reads and changes nothing.
     Dialog(Dialog),
 }
 
@@ -583,7 +582,6 @@ fn args<T: DeserializeOwned>(value: Value) -> AppResult<T> {
         .map_err(|e| AppError::validation(format!("Tham số không hợp lệ: {e}"), "invalid_arguments"))
 }
 
-/// Splits `{id, ...fields}` into the id and an object of the remaining fields.
 fn split_id(value: Value) -> AppResult<(String, Value)> {
     let Value::Object(mut map) = value else {
         return Err(AppError::validation("Tham số không hợp lệ: cần một object", "invalid_arguments"));
@@ -773,7 +771,6 @@ struct UpdateSettings {
     remind_deadlines: Option<bool>,
 }
 
-/// Which timetable state to snapshot before a tool changes it, for the undo button.
 fn undo_target(name: &str, input: &Value) -> Option<UndoTarget> {
     let text = |key: &str| input.get(key).and_then(Value::as_str).map(String::from);
     match name {
@@ -810,7 +807,6 @@ pub async fn call(svc: &CoreService, client: &str, name: &str, input: Value) -> 
         }
         Ok(_) => {}
         Err(_) => {
-            // Nothing changed, so there is nothing to undo.
             let _ = svc.ai_undo_discard(&undo).await;
         }
     }

@@ -19,7 +19,6 @@
 
   onMount(() => {
     loadBackground();
-    // The owner comes back from the system's own settings.
     window.addEventListener('focus', loadBackground);
     return () => window.removeEventListener('focus', loadBackground);
   });

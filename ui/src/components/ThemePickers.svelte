@@ -4,7 +4,6 @@
   import { AREA_ICONS, ICONS } from '../lib/themeIcons';
   import type { Theme, ThemeArea, ThemeImage, ThemeSlot } from '../lib/types';
 
-  /** Every change goes out as a whole theme; the parent has the core check it. */
   let { theme, images, onChange }: { theme: Theme; images: ThemeImage[]; onChange: (t: Theme) => void } = $props();
 
   const COLORS: [keyof Theme['colors'], string][] = [
@@ -22,7 +21,7 @@
   };
   const AREAS: Record<ThemeArea, string> = {
     'actually-output': 'Actually Output', pomodoro: 'Pomodoro', timetable: 'Thời khóa biểu', roadmap: 'Lộ trình',
-    goals: 'Mục tiêu', diary: 'Nhật ký', settings: 'Cài đặt', more: 'Thêm (điện thoại)'
+    goals: 'Mục tiêu', diary: 'Nhật ký', notes: 'Ghi chú', settings: 'Cài đặt', more: 'Thêm (điện thoại)'
   };
   const SLOTS: Record<ThemeSlot, string> = {
     top_left: 'Cạnh tên trang', top_right: 'Góc phải trên', header: 'Thanh trên cùng',

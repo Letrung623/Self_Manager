@@ -1,6 +1,6 @@
 ---
-summary: Toàn bộ bảng SQLite (migrations 0001–0005), cột chung để đồng bộ, bảng nào sync / backup / chỉ ở máy, khoá trong kho bí mật của OS, quy ước thời gian và ID, cách chạy migration.
-code: [migrations/0001_init.sql, migrations/0002_ai.sql, migrations/0003_ai_undo.sql, migrations/0004_timer_day.sql, migrations/0005_theme.sql, crates/core/src/db.rs, crates/core/src/sync/merge.rs, crates/core/src/backup/mod.rs, crates/core/src/settings/mod.rs]
+summary: Toàn bộ bảng SQLite (migrations 0001–0006), cột chung để đồng bộ, bảng nào sync / backup / chỉ ở máy, khoá trong kho bí mật của OS, quy ước thời gian và ID, cách chạy migration.
+code: [migrations/0001_init.sql, migrations/0002_ai.sql, migrations/0003_ai_undo.sql, migrations/0004_timer_day.sql, migrations/0005_theme.sql, migrations/0006_note.sql, migrations/0007_note_image.sql, migrations/0008_note_file.sql, crates/core/src/db.rs, crates/core/src/sync/merge.rs, crates/core/src/backup/mod.rs, crates/core/src/settings/mod.rs]
 related: [architecture.md, commands.md, overview.md]
 ---
 # Mô hình dữ liệu
@@ -72,6 +72,8 @@ Thứ tự dưới đây là thứ tự gửi khi sync (cha trước con), lấy
 | `penalty_event` | penalties | Một hình phạt phát sinh | `kind` (`task_default`, `task_own`, `pomodoro_default`, `small_task_own`), `task_id`, `small_task_id`, `source_title`, `text` (bản chụp), `due_at`, `for_date`, `state` (`pending`/`served`/`voided`), `served_at` |
 | `diary_key` | diary | Khoá nhật ký đã bọc | `status` (`active`/`retired`/`erased`), `pin_wrap`, `recovery_wrap` (BLOB), `kdf` (TEXT JSON: tham số Argon2id, salt) |
 | `diary_entry` | diary | Trang nhật ký của **một máy** cho một ngày | `date`, `device_id` (máy viết), `key_id`, `nonce`, `ciphertext` (BLOB), `seen` (JSON: các phiên bản máy viết đã đọc) |
+| `note` | notes | Ghi chú Markdown (0006) | `title` (≤200, có thể rỗng), `body` (≤500 000), `seen` (JSON: máy → stamp mới nhất bản này đã thấy). Cả hàng là một đơn vị gộp ([notes.md](features/notes.md)) |
+| `note_image` | notes | Ảnh trong ghi chú (0007) | `id` = 32 ký tự hex đầu của SHA-256 file ảnh, `data` (base64, file ≤ 2 MiB), `unused_since` (cục bộ, không đồng bộ). Không có tombstone ([notes.md](features/notes.md)) |
 | `ai_key` | settings | Khoá API AI đã niêm phong bằng PIN AI + bí mật máy (0002) | `provider`, `region`, `model`, `key_hint` (4 ký tự cuối), `wrap` (BLOB), `kdf` (TEXT JSON) |
 
 Chỉ mục: mỗi bảng có chỉ mục `local_seq`; thêm `goal(parent_id, position)`,
@@ -109,6 +111,7 @@ Chỉ mục: mỗi bảng có chỉ mục `local_seq`; thêm `goal(parent_id, po
 | `ai_attempt` | Đếm sai PIN AI, 1 hàng `id = 1` (0002) | `failures`, `last_failure_at` |
 | `ai_undo` | Bản chụp trước mỗi thay đổi TKB của app AI qua MCP, xoá khi hoàn lại hoặc sau 5 ngày (0003, [mcp.md](features/mcp.md) BR-MCP-07) | `id`, `created_at`, `client` (tên app AI), `action` (tên tool), `timetable_id`, `timetable_name`, `snapshot` (JSON: lịch, buổi, đầu việc, lịch đang dùng) |
 | `theme_version` | 10 giao diện gần nhất mỗi loại máy (0005, [theme.md](features/theme.md)) | `id`, `device` (`laptop`/`phone`), `created_at`, `name`, `theme` (JSON) |
+| `note_file` | File `.md` của từng ghi chú trong thư mục lưu (0008, [notes.md](features/notes.md)) | `note_id`, `file_name`, `file_hash`, `body_hash`, `version` (lúc khớp lần cuối) |
 | `_sqlx_migrations` | Do `sqlx` quản lý | phiên bản migration đã chạy |
 
 `paired_device` là bảng duy nhất có `DELETE` thật (khi ghép lại cùng máy, xoá hàng cũ trùng
@@ -124,18 +127,21 @@ Chỉ mục: mỗi bảng có chỉ mục `local_seq`; thêm `goal(parent_id, po
 | `change_counter` | `next_local_seq` | Bộ đếm tăng mỗi lần ghi, thành `local_seq` |
 | `hlc_wall` | `make_stamp`, `observe_stamp_wall` | Phần wall lớn nhất đã thấy |
 | `sync_port` | `sync/engine.rs` | Cổng TCP lần trước, để giữ cổng ổn định |
+| `sync_log` | `sync/log.rs` | Nhật ký đồng bộ (JSON, tối đa 100 mục) |
 | `ai_agent` | `ai.chooseAgent` | AI cài sẵn đã chọn (mỗi máy khác nhau nên không sync) |
 | `auto_update`, `auto_update_checked_at`, `auto_update_last` | `update.rs`, `update/windows.rs` | Công tắc tự cập nhật; lần kiểm tra cuối và kết quả cuối (chỉ Android) |
 | `background_sync` | `phone.rs` (Android) | Công tắc đồng bộ nền `on`/`off` |
 | `reminders_checked_at` | `reminders_due` (Windows) | Đã nhắc tới lúc nào (ms) |
 | `run_in_background`, `background_notice_shown`, `last_run_version` | `background.rs` (Windows) | Công tắc chạy ngầm `on`/`off` (chưa có = bật); đã báo "vẫn chạy ở khay"; phiên bản lần chạy trước |
+| `note_windows` | `note_windows.rs` (Windows) | JSON các ghi chú đang nổi: `[{id, on_top, place: {x, y, width, height}}]`, tính bằng pixel thật |
+| `note_folder` | `notes/folder.rs` (Windows) | Đường dẫn thư mục lưu ghi chú; rỗng hoặc chưa có = tắt |
 | `mcp_link:<app>` | tự kết nối (Windows) | `1` = đã từng kết nối, không báo lại |
 
 ## Cái gì đi đâu
 
 | Nhóm | Sync sang máy đã ghép | Vào file sao lưu | Ghi chú |
 |---|---|---|---|
-| 13 bảng đồng bộ (trừ `ai_key`) | Có | Có | Backup là toàn bộ hàng, kể cả bia mộ |
+| 14 bảng đồng bộ (trừ `ai_key`) | Có | Có | Backup là toàn bộ hàng, kể cả bia mộ |
 | `diary_key.pin_wrap` | Có | **Không** (đặt NULL khi xuất) | Khôi phục trên máy mới cần mã khôi phục |
 | `ai_key` | Có | **Không** | Sau khi khôi phục phải nhập lại khoá API |
 | Bảng chỉ ở máy | Không | Không | |

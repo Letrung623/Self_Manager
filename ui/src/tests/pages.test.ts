@@ -36,18 +36,19 @@ const settings = {
   remind_deadlines: true
 };
 
+const empty = {
+  inbox: [] as Task[],
+  deadline: [],
+  important: [],
+  minor: [],
+  delegated: [],
+  done: [],
+  done_count: 0,
+  done_next: null,
+  pending_penalties: [] as unknown[]
+};
+
 describe('Actually Output', () => {
-  const empty = {
-    inbox: [] as Task[],
-    deadline: [],
-    important: [],
-    minor: [],
-    delegated: [],
-    done: [],
-    done_count: 0,
-    done_next: null,
-    pending_penalties: [] as unknown[]
-  };
   const penalty = (id: string, text: string) => ({
     id,
     kind: 'task_default',
@@ -155,6 +156,49 @@ describe('Actually Output', () => {
       await waitFor(() => expect(byId(`nut-xoa-${id}`)).toBeNull());
     }
     expect(deleted).toEqual(['Nhầm', 'Chờ', 'Cũ']);
+  });
+});
+
+describe('Ordering and closing on Actually Output', () => {
+  const task = (id: string, quadrant: Task['quadrant']): Task => ({
+    id, title: id, quadrant, due_at: null, link: null, note: null, reward: null, penalty: null,
+    delegate_name: null, auto_pushed_from: null, overdue: false, completed_at: null,
+    completed_from: null, source_goal_id: null, created_at: 1
+  });
+
+  it('reorders inside a board without asking a due date again', async () => {
+    const core = fakeCore({
+      'task.list': () => ({ ...empty, important: [task('a', 'important'), task('b', 'important')], inbox: [task('c', 'inbox'), task('d', 'inbox')] }),
+      'task.reorder': ({ id }) => task(id as string, 'important')
+    });
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('a')).toBeTruthy());
+    for (const [from, to] of [['b', 'a'], ['d', 'c']]) {
+      await fireEvent.dragStart(byId(from));
+      await fireEvent(byId(to), new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: -1 }));
+      await fireEvent.drop(byId(to));
+    }
+    expect(byId('o-chon-han')).toBeNull();
+    expect(core.inputsOf('task.reorder')).toEqual([
+      { id: 'b', after_id: null },
+      { id: 'd', after_id: null }
+    ]);
+  });
+
+  it('closes the detail window from its backdrop only', async () => {
+    fakeCore({ 'task.list': () => ({ ...empty, deadline: [task('a', 'deadline')] }) });
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('a')).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'a' }));
+    const backdrop = byId('o-chi-tiet-viec');
+
+    await fireEvent.pointerDown(byId('ct-ten'));
+    await fireEvent.click(backdrop);
+    expect(byId('o-chi-tiet-viec')).toBeTruthy();
+
+    await fireEvent.pointerDown(backdrop);
+    await fireEvent.click(backdrop);
+    expect(byId('o-chi-tiet-viec')).toBeNull();
   });
 });
 
@@ -397,6 +441,43 @@ describe('Device pairing', () => {
     });
     expect(byId('cd-su-co-dong-bo').textContent).toBe('Hãy cập nhật app trên máy kia.');
     expect(byId('tb-d1').textContent).toContain('Máy bàn');
+  });
+
+  it('syncs on request and shows the sync log', async () => {
+    const apart: SyncStatus = {
+      ...unpaired,
+      state: 'disconnected',
+      problem: 'not_paired',
+      devices: [{ id: 'd1', name: 'Máy bàn', type: 'computer', connected: false, last_synced_at: null }]
+    };
+    const at = new Date(2026, 11, 28, 9, 5).getTime();
+    const core = fakeCore({
+      'sync.allowNetwork': () => ({ allowed: true }),
+      'sync.now': () => apart,
+      'sync.log': () => ({
+        entries: [
+          { first_at: at - 60_000, last_at: at, count: 3, device_name: 'Máy bàn', kind: 'problem', reason: 'not_paired' },
+          { first_at: at, last_at: at, count: 1, device_name: 'Máy bàn', kind: 'problem', reason: 'peer_unreachable:silent' },
+          { first_at: at, last_at: at, count: 1, device_name: 'Máy bàn', kind: 'received', reason: null }
+        ]
+      })
+    });
+    const onChanged = vi.fn();
+    render(DevicePairing, { sync: apart, onChanged });
+    await fireEvent.click(byId('cd-dong-bo-ngay'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(core.inputsOf('sync.now')).toHaveLength(1);
+    expect(core.inputsOf('sync.log')).toHaveLength(0);
+
+    const box = byId('cd-nhat-ky-dong-bo') as HTMLDetailsElement;
+    box.open = true;
+    await fireEvent(box, new Event('toggle'));
+    await waitFor(() => expect(box.querySelectorAll('li')).toHaveLength(3));
+    const [refused, silent, received] = [...box.querySelectorAll('li')].map((li) => li.textContent);
+    expect(refused).toContain('28/12 09:05 (3 lần từ 09:04)');
+    expect(refused).toContain('Máy kia đã gỡ ghép đôi');
+    expect(silent).toContain('Máy kia ngừng trả lời');
+    expect(received).toContain('Đã nhận dữ liệu mới');
   });
 
   it('explains when there is no camera', async () => {

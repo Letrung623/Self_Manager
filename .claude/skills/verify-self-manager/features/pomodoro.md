@@ -52,6 +52,8 @@ Preconditions:
 - **Tick done.** Run `playwright-cli -s=a check '[data-id=danh-sach-viec-nho] [role=group]:has-text("B1") input[type=checkbox]'` (every row has a checkbox, so name the row).
   Result: the row gets the class `da-xong` and `[data-id=nut-undo]` becomes enabled.
   `verify.ps1 db "select count(*) as done from daily_completion where deleted_at is null"` returns `1`.
+- **Options.** Click `[data-id=danh-sach-viec-nho] [role=group]:has-text("B1") button:has-text("…")`, then `[data-id=vn-cong-tac-lap]`, fill `[data-id=vn-thuong]` with `Trà` and click `[data-id=vn-luu]`.
+  Result: the row shows `🔁 hằng ngày` and `🎁`, the DB row has `repeats_daily: 1` and `reward: "Trà"`, and ticking it shows the toast `🎁 Thưởng: Trà`.
 - **Undo.** Click `[data-id=nut-undo]`. The same query returns `0`.
 - **Mode.** With `Làm + Nghỉ` selected, run `playwright-cli -s=a click '[data-id=chon-che-do] label:has-text("Ngắt quãng")'`.
   Result: the hint reads `Hết mỗi vòng thì dừng, chọn việc tiếp rồi bấm Chạy.`

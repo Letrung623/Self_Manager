@@ -1,5 +1,3 @@
-//! The line protocol between the bridge and the app.
-
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};
 

@@ -198,7 +198,6 @@ pub trait Alarm: Send + Sync {
     fn schedule_phase_ends(&self, ends_at_ms: &[i64]);
     fn cancel_all(&self);
     fn ring_and_notify(&self, title: &str, body: &str);
-    /// Shows a notification now, without the Pomodoro bell.
     fn notify(&self, title: &str, body: &str);
     /// Replaces every reminder handed to the system before. They ring with the app closed.
     fn schedule_reminders(&self, reminders: &[Reminder]);
@@ -360,11 +359,9 @@ pub trait AgentPipe: Send {
     fn recv<'a>(&'a mut self, wait_ms: u64) -> PipeFuture<'a, Option<String>>;
 }
 
-/// Finds and starts AI programs the owner installed. Never downloads or installs anything.
 pub trait Agents: Send + Sync {
     fn available(&self) -> bool;
     fn locate(&self, names: &[&str]) -> Option<String>;
-    /// Starts `program` in a new empty folder, with no window.
     fn start<'a>(&'a self, program: &'a str, args: &'a [String]) -> PipeFuture<'a, Box<dyn AgentPipe>>;
 }
 
@@ -502,6 +499,9 @@ pub trait Discovery: Send + Sync {
     fn start(&self, id: &str, port: u16, found: PeerFound) -> AppResult<()>;
     fn stop(&self);
     fn local_addresses(&self) -> Vec<std::net::IpAddr>;
+    fn blocked(&self) -> bool {
+        false
+    }
 }
 
 pub struct NoopDiscovery;

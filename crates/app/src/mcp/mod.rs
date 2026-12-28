@@ -53,11 +53,9 @@ pub enum Dialog {
 pub trait Ui: Send + Sync {
     fn tool_called(&self, client: &str, tool: &'static Tool, ok: bool);
 
-    /// Brings the window to the front and asks the user to go through `dialog`.
     fn open_dialog(&self, client: &str, dialog: Dialog) -> AppResult<()>;
 }
 
-/// No window: tool calls go unseen and dialogs cannot open.
 pub struct NoUi;
 
 impl Ui for NoUi {
@@ -68,7 +66,6 @@ impl Ui for NoUi {
     }
 }
 
-/// An AI may not open a new dialog sooner than this after the last one.
 const DIALOG_GAP: Duration = Duration::from_secs(10);
 
 pub struct Server {
@@ -120,7 +117,6 @@ impl Server {
         &self.version
     }
 
-    /// Answers one line from the client. Notifications get no answer.
     pub async fn handle(&self, session: &mut Session, line: &str) -> Option<String> {
         let msg: Value = match serde_json::from_str(line) {
             Ok(v) => v,
@@ -189,7 +185,6 @@ impl Server {
         self.ui.tool_called(session.client_name(), tool, result.is_ok());
         match result {
             Ok(value) => {
-                // structuredContent has to be an object.
                 let value = if value.is_object() { value } else { json!({ "result": value }) };
                 reply(
                 id,

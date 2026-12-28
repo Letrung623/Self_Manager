@@ -150,7 +150,6 @@
     };
   });
 
-  // An outside AI asked for a timetable file: the user confirms, then picks it as usual.
   $effect(() => {
     const req = takeAiDialog(['timetable_import']);
     if (!req) return;

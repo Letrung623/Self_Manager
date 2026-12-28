@@ -190,7 +190,6 @@
     exportOpen = true;
   }
 
-  // Requests from an outside AI: the user confirms, then goes through the usual dialog.
   $effect(() => {
     const req = takeAiDialog(['backup_export', 'backup_restore', 'error_report']);
     if (!req) return;
@@ -590,7 +589,7 @@
           <div class="the" style="background:var(--be-mat-2)">
             <p><b>Từ máy:</b> {restoreSummary.device_name}</p>
             <p><b>Ngày tạo:</b> {new Date(restoreSummary.created_at).toLocaleString('vi-VN')}</p>
-            <p><b>Nội dung:</b> {restoreSummary.tasks} việc · {restoreSummary.timetables} thời khóa biểu · {restoreSummary.goals} mục tiêu · {restoreSummary.diary_pages} trang nhật ký</p>
+            <p><b>Nội dung:</b> {restoreSummary.tasks} việc · {restoreSummary.timetables} thời khóa biểu · {restoreSummary.goals} mục tiêu · {restoreSummary.diary_pages} trang nhật ký · {restoreSummary.notes} ghi chú</p>
           </div>
           {#if restoreSummary.needs_recovery_code}
             <div class="nhom-o">

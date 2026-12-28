@@ -1,5 +1,3 @@
-//! The automatic copies must survive what loses the database, and bring it back whole.
-
 use self_manager_core::copies::{
     adopt, finish_restore, offer, remove_old_format, save, save_before_upgrade, stage_restore, DataCopy,
 };
@@ -23,7 +21,6 @@ impl Pc {
     fn copies(&self) -> PathBuf {
         self.root.path().join("home/.self-manager/data")
     }
-    /// What the app does at a start.
     async fn start(&self) -> CoreService {
         finish_restore(&self.db());
         save_before_upgrade(&self.db(), &self.copies(), "2026-12-25").await.unwrap();
@@ -217,4 +214,22 @@ async fn copies_of_older_versions_move_and_their_leftovers_go() {
     assert_eq!(files(&pc.copies()), ["selfmanager-2026-12-24.db"]);
     remove_old_format(&svc.pool, &pc.db()).await.unwrap();
     assert!(!bak.exists());
+}
+
+#[tokio::test]
+async fn notes_alone_are_offered_back_and_copies_from_before_notes_still_open() {
+    let pc = Pc::new();
+    let svc = pc.start().await;
+    svc.note_create("Mua sắm", "sữa").await.unwrap();
+    assert!(pc.save(&svc, "2026-12-24").await);
+    svc.pool.close().await;
+    pc.lose_everything();
+    let svc = pc.start().await;
+    assert_eq!(pc.offered(&svc).await.unwrap().notes, 1);
+    let svc = pc.restore(svc, "2026-12-24").await.unwrap();
+    assert_eq!(svc.note_list().await.unwrap().len(), 1);
+
+    add(&svc, 1).await;
+    sqlx::query("DROP TABLE note").execute(&svc.pool).await.unwrap();
+    assert!(pc.save(&svc, "2026-12-25").await);
 }

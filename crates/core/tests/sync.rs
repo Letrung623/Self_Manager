@@ -8,6 +8,7 @@ use self_manager_core::platform::{
 };
 use self_manager_core::service::CoreService;
 use self_manager_core::settings::{SettingsPatch, SyncProblem, SyncState};
+use self_manager_core::sync::log::SyncLogKind;
 use self_manager_core::sync::merge::{export_rows, merge_rows, TableRow};
 use self_manager_core::sync::pairing::PairState;
 use self_manager_core::tasks::{Quadrant, TaskPatch};
@@ -288,7 +289,38 @@ async fn ac_53_and_p_11_untrusted_peers_refused() {
     .await;
     tokio::time::sleep(Duration::from_secs(6)).await;
     assert_eq!(b.svc.task_list(None).await.unwrap().inbox.len(), 1);
-    assert_eq!(b.svc.sync_status().await.unwrap().state, SyncState::Disconnected);
+    let status = b.svc.sync_status().await.unwrap();
+    assert_eq!(status.state, SyncState::Disconnected);
+    assert_eq!(status.problem, SyncProblem::NotPaired);
+    let log = b.svc.sync_log().await.unwrap();
+    let refused: Vec<_> = log.iter().filter(|e| e.kind == SyncLogKind::Problem).collect();
+    assert_eq!(refused.len(), 1);
+    assert_eq!((refused[0].device_name.as_str(), refused[0].reason.as_deref()), ("A", Some("not_paired")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sync_now_reconnects_and_the_log_tells_what_happened() {
+    let (a, b) = (node("Laptop").await, node("Điện thoại").await);
+    assert_eq!(a.svc.sync_now().await.unwrap().state, SyncState::Unpaired);
+    a.svc.task_create("Việc của A").await.unwrap();
+    pair(&a, &b).await;
+    same_data(&[&a, &b]).await;
+    until("B is in sync", async || b.svc.sync_status().await.unwrap().state == SyncState::Synced).await;
+
+    assert_eq!(b.svc.sync_now().await.unwrap().state, SyncState::Synced);
+    a.svc.task_create("Sau khi nối lại").await.unwrap();
+    same_data(&[&a, &b]).await;
+
+    let has = async |kind: SyncLogKind| {
+        b.svc.sync_log().await.unwrap().iter().any(|e| e.kind == kind && e.device_name == "Laptop")
+    };
+    until("connected is logged", async || has(SyncLogKind::Connected).await).await;
+    until("received is logged", async || has(SyncLogKind::Received).await).await;
+
+    a.svc.sync_stop();
+    until("the lost connection is logged", async || has(SyncLogKind::Disconnected).await).await;
+    let status = b.svc.sync_now().await.unwrap();
+    assert_eq!((status.state, status.problem), (SyncState::Disconnected, SyncProblem::PeerUnreachable));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -539,4 +571,135 @@ async fn ac_55_interrupted_transfer() {
     b2.sync_start().await.unwrap();
     same_data(&[&a, &b]).await;
     assert_eq!(b2.small_task_list().await.unwrap().items.len(), all);
+}
+
+async fn note_texts(n: &Node) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for item in n.svc.note_list().await.unwrap() {
+        let note = n.svc.note_get(&item.id).await.unwrap();
+        out.push((note.title, note.body));
+    }
+    out.sort();
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn notes_sync_and_separate_edits_are_both_kept() {
+    let (a, b) = (node("Laptop").await, node("Điện thoại").await);
+    let first = a.svc.note_create("Mua sắm", "- [ ] sữa").await.unwrap();
+    pair(&a, &b).await;
+    same_data(&[&a, &b]).await;
+
+    let seen_on_b = b.svc.note_get(&first.id).await.unwrap();
+    assert_eq!(seen_on_b, a.svc.note_get(&first.id).await.unwrap());
+    let ticked = b.svc.note_save(&first.id, "Mua sắm", "- [x] sữa", &seen_on_b.version).await.unwrap();
+    assert!(!ticked.kept_other_copy);
+    same_data(&[&a, &b]).await;
+    assert_eq!(note_texts(&a).await, [("Mua sắm".to_string(), "- [x] sữa".to_string())]);
+
+    a.svc.sync_stop();
+    b.svc.sync_stop();
+    let version = ticked.note.version;
+    a.svc.note_save(&first.id, "Mua sắm", "từ laptop", &version).await.unwrap();
+    b.clock.advance_ms(1000);
+    b.svc.note_save(&first.id, "Mua sắm", "từ điện thoại", &version).await.unwrap();
+    exchange(&a, &b).await;
+    let both = [
+        ("Mua sắm".to_string(), "từ điện thoại".to_string()),
+        ("Mua sắm (bản khác)".to_string(), "từ laptop".to_string()),
+    ];
+    assert_eq!(note_texts(&a).await, both);
+    assert_eq!(note_texts(&b).await, both);
+
+    let now = a.svc.note_get(&first.id).await.unwrap();
+    a.svc.note_delete(&first.id).await.unwrap();
+    b.svc.note_save(&first.id, "Mua sắm", "sửa sau khi máy kia xóa", &now.version).await.unwrap();
+    exchange(&a, &b).await;
+    assert_eq!(a.svc.note_get(&first.id).await.unwrap().body, "sửa sau khi máy kia xóa");
+    let last = b.svc.note_get(&first.id).await.unwrap();
+    assert!(b.svc.note_save(&first.id, "Mua sắm", "tiếp", &last.version).await.is_ok());
+    b.svc.note_delete(&first.id).await.unwrap();
+    exchange(&a, &b).await;
+    assert_eq!(a.svc.note_get(&first.id).await.unwrap_err().code, ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn a_save_based_on_an_old_version_keeps_the_newer_text_too() {
+    let a = node("Laptop").await;
+    let note = a.svc.note_create("  Ý tưởng\n", "một").await.unwrap();
+    assert_eq!(note.title, "Ý tưởng");
+    let newer = a.svc.note_save(&note.id, "Ý tưởng", "hai", &note.version).await.unwrap();
+    let unchanged = a.svc.note_save(&note.id, "Ý tưởng", "hai", &note.version).await.unwrap();
+    assert_eq!(unchanged, newer);
+    let late = a.svc.note_save(&note.id, "Ý tưởng", "ba", &note.version).await.unwrap();
+    assert!(late.kept_other_copy);
+    assert_eq!(
+        note_texts(&a).await,
+        [("Ý tưởng".to_string(), "ba".to_string()), ("Ý tưởng (bản khác)".to_string(), "hai".to_string())]
+    );
+    let long = "a".repeat(201);
+    assert_eq!(a.svc.note_create(&long, "").await.unwrap_err().code, ErrorCode::Validation);
+}
+
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const GIF: &str = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+fn image_id(name: &str) -> &str {
+    name.split('.').next().unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn images_reach_the_other_device_and_come_back_with_a_moved_link() {
+    let (a, b) = (node("Laptop").await, node("Điện thoại").await);
+    let png = a.svc.note_image_add(PNG).await.unwrap();
+    assert!(png.ends_with(".png"));
+    assert_eq!(a.svc.note_image_add(PNG).await.unwrap(), png);
+    let body = format!("mẫu\n![](images/{png})");
+    let first = a.svc.note_create("Ảnh", &body).await.unwrap();
+    pair(&a, &b).await;
+    same_data(&[&a, &b]).await;
+    let there = b.svc.note_image_get(image_id(&png)).await.unwrap();
+    assert_eq!((there.mime.as_str(), there.data.as_str()), ("image/png", PNG));
+
+    let gif = b.svc.note_image_add(GIF).await.unwrap();
+    let seen = b.svc.note_get(&first.id).await.unwrap();
+    b.svc.note_save(&first.id, "Ảnh", &format!("{body}\n![](images/{gif})"), &seen.version).await.unwrap();
+    same_data(&[&a, &b]).await;
+    assert_eq!(a.svc.note_image_get(image_id(&gif)).await.unwrap().data, GIF);
+
+    sqlx::query("DELETE FROM note_image").execute(&a.svc.pool).await.unwrap();
+    assert_eq!(a.svc.note_image_get(image_id(&gif)).await.unwrap_err().code, ErrorCode::NotFound);
+    b.svc.note_create("Bản mới", &format!("![](images/{gif})")).await.unwrap();
+    until("the image is sent again", async || a.svc.note_image_get(image_id(&gif)).await.is_ok()).await;
+}
+
+#[tokio::test]
+async fn only_real_images_are_taken_and_unused_ones_leave_after_a_month() {
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    let a = node("Laptop").await;
+    for bad in ["", "!!!", "eGluIGNow6Bv", &"A".repeat(4 * 1024 * 1024)] {
+        assert_eq!(a.svc.note_image_add(bad).await.unwrap_err().code, ErrorCode::Validation);
+    }
+    let (png, gif) = (a.svc.note_image_add(PNG).await.unwrap(), a.svc.note_image_add(GIF).await.unwrap());
+    let note = a.svc.note_create("Ảnh", &format!("![](images/{png})\n![](images/{gif})")).await.unwrap();
+    let kept = a.svc.note_save(&note.id, "Ảnh", &format!("![](images/{png})"), &note.version).await.unwrap();
+
+    let mut forged = dump(&a).await;
+    forged.retain(|r| r.table == "note_image");
+    forged[0].row.insert("id".into(), "0".repeat(32).into());
+    let b = node("Máy lạ").await;
+    let mut tx = b.svc.pool.begin().await.unwrap();
+    assert_eq!(merge_rows(&mut tx, &forged, &b.svc.plat).await.unwrap_err().code, ErrorCode::Validation);
+    drop(tx);
+
+    for days in [2, 29] {
+        a.clock.advance_ms(days * DAY);
+        a.svc.run_scheduler().await.unwrap();
+        assert!(a.svc.note_image_get(image_id(&gif)).await.is_ok());
+    }
+    a.clock.advance_ms(2 * DAY);
+    a.svc.run_scheduler().await.unwrap();
+    assert_eq!(a.svc.note_image_get(image_id(&gif)).await.unwrap_err().code, ErrorCode::NotFound);
+    a.svc.note_image_get(image_id(&png)).await.unwrap();
+    assert_eq!(kept.note.body, format!("![](images/{png})"));
 }

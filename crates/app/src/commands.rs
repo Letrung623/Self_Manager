@@ -115,7 +115,7 @@ pub struct SmallTaskSetDoneInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SmallTaskReorderInput {
+pub struct ReorderInput {
     pub id: String,
     pub after_id: Option<String>,
 }
@@ -255,6 +255,14 @@ pub async fn task_move(
 }
 
 #[tauri::command]
+pub async fn task_reorder(
+    state: State<'_, AppCoreState>,
+    input: ReorderInput,
+) -> Result<Task, AppError> {
+    state.svc.task_reorder(&input.id, input.after_id.as_deref()).await
+}
+
+#[tauri::command]
 pub async fn task_complete(
     state: State<'_, AppCoreState>,
     input: IdInput,
@@ -338,7 +346,7 @@ pub async fn smallTask_undoLastTick(
 #[tauri::command]
 pub async fn smallTask_reorder(
     state: State<'_, AppCoreState>,
-    input: SmallTaskReorderInput,
+    input: ReorderInput,
 ) -> Result<SmallTaskList, AppError> {
     state
         .svc
@@ -719,7 +727,6 @@ pub struct BackupSaveInput {
     pub password: String,
 }
 
-/// The page never names a place: the app saves to Downloads.
 #[tauri::command]
 pub async fn backup_export(
     app: tauri::AppHandle,
@@ -748,6 +755,154 @@ pub async fn backup_restore(
     crate::backup_files::restore(&app, &state.svc, &input.source, &input.password, code).await
 }
 
+#[tauri::command]
+pub async fn note_imageSave(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: NoteIdInput,
+) -> Result<crate::note_images::Saved, AppError> {
+    crate::note_images::save(&app, &state.svc, &input.id).await
+}
+
+#[tauri::command]
+pub async fn note_imageCopy(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: NoteIdInput,
+) -> Result<Value, AppError> {
+    crate::note_images::copy(&app, &state.svc, &input.id).await?;
+    Ok(json!({}))
+}
+
+#[tauri::command]
+pub async fn note_imagePasted(app: tauri::AppHandle) -> Result<Value, AppError> {
+    Ok(json!({ "data": crate::note_images::pasted(&app).await? }))
+}
+
+#[tauri::command]
+pub async fn note_pin(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: NoteIdInput,
+) -> Result<Value, AppError> {
+    #[cfg(windows)]
+    let added = crate::note_windows::pin(&app, &state.svc, &input.id).await.map(|()| true)?;
+    #[cfg(target_os = "android")]
+    let added = crate::phone::android::pin_note(&app, &state.svc, &input.id).await?;
+    Ok(json!({ "added": added }))
+}
+
+#[cfg(target_os = "android")]
+fn no_note_window() -> AppError {
+    AppError::unsupported("Chỉ máy tính có cửa sổ ghi chú", "no_note_window")
+}
+
+#[tauri::command]
+#[cfg_attr(target_os = "android", allow(unused_variables))]
+pub async fn note_unpin(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: NoteIdInput,
+) -> Result<Value, AppError> {
+    #[cfg(target_os = "android")]
+    return Err(no_note_window());
+    #[cfg(windows)]
+    crate::note_windows::unpin(&app, &state.svc, &input.id).await.map(|()| json!({}))
+}
+
+#[tauri::command]
+#[cfg_attr(target_os = "android", allow(unused_variables))]
+pub async fn note_setOnTop(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    input: NoteOnTopInput,
+) -> Result<Value, AppError> {
+    #[cfg(target_os = "android")]
+    return Err(no_note_window());
+    #[cfg(windows)]
+    crate::note_windows::set_on_top(&app, &state.svc, &input.id, input.on_top).await.map(|()| json!({}))
+}
+
+#[tauri::command]
+#[cfg_attr(windows, allow(unused_variables))]
+pub async fn note_widgetTarget(app: tauri::AppHandle) -> Result<Value, AppError> {
+    #[cfg(windows)]
+    return Ok(json!({ "target": null }));
+    #[cfg(target_os = "android")]
+    Ok(json!({ "target": crate::phone::android::note_target(&app).await }))
+}
+
+#[tauri::command]
+#[cfg_attr(windows, allow(unused_variables))]
+pub async fn note_showKeyboard(app: tauri::AppHandle) -> Result<Value, AppError> {
+    #[cfg(target_os = "android")]
+    crate::phone::android::show_keyboard(&app).await;
+    Ok(json!({}))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NoteFolderInput {
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NoteFolderSetInput {
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NoteFolderMissingInput {
+    pub ids: Vec<String>,
+    pub delete: bool,
+}
+
+#[cfg(target_os = "android")]
+fn no_note_folder() -> AppError {
+    AppError::unsupported("Chỉ máy tính lưu ghi chú ra thư mục", "no_note_folder")
+}
+
+#[cfg(windows)]
+fn folder_of(app: &tauri::AppHandle) -> std::sync::Arc<self_manager_core::notes::folder::NoteFolder> {
+    use tauri::Manager;
+    app.state::<std::sync::Arc<self_manager_core::notes::folder::NoteFolder>>().inner().clone()
+}
+
+#[tauri::command]
+#[cfg_attr(target_os = "android", allow(unused_variables))]
+pub async fn note_folder(app: tauri::AppHandle) -> Result<Value, AppError> {
+    #[cfg(target_os = "android")]
+    return Err(no_note_folder());
+    #[cfg(windows)]
+    Ok(json!(folder_of(&app).status().await?))
+}
+
+#[tauri::command]
+#[cfg_attr(target_os = "android", allow(unused_variables))]
+pub async fn note_folderCheck(app: tauri::AppHandle, input: NoteFolderInput) -> Result<Value, AppError> {
+    #[cfg(target_os = "android")]
+    return Err(no_note_folder());
+    #[cfg(windows)]
+    Ok(json!({ "files": folder_of(&app).count(&input.path).await? }))
+}
+
+#[tauri::command]
+#[cfg_attr(target_os = "android", allow(unused_variables))]
+pub async fn note_folderSet(app: tauri::AppHandle, input: NoteFolderSetInput) -> Result<Value, AppError> {
+    #[cfg(target_os = "android")]
+    return Err(no_note_folder());
+    #[cfg(windows)]
+    Ok(json!(folder_of(&app).choose(input.path.as_deref()).await?))
+}
+
+#[tauri::command]
+#[cfg_attr(target_os = "android", allow(unused_variables))]
+pub async fn note_folderMissing(app: tauri::AppHandle, input: NoteFolderMissingInput) -> Result<Value, AppError> {
+    #[cfg(target_os = "android")]
+    return Err(no_note_folder());
+    #[cfg(windows)]
+    Ok(json!(folder_of(&app).settle_missing(&input.ids, input.delete).await?))
+}
+
 macro_rules! dispatched {
     ($($fn_name:ident => $wire:literal,)*) => {$(
         #[tauri::command]
@@ -762,7 +917,6 @@ macro_rules! dispatched {
 
 const MAX_DROPPED_FILE: usize = 20 * 1024 * 1024;
 
-/// A file dropped on the window reaches the page as bytes without a path.
 #[tauri::command]
 pub async fn stash_dropped_file(
     app: tauri::AppHandle,
@@ -804,7 +958,6 @@ pub async fn copies_offer(
     crate::copies::offer(&app, &state.svc).await
 }
 
-/// On success the app restarts with the copy in place.
 #[tauri::command]
 pub async fn copies_restore(
     app: tauri::AppHandle,
@@ -825,7 +978,6 @@ pub async fn update_status(
     crate::update::windows::status(&app, &state.svc).await
 }
 
-/// Looks for a new version now and downloads it. Android checks by itself.
 #[tauri::command]
 pub async fn update_check(
     app: tauri::AppHandle,
@@ -836,7 +988,6 @@ pub async fn update_check(
     update_status(app, state).await
 }
 
-/// On success the app ends and the installer opens the new version.
 #[tauri::command]
 pub async fn update_install(app: tauri::AppHandle, state: State<'_, AppCoreState>) -> Result<(), AppError> {
     #[cfg(windows)]
@@ -894,6 +1045,18 @@ pub async fn backgroundSync_set(
 }
 
 #[tauri::command]
+pub async fn sync_allowNetwork(app: tauri::AppHandle, state: State<'_, AppCoreState>) -> Result<Value, AppError> {
+    #[cfg(target_os = "android")]
+    let allowed = crate::phone::android::local_network(&app, &state.svc, true).await;
+    #[cfg(not(target_os = "android"))]
+    let allowed = {
+        let _ = (app, state);
+        true
+    };
+    Ok(json!({ "allowed": allowed }))
+}
+
+#[tauri::command]
 pub async fn background_status(
     app: tauri::AppHandle,
     state: State<'_, AppCoreState>,
@@ -937,6 +1100,15 @@ dispatched! {
     diary_get => "diary.get",
     diary_save => "diary.save",
     diary_unify => "diary.unify",
+    note_list => "note.list",
+    note_get => "note.get",
+    note_create => "note.create",
+    note_save => "note.save",
+    note_delete => "note.delete",
+    note_imageAdd => "note.imageAdd",
+    note_imageGet => "note.imageGet",
+    sync_now => "sync.now",
+    sync_log => "sync.log",
     pair_offer => "pair.offer",
     pair_stopOffer => "pair.stopOffer",
     pair_accept => "pair.accept",
@@ -1085,6 +1257,42 @@ struct UnifyInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct NoteIdInput {
+    id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(target_os = "android", allow(dead_code))]
+pub struct NoteOnTopInput {
+    id: String,
+    on_top: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoteImageInput {
+    data: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoteCreateInput {
+    title: String,
+    body: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoteSaveInput {
+    id: String,
+    title: String,
+    body: String,
+    version: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct DiaryListInput {
     #[serde(default)]
     cursor: Option<String>,
@@ -1165,6 +1373,12 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
                     .await?,
             ))
         }
+        "task.reorder" => {
+            let inp: ReorderInput = parse_input(input, "id")?;
+            to_val(serde_json::to_value(
+                svc.task_reorder(&inp.id, inp.after_id.as_deref()).await?,
+            ))
+        }
         "task.complete" => {
             let inp: IdInput = parse_input(input, "id")?;
             to_val(serde_json::to_value(svc.task_complete(&inp.id).await?))
@@ -1216,7 +1430,7 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
             to_val(serde_json::to_value(svc.small_task_undo_last_tick().await?))
         }
         "smallTask.reorder" => {
-            let inp: SmallTaskReorderInput = parse_input(input, "id")?;
+            let inp: ReorderInput = parse_input(input, "id")?;
             to_val(serde_json::to_value(
                 svc.small_task_reorder(&inp.id, inp.after_id.as_deref())
                     .await?,
@@ -1552,6 +1766,45 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
             let inp: UnifyInput = parse_input(input, "own_pin")?;
             svc.diary_unify(&inp.own_pin, &inp.other_pin).await?;
             Ok(json!({}))
+        }
+        "note.list" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            Ok(json!({ "notes": svc.note_list().await? }))
+        }
+        "note.get" => {
+            let inp: NoteIdInput = parse_input(input, "id")?;
+            to_val(serde_json::to_value(svc.note_get(&inp.id).await?))
+        }
+        "note.create" => {
+            let inp: NoteCreateInput = parse_input(input, "body")?;
+            to_val(serde_json::to_value(svc.note_create(&inp.title, &inp.body).await?))
+        }
+        "note.save" => {
+            let inp: NoteSaveInput = parse_input(input, "body")?;
+            to_val(serde_json::to_value(
+                svc.note_save(&inp.id, &inp.title, &inp.body, &inp.version).await?,
+            ))
+        }
+        "note.delete" => {
+            let inp: NoteIdInput = parse_input(input, "id")?;
+            svc.note_delete(&inp.id).await?;
+            Ok(json!({}))
+        }
+        "note.imageAdd" => {
+            let inp: NoteImageInput = parse_input(input, "data")?;
+            Ok(json!({ "name": svc.note_image_add(&inp.data).await? }))
+        }
+        "note.imageGet" => {
+            let inp: NoteIdInput = parse_input(input, "id")?;
+            to_val(serde_json::to_value(svc.note_image_get(&inp.id).await?))
+        }
+        "sync.now" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            to_val(serde_json::to_value(svc.sync_now().await?))
+        }
+        "sync.log" => {
+            let _: EmptyInput = parse_input(input, "input")?;
+            Ok(json!({ "entries": svc.sync_log().await? }))
         }
         "pair.offer" => {
             let _: EmptyInput = parse_input(input, "input")?;

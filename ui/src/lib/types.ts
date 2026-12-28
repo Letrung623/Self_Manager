@@ -263,8 +263,44 @@ export interface SyncStatus {
     connected: boolean;
     last_synced_at: number | null;
   }[];
-  problem: 'none' | 'no_network' | 'peer_unreachable' | 'version_mismatch' | 'clock_skew';
+  problem: 'none' | 'no_network' | 'peer_unreachable' | 'version_mismatch' | 'clock_skew' | 'permission_needed' | 'not_paired' | 'bad_data';
   problem_device_id: string | null;
+}
+
+export interface NoteItem {
+  id: string;
+  title: string;
+  snippet: string;
+  updated_at: number;
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  body: string;
+  version: string;
+  updated_at: number;
+}
+
+export interface NoteFolderStatus {
+  path: string | null;
+  problem: 'unavailable' | 'write_failed' | null;
+  skipped: string[];
+  missing: { id: string; title: string }[];
+}
+
+export interface NoteSaved {
+  note: Note;
+  kept_other_copy: boolean;
+}
+
+export interface SyncLogEntry {
+  first_at: number;
+  last_at: number;
+  count: number;
+  device_name: string;
+  kind: 'connected' | 'received' | 'disconnected' | 'problem';
+  reason: string | null;
 }
 
 export type PairedDevice = SyncStatus['devices'][number];
@@ -286,6 +322,7 @@ export interface BackupSummary {
   tasks: number;
   timetables: number;
   goals: number;
+  notes: number;
   diary_pages: number;
   needs_recovery_code: boolean;
 }
@@ -316,7 +353,6 @@ export interface AiStatus {
   provider: AiProvider | null;
   region: string | null;
   model: string | null;
-  /** Last four characters of the key only. */
   key_hint: string | null;
   usable_here: boolean;
   retry_after_s: number;
@@ -350,6 +386,7 @@ export type ThemeArea =
   | 'roadmap'
   | 'goals'
   | 'diary'
+  | 'notes'
   | 'settings'
   | 'more';
 
@@ -398,7 +435,6 @@ export interface Look {
 }
 
 export interface ThemeState {
-  /** null: the app's own look. */
   look: Look | null;
   versions: { id: string; created_at: number; name: string }[];
 }
@@ -416,4 +452,5 @@ export interface DataCopy {
   tasks: number;
   events: number;
   diary_pages: number;
+  notes?: number;
 }

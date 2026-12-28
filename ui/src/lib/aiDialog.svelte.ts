@@ -1,6 +1,5 @@
 import { askConfirm } from './uiState.svelte';
 
-/** Dialogs an outside AI (over MCP) may ask the app to open. The user finishes them. */
 export type AiDialog = 'backup_export' | 'backup_restore' | 'error_report' | 'timetable_import';
 
 export interface AiDialogRequest {
@@ -12,7 +11,6 @@ const DIALOGS: AiDialog[] = ['backup_export', 'backup_restore', 'error_report', 
 
 export const aiDialogState = $state<{ pending: AiDialogRequest | null }>({ pending: null });
 
-/** Reads the `ai_dialog_request` event payload; anything unexpected is dropped. */
 export function parseAiDialogRequest(payload: unknown): AiDialogRequest | null {
   const p = payload as { dialog?: unknown; client?: unknown } | null;
   if (!p || typeof p.dialog !== 'string' || !DIALOGS.includes(p.dialog as AiDialog)) return null;
@@ -20,7 +18,6 @@ export function parseAiDialogRequest(payload: unknown): AiDialogRequest | null {
   return { dialog: p.dialog as AiDialog, client };
 }
 
-/** Hands the pending request to the page that owns one of `dialogs`. */
 export function takeAiDialog(dialogs: AiDialog[]): AiDialogRequest | null {
   const p = aiDialogState.pending;
   if (!p || !dialogs.includes(p.dialog)) return null;

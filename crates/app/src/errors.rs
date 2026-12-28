@@ -77,7 +77,6 @@ pub fn write_report(app: &tauri::AppHandle, destination: &str, text: &str) -> Ap
         .map_err(|()| AppError::io("Không lưu được báo cáo lỗi vào nơi đã chọn", "error_report_write_failed"))
 }
 
-/// Writes to what the save dialog returned: a path, or a `content://` URI on Android.
 pub fn write_text(app: &tauri::AppHandle, destination: &str, text: &str) -> Result<(), ()> {
     #[cfg(target_os = "android")]
     if destination.starts_with("content://") {

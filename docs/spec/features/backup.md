@@ -1,7 +1,7 @@
 ---
 summary: Sao lưu ra một file .smbackup mã hoá bằng mật khẩu (Argon2id + XChaCha20-Poly1305) và khôi phục bằng cách gộp vào dữ liệu hiện có, kể cả nhật ký của máy khác qua mã khôi phục.
 code: [crates/core/src/backup/mod.rs, crates/core/src/crypto.rs, crates/core/src/sync/merge.rs, crates/core/src/diary/keys.rs, crates/app/src/backup_files.rs, crates/app/src/commands.rs, ui/src/pages/SettingsPage.svelte]
-tables: [setting, category, goal, roadmap_item, timetable, event, task, small_task, daily_completion, focus_session, penalty_event, diary_key, diary_entry]
+tables: [setting, category, goal, roadmap_item, timetable, event, task, small_task, daily_completion, focus_session, penalty_event, diary_key, diary_entry, note_image, note]
 related: [settings.md, diary.md, sync-pairing.md, ai-reading.md, ../data-model.md]
 ---
 # Sao lưu & khôi phục
@@ -58,7 +58,7 @@ tới app AI. Xem [mcp.md](mcp.md) BR-MCP-06.
   biết mật khẩu. Khi đọc, tham số trong header chỉ được chấp nhận nếu m ∈ [8 MiB, 256 MiB], t ∈ [1, 10], p = 1.
 - **BR-BAK-03 (gốc BR-22) Có gì trong file.** Mọi dòng (kể cả tombstone) của các bảng đồng bộ: `setting`, `category`, `goal`,
   `roadmap_item`, `timetable`, `event`, `task`, `small_task`, `daily_completion`, `focus_session`, `penalty_event`, `diary_key`,
-  `diary_entry` (nhật ký vẫn là ciphertext). **Không có**: `ai_key` (lọc cả khi xuất lẫn khi khôi phục), `diary_key.pin_wrap`
+  `diary_entry` (nhật ký vẫn là ciphertext), `note`, `note_image`. **Không có**: `ai_key` (lọc cả khi xuất lẫn khi khôi phục), `diary_key.pin_wrap`
   (đặt null), máy đã ghép và bí mật ghép, `timer_state`, `app_meta` (id/tên máy, lựa chọn cục bộ), bộ đếm sai PIN, mọi bí mật trong OS keystore.
   `recovery_wrap` của nhật ký **có** trong file.
 - **BR-BAK-04 Ghi an toàn.** Ghi ra `<đích>.part` rồi đổi tên thành đích; lỗi thì xoá `.part`, file cũ ở đích không bị hỏng.
@@ -90,6 +90,7 @@ tới app AI. Xem [mcp.md](mcp.md) BR-MCP-06.
 |---|---|---|
 | export | `VALIDATION` / `backup_password_length` | "Mật khẩu cần ít nhất 8 ký tự" (cả khi > 200 ký tự) |
 | export | `IO` / `backup_write_failed` | "Không ghi được file dự phòng ở chỗ này" (core) / "Không lưu được file dự phòng vào thư mục Downloads" (app) |
+| export | `VALIDATION` / `backup_too_large` | "Dữ liệu nhiều ảnh quá nên không tạo được bản dự phòng, hãy xóa bớt ghi chú có ảnh" (file > 512 MiB) |
 | inspect, restore | `IO` / `backup_read_failed` | "Không đọc được file này" |
 | inspect, restore | `VALIDATION` / `not_a_backup` | "File này không phải bản dự phòng hoặc đã bị hỏng" (sai magic, quá ngắn, KDF lạ, JSON hỏng) |
 | inspect, restore | `VERSION` / `backup_too_new` | "Bản dự phòng này từ phiên bản mới hơn, hãy cập nhật app" |
@@ -101,7 +102,7 @@ tới app AI. Xem [mcp.md](mcp.md) BR-MCP-06.
 ## Dữ liệu
 
 Xuất chỉ đọc DB. Khôi phục ghi vào các bảng ở front-matter qua bộ gộp đồng bộ, có thể ghi OS keystore (BR-BAK-08).
-`BackupSummary {created_at, device_name, tasks, timetables, goals, diary_pages, needs_recovery_code}` là kết quả của cả inspect và restore.
+`BackupSummary {created_at, device_name, tasks, timetables, goals, notes, diary_pages, needs_recovery_code}` là kết quả của cả inspect và restore.
 
 ## Commands
 

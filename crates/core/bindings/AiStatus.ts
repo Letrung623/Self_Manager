@@ -2,8 +2,4 @@
 import type { AiProvider } from "./AiProvider";
 import type { AiProviderInfo } from "./AiProviderInfo";
 
-export type AiStatus = { configured: boolean, provider: AiProvider | null, region: string | null, model: string | null, 
-/**
- * The last four characters of the key, never more.
- */
-key_hint: string | null, usable_here: boolean, retry_after_s: bigint, tries_left: bigint, providers: Array<AiProviderInfo>, agents_here: boolean, agent: string | null, agent_name: string | null, };
+export type AiStatus = { configured: boolean, provider: AiProvider | null, region: string | null, model: string | null, key_hint: string | null, usable_here: boolean, retry_after_s: bigint, tries_left: bigint, providers: Array<AiProviderInfo>, agents_here: boolean, agent: string | null, agent_name: string | null, };

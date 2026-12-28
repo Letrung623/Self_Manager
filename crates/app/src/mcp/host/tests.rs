@@ -87,7 +87,6 @@ async fn a_wrong_token_gets_no_answer() {
     let fake = Endpoint { token: wire::new_token().unwrap(), ..real };
     std::fs::write(endpoint::file_in(fake_dir.path()), serde_json::to_vec(&fake).unwrap()).unwrap();
     assert!(matches!(client::connect(fake_dir.path(), "test").await, Err(ConnectError::Refused)));
-    // The real token still works afterwards.
     assert!(client::connect(dir.path(), "test").await.is_ok());
     host.stop().await;
 }
