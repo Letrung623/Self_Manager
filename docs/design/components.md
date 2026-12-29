@@ -165,7 +165,8 @@ askConfirm({
 ## 9. Toast — thông báo ngắn
 
 `showToast(msg, ms = 2600)` trong [`uiState.svelte.ts`](../../ui/src/lib/uiState.svelte.ts). Desktop vẽ
-`.thong-bao-nho` (nền `--chu`, viền trái `--nhan`, giữa đáy); điện thoại vẽ `.thong-bao` trên thanh tab.
+`.thong-bao-nho` (nền `--chu`, viền trái `--nhan`, giữa đáy); điện thoại vẽ `.thong-bao` trên thanh tab
+(trên nút tròn "Ghi chú mới" khi nút đó đang hiện).
 Có `role="status"`. Dùng cho kết quả thao tác và lỗi không gắn với trường nào. Lỗi của trường trong
 hộp thoại thì hiện ngay trong hộp, không dùng toast.
 

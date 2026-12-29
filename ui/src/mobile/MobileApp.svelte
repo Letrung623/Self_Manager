@@ -487,4 +487,7 @@
     font-size: calc(14px * var(--ti-chu));
     font-weight: 600;
   }
+  .dt-app:has(> :global(.them-moi:not(.an))) .thong-bao {
+    bottom: calc(168px + env(safe-area-inset-bottom));
+  }
 </style>

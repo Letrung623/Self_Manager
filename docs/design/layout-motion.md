@@ -84,7 +84,7 @@ Vỏ **không** đổi theo độ rộng cửa sổ. Cửa sổ desktop hẹp (�
   (`#nut-ve-them`). Vì nhúng, các trang này phải chạy tốt ở bề rộng điện thoại (luật ≤ 900px).
 - Màn riêng của điện thoại dùng `BottomSheet` thay hộp thoại; trang desktop nhúng vẫn dùng
   `.o-bat-len` (z 60).
-- Toast điện thoại nằm trên thanh tab.
+- Toast điện thoại nằm trên thanh tab; khi nút tròn "Ghi chú mới" đang hiện thì nằm trên nút đó.
 
 **Khi thêm màn mới cho điện thoại:** nếu dùng thường xuyên → cân nhắc màn riêng trong `ui/src/mobile/`;
 nếu ít dùng → thêm vào `MORE_PAGES` (trang desktop nhúng) với `data-id="di-<tên>"`.
