@@ -26,7 +26,7 @@ driven without a phone.
 - On Android the app always opens in the phone shell.
 - On the desktop debug build started by `verify.ps1`, set `localStorage` `sm-mobile` to `1` and reload.
   This works only while the page comes from the Vite dev server; a bundled build ignores it.
-- Tabs: `[data-id=tab-hom-nay]`, `tab-pomodoro`, `tab-lich`, `tab-them`. They are buttons with `aria-current=page`, not `role=tab`.
+- Tabs: `[data-id=tab-hom-nay]`, `tab-pomodoro`, `tab-lich`, `tab-ghi-chu`, `tab-them`. They are buttons with `aria-current=page`, not `role=tab`.
 - Thêm lists `[data-id=di-muc-tieu]`, `di-lo-trinh`, `di-nhat-ky`, `di-cai-dat`. Each opens the desktop page inside the phone frame.
 
 ## Driving it with playwright-cli

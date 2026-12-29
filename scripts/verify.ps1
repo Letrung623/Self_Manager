@@ -6,6 +6,7 @@
 .EXAMPLE
   ./scripts/verify.ps1 start                    # instance "a", CDP port 9222
   ./scripts/verify.ps1 start -Name b -Port 9333 # second instance, e.g. pairing
+  ./scripts/verify.ps1 start -Data <folder> -Hidden  # open earlier data again, as after a Windows restart
   ./scripts/verify.ps1 doctor
   ./scripts/verify.ps1 db "select title, quadrant from task"
   ./scripts/verify.ps1 focus                    # bring this instance's window to the front
@@ -18,7 +19,9 @@ param(
   [string]$Client = 'Claude Desktop',
   [string]$Name = 'a',
   [int]$Port = 9222,
-  [switch]$All
+  [switch]$All,
+  [string]$Data,
+  [switch]$Hidden
 )
 
 $ErrorActionPreference = 'Stop'
@@ -96,7 +99,12 @@ switch ($Action) {
     $build = Invoke-Native { cargo build -q -p self_manager_app --manifest-path (Join-Path $root 'Cargo.toml') }
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed:`n$($build -join "`n")" }
 
-    $dataDir = Join-Path $dir ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    if ($Data) {
+      $dataDir = (Resolve-Path $Data).Path
+      if (-not $dataDir.StartsWith("$base\", 'OrdinalIgnoreCase')) { throw "-Data takes only a folder that an earlier start made under $base" }
+    } else {
+      $dataDir = Join-Path $dir ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    }
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
     if (-not (Test-Url 'http://localhost:1420')) {
       # Logs go to files so the server never holds the caller's stdout open.
@@ -110,7 +118,9 @@ switch ($Action) {
     $env:SELF_MANAGER_TEST_DIR = $dataDir
     $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $dataDir 'webview'
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port"
-    $app = Start-Process -PassThru -FilePath $exe -WorkingDirectory $root `
+    $appArgs = @{}
+    if ($Hidden) { $appArgs.ArgumentList = '--hidden' }
+    $app = Start-Process -PassThru -FilePath $exe -WorkingDirectory $root @appArgs `
       -RedirectStandardOutput (Join-Path $dataDir 'app.log') -RedirectStandardError (Join-Path $dataDir 'app.err.log')
     @{ name = $Name; appPid = $app.Id; port = $Port; dataDir = $dataDir } | ConvertTo-Json | Set-Content -Encoding utf8 $stateFile
 
@@ -130,6 +140,9 @@ switch ($Action) {
     # Wait for attach itself only: Start-Process -Wait would also wait for the daemon.
     if (-not $attach.WaitForExit(60000)) { throw 'playwright-cli attach timed out' }
     if ($attach.ExitCode -ne 0) { throw "playwright-cli attach failed; see $dataDir\playwright.err.log" }
+    # A floating note is a page too and may come first.
+    $tabs = Invoke-Native { playwright-cli "-s=$Name" tab-list } | Out-String
+    if ($tabs -match '(?m)^- (\d+):.*\(http://localhost:1420/\)') { Invoke-Native { playwright-cli "-s=$Name" tab-select $Matches[1] } | Out-Null }
     $uiReady = { (Invoke-Native { playwright-cli "-s=$Name" eval "!!document.querySelector('[data-id=thanh-ben]')" } | Out-String) -match 'true' }
     if (-not (Wait-Until $uiReady 30)) { throw 'App UI did not render' }
 

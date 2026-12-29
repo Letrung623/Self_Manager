@@ -33,6 +33,7 @@ applies to that one call only.
 ```powershell
 ./scripts/verify.ps1 start                     # instance "a", CDP port 9222
 ./scripts/verify.ps1 start -Name b -Port 9333  # second instance, side by side
+./scripts/verify.ps1 start -Data <folder> -Hidden  # after stop: same data again, as when Windows starts the app
 ```
 
 `start` does the following:
@@ -48,6 +49,9 @@ two instances run side by side and real data is never touched. Release builds ig
 Ready means the script printed `READY instance=a pid=… port=9222 session=a`.
 By then the page titled `Self Manager` has rendered its sidebar
 (`[data-id=thanh-ben]`). A fresh data folder always opens the welcome dialog first.
+
+`-Data` takes the folder an earlier `start` printed as `data:`; it refuses any other folder. `-Hidden`
+passes `--hidden`, so the main window stays hidden while its page can still be driven.
 
 ## Doctor
 
@@ -111,6 +115,10 @@ Handles, in order of preference:
 Navigation: `[data-id=menu-actually-output]`, `menu-pomodoro`,
 `menu-thoi-khoa-bieu`, `menu-lo-trinh`, `menu-muc-tieu`, `menu-nhat-ky`, `menu-ghi-chu`, `menu-cai-dat`.
 Per-feature recipes are in [features/README.md](features/README.md).
+
+Motion follows the Windows setting for animations, which is off on the owner's laptop, so nothing moves there by
+default. To see it, call `page.emulateMedia({ reducedMotion: 'no-preference' })` first in `run-code`, act, then read
+`document.getAnimations()`. Without that call the list must stay empty. Do not change the Windows setting.
 
 Read stored state (read-only; only SELECT, WITH or PRAGMA is accepted):
 
