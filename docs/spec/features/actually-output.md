@@ -33,8 +33,8 @@ Các nút màu "Chuyển sang …" trên thẻ có trong DOM nhưng chỉ hiện
     thẳng ô Deadline"; ngược lại "Đã chuyển sang ô <tên ô>". Lỗi core hiện ngay trong dialog.
 
 **Sắp xếp lại.** Desktop: kéo thẻ thả lên nửa trên / nửa dưới một thẻ khác **cùng ô** (hoặc cùng cột nhập nhanh); vạch
-đậm chỉ chỗ sẽ chèn. Không hỏi lại hạn chót. Bàn phím: `Alt+↑` / `Alt+↓` khi tên việc đang có focus. Điện thoại: kéo tay
-nắm `tay-nam-<id>` (chỉ hiện khi ô có từ 2 việc) hoặc bấm ↑ ↓ khi nó có focus. Gọi `task_reorder`.
+đậm chỉ chỗ sẽ chèn. Không hỏi lại hạn chót. Bàn phím: `Alt+↑` / `Alt+↓` khi tên việc đang có focus. Điện thoại: giữ
+việc rồi kéo (xem dưới), hoặc cùng phím `Alt+↑` / `Alt+↓`. Gọi `task_reorder`.
 
 **Đóng cửa sổ.** Bấm ra ngoài, ✕ hoặc Esc; điện thoại thêm vuốt xuống. Đã sửa mà chưa lưu → hỏi "Bỏ thay đổi?".
 Nút "Hủy" đóng luôn, không hỏi.
@@ -73,8 +73,13 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
   `tab-o-khong-qt`, `tab-o-nho`, nhãn ngắn "Không QT", "Nhờ người"). Vuốt ngang ≥ 50 px (và |dx| ≥ 1,5·|dy|)
   sang ô kế; ở ô cuối vuốt tiếp thì sang tab Pomodoro. Ô trống: "Ô này trống. Thêm việc ở Nhập nhanh nhé."
 - Nhập nhanh `[data-id=khoi-nhap-nhanh]` → toast "Đã thêm vào chờ xếp"; việc chờ hiện dạng chip
-  `cho-xep-<id>`. Chạm chip → sheet "Xếp vào ô nào?"; kéo chip (≥ 8 px) thả lên ô/tab → xếp ngay
-  (Quan trọng/Không QT thì mở sheet).
+  `cho-xep-<id>`. Chạm chip → sheet "Xếp vào ô nào?"; giữ chip rồi kéo thả lên ô/tab.
+- **Giữ để kéo** (việc trong ô và chip chờ xếp): giữ yên 0,4 giây → việc lắc nhẹ, máy rung nhẹ, từ đó kéo được. Nhúc nhích
+  ≥ 8 px trước lúc đó là cuộn hoặc vuốt như thường. Giữ rồi thả tại chỗ thì không mở gì.
+  - Kéo sang mép trái / phải của ô đang mở → 0,25 giây sau chuyển sang ô bên cạnh; giữ ở mép thì cứ 0,7 giây qua thêm một ô.
+  - Kéo gần mép trên / dưới màn hình → trang tự cuộn, càng sát mép càng nhanh, nên danh sách chờ xếp dài vẫn kéo lên được.
+  - Thả trong ô cũ → đổi thứ tự. Thả ở ô khác → chuyển ô, xếp cuối. Quan trọng/Không QT chỉ mở sheet hỏi hạn khi việc
+    chưa có hạn, hoặc hạn còn ≤ 3 ngày. Thả ngoài các ô → không đổi gì, màn trở về ô cũ.
 - Sheet chuyển ô `sheet-chuyen-o`: sửa được tên (`s-ten`), chọn ô (`s-o-<id>`), ngày `s-ngay`, giờ `s-gio`
   (mặc định 21:00). Kiểm bằng [`checkMove`](../../../ui/src/mobile/moveTask.ts): "Hãy nhập tên việc",
   "Ngày hoặc giờ không hợp lệ", "Ô này bắt buộc có hạn chót", "Hạn chót phải ở tương lai" (hạn cũ của

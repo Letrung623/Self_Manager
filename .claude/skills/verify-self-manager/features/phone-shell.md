@@ -13,7 +13,8 @@ driven without a phone.
 - `ph-swipe` swipes the board left or right to the next or previous board; a left swipe on the last board opens Pomodoro.
 - `ph-drag` drags a waiting chip onto a board tab or the open board; Quan trọng and Không QT ask for a due date, Deadline and Nhờ người move at once.
 - `ph-task` opens `Chi tiết việc` from a row (`mo-viec-<id>`), moves it with `⋯` (`nut-chuyen-<id>`), and restores a done one (`nut-da-xong`, `nut-hoan-<id>`).
-- `ph-order` drags `[data-id=tay-nam-<id>]` to reorder a board; `ph-delete` uses `s-xoa` in the move sheet or `nut-xoa-<id>` in the done list.
+- `ph-hold` holds a task or a chip for 0.4 s (it gets `.nhac-len`), then drags it; the left or right side opens the next board, the top or bottom scrolls.
+- `ph-order` holds a row (`viec-<id>`) and drags it to reorder a board; `ph-delete` uses `s-xoa` in the move sheet or `nut-xoa-<id>` in the done list.
 - `ph-swipe-tabs` swipes outside the board to change tab (the mouse works); `ph-pull` pulls a sheet down to close it and needs real touches: CDP `Input.dispatchTouchEvent`, not the mouse.
 - `ph-tabs` switches to Lịch, Ghi chú, Thêm and Pomodoro; `chip-dem-pomo` in the header opens Pomodoro, and `nut-ve-them` leaves a page opened from Thêm.
 - `ph-diary-auto` unlocks the diary on the sixth PIN digit, with no `Mở khóa` press.
@@ -48,7 +49,7 @@ Preconditions:
 - **Swipe.** With the mouse: `mouse.down` near the right edge of `[data-id=khu-ma-tran]`, move 250 px left in steps, `mouse.up` (in `playwright-cli run-code`). On a phone: `adb shell input swipe <x1> <y> <x2> <y> 250` in screen pixels (CSS px × `devicePixelRatio`).
   Read the area's box again before each swipe: its height changes with the board.
   Result: the selected `[data-id^=tab-o-]` moves one board to the right; a right swipe moves it back. No task opens.
-- **Drag.** Same pointer moves from the centre of a `cho-xep-<id>` chip to the centre of `[data-id=tab-o-nho]` (phone: `input swipe … 900`).
+- **Drag.** Press, wait 550 ms without moving, then the same pointer moves from the centre of a `cho-xep-<id>` chip to the centre of `[data-id=tab-o-nho]` (phone: `input draganddrop … 1500`).
   Result: during the move `[data-id=bong-keo]` shows the title; after the drop the task is `delegated` and the board shows Nhờ người.
   Dropped on `tab-o-quan-trong` or `tab-o-khong-qt` instead, the sheet `Xếp vào ô nào?` opens with that board pressed and `21:00`; nothing moves until `s-luu`.
 - **Task row.** Under `tab-o-nho`, click `[data-id=mo-viec-<id>]`: `[data-id=sheet-chi-tiet-viec]` opens and Escape closes it. Click `[data-id=nut-chuyen-<id>]`, then `s-o-deadline` and `s-luu` (no date needed). Under `tab-o-deadline`, click `[data-id=nut-xong-<id>]`, `[data-id=nut-da-xong]`, then `[data-id=nut-hoan-<id>]`.
@@ -75,7 +76,7 @@ Preconditions:
 - Auto-update is off on a fresh install and asks nothing at first launch. Turning `cd-cong-tac-cap-nhat` on opens "Install unknown apps": Back without allowing → stays `off` with `cd-cap-nhat-loi`; allow → `app_meta.auto_update = on` and a check runs at once, but only on an unmetered network (Wi-Fi); otherwise `auto_update_last` stays unwritten. The result is in `app_meta.auto_update_last` (`installing 0.1.1`, `up to date (…)` or `error: …`); later checks run at app start and on return to the app, at most once per 24h (`auto_update_checked_at`); a check that could not fetch the manifest does not count.
 - Google Play Protect shows "App scan recommended" before installing a sideloaded update. Open "More details" → "Install without scanning"; do not send the APK to Google. Then `dumpsys package app.selfmanager.android | grep versionName` shows the new version.
 - The Move step's date `2027-01-15` lands in Deadline (with a toast) from 2027-01-12 on, because 3 days or less goes to Deadline. Pick a date at least 4 days ahead. `due_at` is in UTC; `1800021600000` is 15/01 21:00 in UTC+7.
-- A swipe needs at least 50 px, mostly sideways (horizontal ≥ 1.5 × vertical). A chip drag starts after 8 px; a shorter move is a tap and opens the sheet.
+- A swipe needs at least 50 px, mostly sideways (horizontal ≥ 1.5 × vertical). A drag starts after a still hold of 0.4 s; moving 8 px earlier makes it a scroll. Held and let go opens nothing. Drive holds with CDP `Input.dispatchTouchEvent`, because only real touches can scroll the page.
 
 ## Widgets and background sync (Android)
 

@@ -55,7 +55,8 @@ Một ô hiện mỗi lần thay cho ma trận 4 ô. Luật xếp, hạn chót, 
    chuyển ô (`nut-chuyen-<id>`). Hiện "Quá hạn", ⚡, 🎁, "⏰ hạn", thời gian còn lại (ô Deadline), "👤
    người nhận", "↪ tự đẩy từ …". Ô trống: "Ô này trống. Thêm việc ở Nhập nhanh nhé.".
 4. "Nhập nhanh": ô `o-nhap-nhanh` + "＋" → toast "Đã thêm vào chờ xếp", việc thành chip trong
-   `ds-cho-xep`. Chạm chip → sheet "Xếp vào ô nào?"; kéo chip thả lên tab ô hoặc vùng ô đang mở.
+   `ds-cho-xep`. Chạm chip → sheet "Xếp vào ô nào?"; giữ chip rồi kéo thả lên tab ô hoặc vùng ô đang mở
+   (cách giữ và kéo: [actually-output.md](actually-output.md)).
 5. Thả/chọn "Deadline" hoặc "Nhờ người" → chuyển ngay. "Quan trọng"/"Không quan trọng lắm" → mở sheet
    `[data-id=sheet-chuyen-o]` với ô đó đã chọn, giờ mặc định `21:00`.
 6. "✓ Đã xong N" mở danh sách việc xong, "↩ Hoàn" trả về ô cũ, "Xem thêm".
@@ -121,8 +122,8 @@ bắt đầu theo dõi widget và nhắc nhở → bật sync engine nếu đã 
 
 - **BR-MOB-01** Android luôn dùng bố cục điện thoại; Windows luôn dùng desktop, trừ ghi đè `sm-mobile`
   ở chế độ dev.
-- **BR-MOB-02** Vuốt đổi ô cần |dx| ≥ 50 px và |dx| ≥ 1,5 × |dy|; vuốt trái sang ô kế. Kéo chip bắt
-  đầu sau 8 px; ngắn hơn là chạm. Cú click ngay sau vuốt/kéo (trong 400 ms) bị nuốt để không mở nhầm việc.
+- **BR-MOB-02** Vuốt đổi ô cần |dx| ≥ 50 px và |dx| ≥ 1,5 × |dy|; vuốt trái sang ô kế. Kéo việc hay chip
+  bắt đầu sau khi giữ yên 0,4 giây. Cú click ngay sau vuốt/kéo (trong 400 ms) bị nuốt để không mở nhầm việc.
 - **BR-MOB-08** Vuốt ngang ngoài khung ma trận đổi tab theo thứ tự thanh dưới (cùng ngưỡng BR-MOB-02), màn chạy theo ngón
   tay; hai đầu đứng yên. Trong trang con của Thêm, vuốt sang phải về Thêm. Bắt đầu vuốt từ ô nhập, sheet, bảng cuộn ngang
   hoặc phần tử `data-own-swipe` thì không đổi tab.
@@ -177,7 +178,7 @@ Lệnh plugin native (không gọi từ UI): `phone|showWidget`, `phone|systemBa
 |---|---|---|
 | Điều hướng | Thanh bên `thanh-ben` | Header + 5 tab dưới |
 | Hộp thoại | Dialog giữa màn | Bottom sheet ([`BottomSheet.svelte`](../../../ui/src/mobile/BottomSheet.svelte)): chạm nền mờ hoặc Escape để đóng |
-| Ma trận việc | 4 ô + cột nhập nhanh, kéo thả chuột | 1 ô mỗi lần, vuốt, kéo chip |
+| Ma trận việc | 4 ô + cột nhập nhanh, kéo thả chuột | 1 ô mỗi lần, vuốt, giữ rồi kéo |
 | Mở khoá nhật ký | Bấm "Mở khóa" | Tự mở ở số thứ 6 |
 | Quét QR | Webcam + `jsQR` | Trình quét hệ thống |
 | Đọc ảnh bằng AI trên máy | Có (tác tử cục bộ) | Không (`NoAgents`) |
@@ -187,7 +188,7 @@ Lệnh plugin native (không gọi từ UI): `phone|showWidget`, `phone|systemBa
 
 Quyền Android (`AndroidManifest.xml`): `INTERNET`, `ACCESS_NETWORK_STATE`, `USE_EXACT_ALARM`
 (`SCHEDULE_EXACT_ALARM` tới API 32), `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`,
-`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`. `allowBackup=false`. Quyền camera
+`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `WAKE_LOCK`, `VIBRATE`, `RECEIVE_BOOT_COMPLETED`. `allowBackup=false`. Quyền camera
 xin lúc chạy qua plugin `barcode-scanner` (capability [`mobile.json`](../../../crates/app/capabilities/mobile.json):
 `barcode-scanner:default`).
 

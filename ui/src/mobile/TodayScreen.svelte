@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { flip } from 'svelte/animate';
   import { rowIn, rowMs, rowOut, seen } from '../lib/motion';
   import { fly } from 'svelte/transition';
@@ -20,7 +20,23 @@
   import type { Penalty, Task, TaskListResponse } from '../lib/types';
   import { isBelowMiddle, placeAfter, placeStep } from '../lib/reorder';
   import BottomSheet from './BottomSheet.svelte';
-  import { BOARDS, BOARD_IDS, DEFAULT_DUE_TIME, checkMove, needsDue, swipeBoard, swipeStep, type Board } from './moveTask';
+  import {
+    BOARDS,
+    BOARD_IDS,
+    DEFAULT_DUE_TIME,
+    FLIP_AGAIN_MS,
+    FLIP_FIRST_MS,
+    HOLD_MS,
+    HOLD_SLOP_PX,
+    checkMove,
+    dropAsksDue,
+    edgeScroll,
+    edgeStep,
+    needsDue,
+    swipeBoard,
+    swipeStep,
+    type Board
+  } from './moveTask';
 
   let { onSwipePastEnd }: { onSwipePastEnd?: () => void } = $props();
 
@@ -48,15 +64,27 @@
   let slideFrom = $state(0);
 
   let swipeStart: { x: number; y: number } | null = null;
-  let drag = $state<{ task: Task; x0: number; y0: number; x: number; y: number; moved: boolean; over: Board | null } | null>(null);
+  type Drag = {
+    task: Task;
+    startX: number;
+    x: number;
+    y: number;
+    moved: boolean;
+    over: Board | null;
+    row: string | null;
+    below: boolean;
+    boardHeight: number;
+  };
+  /** A finger resting on a task turns into a drag after HOLD_MS; moving first is a scroll or a swipe. */
+  let press: { task: Task; x: number; y: number; pointer: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  let drag = $state<Drag | null>(null);
+  let dragPointer = -1;
+  let section: HTMLElement;
+  let matrix: HTMLElement;
   /** The click that ends a swipe or a drag must not also open a task. A touch that moved may
    * fire no click at all, so this is a short window rather than a flag. */
   let swallowClicksUntil = 0;
   const swallowNextClick = () => (swallowClicksUntil = performance.now() + 400);
-  const DRAG_START_PX = 8;
-
-  let rowDrag = $state<{ task: Task; x: number; y: number; over: string | null; below: boolean } | null>(null);
-  const EDGE_SCROLL_PX = 70;
   let finishing = $state<string | null>(null);
 
   let mvTitle = $state('');
@@ -147,45 +175,150 @@
     }
   }
 
-  function onHandleDown(e: PointerEvent, task: Task) {
+  function onHoldDown(e: PointerEvent, task: Task) {
     if (e.button !== 0) return;
-    e.stopPropagation();
+    dropPress();
+    if (drag) return;
+    const { clientX: x, clientY: y, pointerId: pointer } = e;
+    press = { task, x, y, pointer, timer: setTimeout(pickUp, HOLD_MS) };
+  }
+
+  function dropPress() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  }
+
+  function pickUp() {
+    if (!press) return;
+    const { task, x, y, pointer } = press;
+    press = null;
+    swipeStart = null;
+    dragPointer = pointer;
     try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      // On the page, not the task: changing board removes the task's own element.
+      section.setPointerCapture(pointer);
     } catch {
+      // The pointer is already gone (released before this ran): nothing to capture.
     }
-    rowDrag = { task, x: e.clientX, y: e.clientY, over: null, below: false };
+    const boardHeight = matrix.offsetHeight;
+    drag = { task, startX: x, x, y, moved: false, over: null, row: null, below: false, boardHeight };
+    navigator.vibrate?.(20);
+    lastFrame = 0;
+    frame = requestAnimationFrame(whileHeld);
   }
 
-  function onHandleMove(e: PointerEvent) {
-    if (!rowDrag) return;
-    const scroller = (e.currentTarget as HTMLElement).closest('.cuon');
+  function onHoldMove(e: PointerEvent) {
+    if (press && e.pointerId === press.pointer) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) >= HOLD_SLOP_PX) dropPress();
+      return;
+    }
+    if (!drag || e.pointerId !== dragPointer) return;
+    drag.moved ||= Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= HOLD_SLOP_PX;
+    if (!drag.moved) return;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    aim();
+  }
+
+  /** The page margin beside the board counts as the board: a thumb at the edge of the screen is there. */
+  function underFinger(at: Drag) {
+    const box = matrix.getBoundingClientRect();
+    return document.elementFromPoint(Math.min(Math.max(at.x, box.left + 8), box.right - 8), at.y);
+  }
+
+  function aim() {
+    if (!drag?.moved) return;
+    const el = underFinger(drag);
+    drag.over = (el?.closest<HTMLElement>('[data-drop-board]')?.dataset.dropBoard as Board | undefined) ?? null;
+    const row = drag.over === drag.task.quadrant ? el?.closest<HTMLElement>('[data-row]') : null;
+    drag.row = row && row.dataset.row !== drag.task.id ? row.dataset.row! : null;
+    if (row) drag.below = isBelowMiddle(row, drag.y);
+  }
+
+  let frame = 0;
+  let lastFrame = 0;
+  let edge = 0;
+  let flipAt = 0;
+
+  /** Runs every frame of a drag, because a finger resting at an edge sends no events. */
+  function whileHeld(now: number) {
+    if (!drag) return;
+    frame = requestAnimationFrame(whileHeld);
+    const seconds = lastFrame ? Math.min(now - lastFrame, 50) / 1000 : 0;
+    lastFrame = now;
+    if (!drag.moved) return;
+    const scroller = section.closest('.cuon');
     if (scroller) {
-      const box = scroller.getBoundingClientRect();
-      if (e.clientY < box.top + EDGE_SCROLL_PX) scroller.scrollBy(0, -12);
-      else if (e.clientY > box.bottom - EDGE_SCROLL_PX) scroller.scrollBy(0, 12);
+      const before = scroller.scrollTop;
+      scroller.scrollTop += edgeScroll(drag.y, scroller.getBoundingClientRect()) * seconds;
+      if (scroller.scrollTop !== before) aim();
     }
-    const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-row]');
-    rowDrag.x = e.clientX;
-    rowDrag.y = e.clientY;
-    rowDrag.over = row?.dataset.row ?? null;
-    if (row) rowDrag.below = isBelowMiddle(row, e.clientY);
+    const overTab = underFinger(drag)?.closest('[role="tab"]');
+    const step = drag.over === chosen && !overTab ? edgeStep(drag.x, drag.startX, matrix.getBoundingClientRect()) : 0;
+    if (step !== edge) {
+      edge = step;
+      flipAt = now + FLIP_FIRST_MS;
+    } else if (step && now >= flipAt) {
+      flipAt = now + FLIP_AGAIN_MS;
+      const next = BOARDS[BOARDS.findIndex((b) => b.key === chosen) + step];
+      if (next) {
+        showBoard(next.key);
+        navigator.vibrate?.(10);
+        tick().then(aim);
+      }
+    }
   }
 
-  function onHandleUp() {
-    if (!rowDrag) return;
-    const { task, over, below } = rowDrag;
-    rowDrag = null;
-    if (over) reorder(task, placeAfter(tasks.map((t) => t.id), task.id, over, below));
+  function stopDrag() {
+    cancelAnimationFrame(frame);
+    edge = 0;
+    const ended = drag;
+    drag = null;
+    return ended;
   }
 
-  async function onHandleKey(e: KeyboardEvent, task: Task) {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  function onHoldUp(e: PointerEvent) {
+    if (press && e.pointerId === press.pointer) dropPress();
+    if (!drag || e.pointerId !== dragPointer) return;
+    const { task, moved, over, row, below } = stopDrag()!;
+    swallowNextClick();
+    if (moved && over && over !== task.quadrant) {
+      dropOn(task, over);
+      return;
+    }
+    goHome(task);
+    if (moved && row) reorder(task, placeAfter(data[over!].map((t) => t.id), task.id, row, below));
+  }
+
+  function onHoldCancel(e: PointerEvent) {
+    if (press && e.pointerId === press.pointer) dropPress();
+    if (!drag || e.pointerId !== dragPointer) return;
+    goHome(stopDrag()!.task);
+  }
+
+  /** A task that was not dropped anywhere stays in its board, so show that board again. */
+  function goHome(task: Task) {
+    if (task.quadrant !== 'inbox') showBoard(task.quadrant);
+  }
+
+  /** Keeps the page still under a held task. It has to listen from the start and without `passive`,
+   * and it outlives the list: a touch goes on reporting to the element it began on. */
+  function keepFromScrolling(node: HTMLElement) {
+    node.addEventListener('touchmove', (e) => drag && e.cancelable && e.preventDefault(), { passive: false });
+  }
+
+  onDestroy(() => {
+    dropPress();
+    stopDrag();
+  });
+
+  async function onTitleKey(e: KeyboardEvent, task: Task) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault();
-    const handle = e.currentTarget as HTMLElement;
+    const title = e.currentTarget as HTMLElement;
     await reorder(task, placeStep(tasks.map((t) => t.id), task.id, e.key === 'ArrowUp' ? -1 : 1));
     await tick();
-    handle.focus();
+    title.focus();
   }
 
   async function reorder(task: Task, afterId: string | null | undefined) {
@@ -204,41 +337,8 @@
     e.preventDefault();
   }
 
-  function boardAt(x: number, y: number): Board | null {
-    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop-board]');
-    return (el?.dataset.dropBoard as Board | undefined) ?? null;
-  }
-
-  function onChipPointerDown(e: PointerEvent, task: Task) {
-    if (e.button !== 0) return;
-    try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    } catch {
-      // The pointer is already gone (released before this ran): nothing to capture.
-    }
-    drag = { task, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, over: null };
-  }
-
-  function onChipPointerMove(e: PointerEvent) {
-    if (!drag) return;
-    drag.x = e.clientX;
-    drag.y = e.clientY;
-    if (!drag.moved && Math.hypot(drag.x - drag.x0, drag.y - drag.y0) >= DRAG_START_PX) drag.moved = true;
-    if (drag.moved) drag.over = boardAt(drag.x, drag.y);
-  }
-
-  function onChipPointerUp(e: PointerEvent) {
-    if (!drag) return;
-    const { task, moved } = drag;
-    const target = moved ? boardAt(e.clientX, e.clientY) : null;
-    drag = null;
-    if (!moved) return;
-    swallowNextClick();
-    if (target) dropOn(task, target);
-  }
-
   async function dropOn(task: Task, target: Board) {
-    if (needsDue(target)) {
+    if (dropAsksDue(target, task.due_at, Date.now())) {
       openMove(task, target);
       return;
     }
@@ -405,7 +505,20 @@
   }
 </script>
 
-<section class="trang-dt" data-page data-id="trang-hom-nay" data-feature="actually-output" onclickcapture={onClickCapture}>
+<section
+  class="trang-dt"
+  data-page
+  data-id="trang-hom-nay"
+  data-feature="actually-output"
+  role="group"
+  aria-label="Actually Output"
+  bind:this={section}
+  onclickcapture={onClickCapture}
+  onpointermove={onHoldMove}
+  onpointerup={onHoldUp}
+  onpointercancel={onHoldCancel}
+  oncontextmenu={(e) => (press || drag) && e.preventDefault()}
+>
   <div class="tieu-de"><h1>Actually Output</h1><p>Chỉ ghi việc có đầu ra kiểm chứng được.</p></div>
 
   {#if oldestPenalty}
@@ -430,6 +543,8 @@
     class:dang-keo={drag?.moved}
     class:tha-vao={drag?.moved && drag.over === chosen}
     style="--m:{board.color};--mn:{board.light}"
+    style:min-height={drag ? `${drag.boardHeight}px` : null}
+    bind:this={matrix}
     data-id="khu-ma-tran"
     data-own-swipe
     role="group"
@@ -455,13 +570,14 @@
     </div>
     <div class="dau-o"><h2>{board.label}</h2><span>{tasks.length} việc</span></div>
     {#key chosen}
-    <div class="ds-viec" data-id="ds-viec" in:fly={{ x: slideFrom * 40, duration: slideFrom ? 160 : 0 }}>
+    <div class="ds-viec" data-id="ds-viec" use:keepFromScrolling in:fly={{ x: slideFrom * 40, duration: slideFrom ? 160 : 0 }}>
       {#each tasks as task (task.id)}
         <div
           class="viec"
-          class:dang-keo={rowDrag?.task.id === task.id}
-          class:chen-tren={rowDrag && rowDrag.over === task.id && rowDrag.task.id !== task.id && !rowDrag.below}
-          class:chen-duoi={rowDrag && rowDrag.over === task.id && rowDrag.task.id !== task.id && rowDrag.below}
+          class:nhac-len={drag?.task.id === task.id}
+          class:dang-keo={drag?.moved && drag.task.id === task.id}
+          class:chen-tren={drag?.row === task.id && !drag.below}
+          class:chen-duoi={drag?.row === task.id && drag.below}
           style="--mau:{board.color}"
           data-id="viec-{task.id}"
           data-row={task.id}
@@ -469,9 +585,12 @@
           animate:flip={{ duration: rowMs(tasks.length) }}
           in:rowIn={tasks.length}
           out:rowOut={tasks.length}
+          onpointerdown={(e) => onHoldDown(e, task)}
+          role="group"
+          aria-label={task.title}
         >
           <button class="hop" data-id="nut-xong-{task.id}" aria-label="Đánh dấu xong “{task.title}”" onclick={() => complete(task)}><span></span></button>
-          <button class="noi" data-id="mo-viec-{task.id}" onclick={() => openDetail(task)}>
+          <button class="noi" data-id="mo-viec-{task.id}" onclick={() => openDetail(task)} onkeydown={(e) => onTitleKey(e, task)}>
             <span class="ten"><span class="gach-xong">{task.title}</span></span>
             <span class="meta">
               {#if task.overdue}<span class="chip-dt do">Quá hạn</span>{/if}
@@ -488,18 +607,6 @@
               {#if task.auto_pushed_from}<span>↪ tự đẩy từ {quadrantLabel(task.auto_pushed_from)}</span>{/if}
             </span>
           </button>
-          {#if tasks.length > 1}
-            <button
-              class="tay-nam"
-              data-id="tay-nam-{task.id}"
-              aria-label="Kéo để đổi thứ tự “{task.title}”, hoặc bấm phím mũi tên"
-              onpointerdown={(e) => onHandleDown(e, task)}
-              onpointermove={onHandleMove}
-              onpointerup={onHandleUp}
-              onpointercancel={() => (rowDrag = null)}
-              onkeydown={(e) => onHandleKey(e, task)}
-            ><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg></button>
-          {/if}
           <button class="them" data-id="nut-chuyen-{task.id}" aria-label="Chuyển ô" onclick={() => openMove(task)}>⋯</button>
         </div>
       {:else}
@@ -510,7 +617,7 @@
   </div>
 
   <div class="the-dt nhap-nhanh" data-id="khoi-nhap-nhanh">
-    <div class="hang-dau"><h3>Nhập nhanh</h3><span>chạm để chọn ô, hoặc kéo lên ô muốn xếp</span></div>
+    <div class="hang-dau"><h3>Nhập nhanh</h3><span>chạm để chọn ô, hoặc giữ để kéo</span></div>
     <form class="nhap" onsubmit={addQuick}>
       <input
         class="o"
@@ -523,25 +630,20 @@
       <button class="nut" aria-label="Thêm việc" data-id="nut-them-nhanh">＋</button>
     </form>
     {#if data.inbox.length > 0}
-      <div class="cho-xep" data-id="ds-cho-xep" data-own-swipe>
+      <div class="cho-xep" data-id="ds-cho-xep" data-own-swipe use:keepFromScrolling>
         {#each data.inbox as item (item.id)}
           <button
             data-id="cho-xep-{item.id}"
+            class:nhac-len={drag?.task.id === item.id}
             class:dang-keo={drag?.moved && drag.task.id === item.id}
             onclick={() => openMove(item)}
-            onpointerdown={(e) => onChipPointerDown(e, item)}
-            onpointermove={onChipPointerMove}
-            onpointerup={onChipPointerUp}
-            onpointercancel={() => (drag = null)}
+            onpointerdown={(e) => onHoldDown(e, item)}
           >{item.title}</button>
         {/each}
       </div>
     {/if}
   </div>
 
-  {#if rowDrag}
-    <div class="bong-keo" data-id="bong-keo-dong" style="left:{rowDrag.x}px;top:{rowDrag.y}px" aria-hidden="true">{rowDrag.task.title}</div>
-  {/if}
   {#if drag?.moved}
     <div class="bong-keo" data-id="bong-keo" style="left:{drag.x}px;top:{drag.y}px" aria-hidden="true">{drag.task.title}</div>
   {/if}
@@ -898,8 +1000,31 @@
     cursor: pointer;
     font-size: calc(18px * var(--ti-chu));
   }
+  .viec {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .nhac-len {
+    outline: 2px solid var(--chu);
+    outline-offset: 1px;
+  }
   .viec.dang-keo {
     opacity: 0.4;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .nhac-len {
+      animation: rung 0.28s linear;
+    }
+  }
+  @keyframes rung {
+    20%,
+    60% {
+      rotate: -1.5deg;
+    }
+    40%,
+    80% {
+      rotate: 1.5deg;
+    }
   }
   .viec.chen-tren {
     box-shadow: 0 -4px 0 -1px var(--chu);
@@ -907,7 +1032,6 @@
   .viec.chen-duoi {
     box-shadow: 0 4px 0 -1px var(--chu);
   }
-  .tay-nam,
   .xoa-xong {
     flex: none;
     display: grid;
@@ -917,12 +1041,6 @@
     border: 0;
     background: none;
     cursor: pointer;
-  }
-  .tay-nam {
-    width: 32px;
-    color: var(--nhat);
-    cursor: grab;
-    touch-action: none;
   }
   .xoa-xong {
     width: 44px;
@@ -1003,7 +1121,7 @@
     opacity: 0.4;
   }
   .cho-xep button {
-    touch-action: none;
+    touch-action: pan-y;
     user-select: none;
     -webkit-user-select: none;
     border: max(1px, var(--day-vien)) dashed var(--vien2);

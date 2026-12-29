@@ -58,3 +58,39 @@ export function swipeBoard(current: Board, dx: number, dy: number): Board | null
   if (step === 0) return null;
   return BOARDS[BOARDS.findIndex((b) => b.key === current) + step]?.key ?? null;
 }
+
+/** The core sends a task due this soon to Deadline, whichever board was asked for. */
+const THREE_DAYS_MS = 72 * 3600 * 1000;
+
+/** A drop asks for a due date only when the task has none that keeps it in the board it landed on. */
+export function dropAsksDue(target: Board, currentDue: number | null, nowMs: number): boolean {
+  return needsDue(target) && (currentDue === null || currentDue - nowMs <= THREE_DAYS_MS);
+}
+
+/** How long a finger rests on a task before it can be dragged. Below Android's own long press (500 ms). */
+export const HOLD_MS = 400;
+export const HOLD_SLOP_PX = 8;
+export const FLIP_FIRST_MS = 250;
+export const FLIP_AGAIN_MS = 700;
+const FLIP_ZONE = 0.2;
+const FLIP_MOVED_PX = 24;
+
+/** The board a drag asks for: held near the left or right side of the open one, after moving that way. */
+export function edgeStep(x: number, startX: number, box: { left: number; right: number }): -1 | 0 | 1 {
+  const zone = (box.right - box.left) * FLIP_ZONE;
+  if (x < box.left + zone && startX - x >= FLIP_MOVED_PX) return -1;
+  if (x > box.right - zone && x - startX >= FLIP_MOVED_PX) return 1;
+  return 0;
+}
+
+const SCROLL_ZONE_PX = 90;
+const SCROLL_MAX_PX_S = 900;
+
+/** Pixels per second to scroll while a drag is held near the top (negative) or bottom of the list. */
+export function edgeScroll(y: number, box: { top: number; bottom: number }): number {
+  const speed = (depth: number) => Math.min(1, Math.max(0.15, depth / SCROLL_ZONE_PX)) * SCROLL_MAX_PX_S;
+  const above = box.top + SCROLL_ZONE_PX - y;
+  if (above > 0) return -speed(above);
+  const below = y - (box.bottom - SCROLL_ZONE_PX);
+  return below > 0 ? speed(below) : 0;
+}
