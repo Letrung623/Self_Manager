@@ -34,6 +34,7 @@ Preconditions:
 - Start the app as an older version that looks there (bash, `V` from SKILL.md), then doctor all `ok`:
 
   ```bash
+  # any version below the served one; the release before it is the closest to a real update
   export TAURI_CONFIG='{"version":"0.0.1","plugins":{"updater":{"endpoints":["http://127.0.0.1:8971/windows-latest.json"]}}}'
   V start -Name u -Port 9666; unset TAURI_CONFIG
   ```
