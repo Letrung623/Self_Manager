@@ -30,9 +30,12 @@ const SILENCE_LIMIT: Duration = Duration::from_secs(20);
 const SLOW_PEER_SILENCE_LIMIT: Duration = Duration::from_secs(45);
 const PAUSE_AFTER_BAD_DATA: Duration = Duration::from_secs(60);
 const LOOK_AGAIN_EVERY: Duration = Duration::from_secs(120);
+const SEARCH_AGAIN_EVERY: Duration = Duration::from_secs(600);
+const SEARCH_AFTER: Duration = Duration::from_secs(1);
+const SEARCH_NETWORKS: usize = 4;
 const ASLEEP_AFTER: Duration = Duration::from_secs(30);
 const SYNC_NOW_LIMIT: Duration = Duration::from_secs(8);
-const SYNC_NOW_GIVE_UP: Duration = Duration::from_secs(4);
+const SYNC_NOW_GIVE_UP: Duration = Duration::from_secs(6);
 const MAX_CLOCK_DIFFERENCE_MS: i64 = 3_600_000;
 const PORT_META: &str = "sync_port";
 
@@ -59,6 +62,7 @@ struct Inner {
     problems: HashMap<String, SyncProblem>,
     noted: HashMap<String, SyncProblem>,
     paused: HashMap<String, Instant>,
+    searched: HashMap<String, Instant>,
     last_status: Option<SyncStatus>,
     offers: HashMap<String, i64>,
     pending: HashMap<String, PendingPair>,
@@ -88,6 +92,25 @@ pub fn is_local(ip: IpAddr) -> bool {
             None => a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local(),
         },
     }
+}
+
+/// The other addresses of the /24 networks around `near`, at most `SEARCH_NETWORKS` of them.
+fn neighbours(near: &[IpAddr], port: u16) -> Vec<SocketAddr> {
+    let mut networks: Vec<[u8; 3]> = Vec::new();
+    for ip in near {
+        let IpAddr::V4(v4) = ip else { continue };
+        let [a, b, c, _] = v4.octets();
+        if is_local(*ip) && !networks.contains(&[a, b, c]) {
+            networks.push([a, b, c]);
+        }
+    }
+    networks
+        .into_iter()
+        .take(SEARCH_NETWORKS)
+        .flat_map(|[a, b, c]| (1..=254).map(move |d| IpAddr::from([a, b, c, d])))
+        .filter(|ip| !near.contains(ip))
+        .map(|ip| SocketAddr::new(ip, port))
+        .collect()
 }
 
 fn problem_of(code: &str) -> Option<SyncProblem> {
@@ -206,6 +229,7 @@ impl SyncEngine {
         {
             let mut inner = self.inner();
             inner.paused.clear();
+            inner.searched.clear();
             inner.noted.clear();
             for (_, c) in inner.connections.drain() {
                 c.close.notify_one();
@@ -372,17 +396,40 @@ impl SyncEngine {
         out
     }
 
+    /// Where a peer may be when nothing announces it: many routers do not pass mDNS between
+    /// their 2.4 GHz and 5 GHz sides, and its address may have changed. Rarely repeated,
+    /// because a device that moves, wakes or opens the app searches by itself.
+    fn search_places(&self, peer: &Peer, known: &[SocketAddr]) -> Vec<SocketAddr> {
+        let Some(port) = known.last().map(SocketAddr::port) else { return Vec::new() };
+        {
+            let mut inner = self.inner();
+            if inner.searched.get(&peer.device_id).is_some_and(|at| at.elapsed() < SEARCH_AGAIN_EVERY) {
+                return Vec::new();
+            }
+            inner.searched.insert(peer.device_id.clone(), Instant::now());
+        }
+        let near: Vec<IpAddr> =
+            known.iter().rev().map(SocketAddr::ip).chain(self.local_addresses()).collect();
+        neighbours(&near, port)
+    }
+
+    /// Tries `addresses` at once, and `search` too when none of them answered within a second.
+    /// Only the device holding the certificate `fingerprint` is accepted, wherever it is.
     pub(super) async fn connect(
         &self,
         addresses: &[SocketAddr],
+        search: &[SocketAddr],
         fingerprint: &str,
     ) -> Option<(tokio_rustls::client::TlsStream<TcpStream>, SocketAddr)> {
         let connector = TlsConnector::from(self.identity.client_config(fingerprint).ok()?);
         let name = ServerName::try_from("selfmanager.local").ok()?;
         let mut tries = tokio::task::JoinSet::new();
-        for address in addresses.iter().copied().filter(|a| is_local(a.ip())) {
+        let first = addresses.iter().map(|a| (*a, Duration::ZERO));
+        let then = search.iter().map(|a| (*a, SEARCH_AFTER));
+        for (address, delay) in first.chain(then).filter(|(a, _)| is_local(a.ip())) {
             let (connector, name) = (connector.clone(), name.clone());
             tries.spawn(async move {
+                tokio::time::sleep(delay).await;
                 let open = async {
                     let socket = TcpStream::connect(address).await.ok()?;
                     let _ = socket.set_nodelay(true);
@@ -401,7 +448,9 @@ impl SyncEngine {
 
     async fn dial(self: Arc<Self>, peer: Peer) {
         let addresses = self.addresses_of(&peer).await;
-        let Some((mut stream, address)) = self.connect(&addresses, &peer.fingerprint).await else {
+        let search = self.search_places(&peer, &addresses);
+        let Some((mut stream, address)) = self.connect(&addresses, &search, &peer.fingerprint).await
+        else {
             let problem = if self.svc.upgrade().is_some_and(|s| s.plat.discovery.blocked()) {
                 SyncProblem::PermissionNeeded
             } else if self.local_addresses().is_empty() {

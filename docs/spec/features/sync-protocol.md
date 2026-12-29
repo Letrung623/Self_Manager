@@ -46,6 +46,10 @@ Không có địa chỉ nội bộ nào → `no_network`. Token được so sán
   khi máy ngủ dậy, khi bấm "Đồng bộ ngay" và mỗi 120 giây nếu còn máy chưa nối.
 - Android giữ Wi-Fi `MulticastLock` khi app đang mở hoặc khi đồng bộ nền chạy; thiếu nó thì nhiều máy không nhận được mDNS.
 - Mọi địa chỉ biết được của máy kia được thử cùng lúc, mỗi địa chỉ tối đa 3 giây; cái nối được trước thắng.
+- Không địa chỉ nào trả lời trong 1 giây → thử thêm mọi địa chỉ `.1`–`.254` cùng dải /24 với địa chỉ đã biết và với máy này
+  (tối đa 4 dải), ở cổng đã biết của máy kia. Vẫn ghim fingerprint nên chỉ nối đúng máy đã ghép. Làm một lần khi engine
+  khởi động, đổi mạng, ngủ dậy hoặc bấm "Đồng bộ ngay"; sau đó 10 phút mới thử lại. Cần vì mDNS thường không qua lại
+  giữa băng 2.4G và 5G. Lúc ghép bằng QR thì không dò.
 - Địa chỉ đã lưu: `app_meta.peer_address:<device_id>` = IP mà máy kia nối từ đó + cổng nó khai báo.
 - Cổng: dùng lại `app_meta.sync_port` của lần trước để máy kia quay lại không cần mDNS; bận thì lấy cổng
   ngẫu nhiên rồi lưu lại. Nghe trên `0.0.0.0` (IPv4).

@@ -60,6 +60,9 @@ Chi tiết giao thức, TLS và thuật toán merge: [sync-protocol.md](sync-pro
   đổi mới ngay khi có cho tới khi mất kết nối.
 - Mạng đổi (đổi Wi-Fi, có IP mới) hoặc máy vừa ngủ dậy (đồng hồ nhảy quá 30 giây giữa hai vòng) → bỏ các kết nối
   cũ, tìm lại máy kia và nối lại ngay. Còn máy chưa nối được thì cứ 2 phút tìm lại một lần.
+- Hai băng tần 2.4G và 5G cùng tên Wi-Fi: nhiều router không chuyển mDNS giữa hai bên. Địa chỉ đã biết không trả lời
+  thì app tự thử các địa chỉ cùng dải ([sync-protocol.md](sync-protocol.md#tìm-nhau-trên-mạng)). Router chặn hẳn hai máy
+  nối với nhau (AP isolation, mạng khách) thì không nối được.
 - Nút "Đồng bộ ngay" (`[data-id=cd-dong-bo-ngay]`, chỉ hiện khi đã ghép máy) → `sync.allowNetwork` rồi `sync.now`:
   nối lại từ đầu, chờ tối đa 8 giây, toast "Đã đồng bộ" / "Đã kết nối, đang đồng bộ tiếp" / lý do chưa nối được.
 - "Nhật ký đồng bộ" (`[data-id=cd-nhat-ky-dong-bo]`): các lần kết nối, nhận dữ liệu, mất kết nối và lỗi trên máy này, mới
@@ -132,7 +135,7 @@ Chi tiết giao thức, TLS và thuật toán merge: [sync-protocol.md](sync-pro
 | `problem` | Chữ trên UI (`[data-id=cd-su-co-dong-bo]`) |
 |---|---|
 | `no_network` | "Máy này chưa có mạng nội bộ. Hãy kết nối Wi-Fi." |
-| `peer_unreachable` | "Hai máy phải chung Wi-Fi và cùng mở app." |
+| `peer_unreachable` | "Hai máy phải chung Wi-Fi và cùng mở app. Nếu đã đủ cả hai mà vẫn không nối được, router có thể đang chặn các máy thấy nhau: hãy tắt “AP isolation” (hoặc “mạng khách”) trong cài đặt router." |
 | `version_mismatch` | "Hãy cập nhật app trên máy kia." |
 | `clock_skew` | "Đồng hồ hai máy lệch nhau quá 1 giờ. Hãy chỉnh lại giờ rồi đồng bộ sẽ tự chạy tiếp." |
 | `permission_needed` | "Điện thoại đang chặn app dùng mạng nội bộ. Bấm “Đồng bộ ngay” rồi chọn Cho phép. Nếu không thấy hỏi, hãy bật quyền “Thiết bị ở gần” cho Self Manager trong cài đặt điện thoại." |
@@ -205,7 +208,8 @@ Sự kiện: `sync_status_changed {status}` (chỉ khi khác lần trước), `d
   `ac_53_and_p_11_untrusted_peers_refused`, `ac_55_clock_skew_applies_nothing_until_fixed`,
   `ac_55_interrupted_transfer`, `ac_56_both_diaries_paired_with_both_pins`,
   `diaries_created_offline_are_unified_later`, `changes_travel_through_a_common_device`,
-  `p_12_three_device_convergence`, `sync_now_reconnects_and_the_log_tells_what_happened`; `contract_pairing` trong
+  `p_12_three_device_convergence`, `sync_now_reconnects_and_the_log_tells_what_happened`,
+  `a_peer_with_a_new_address_is_found_without_discovery`; `contract_pairing` trong
   [`crates/app/tests/contracts.rs`](../../../crates/app/tests/contracts.rs).
 - UI: [`ui/src/tests/mobile.test.ts`](../../../ui/src/tests/mobile.test.ts) ("QR pairing on the phone",
   "Background sync switch").
