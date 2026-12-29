@@ -1,6 +1,7 @@
 <script lang="ts">
   import { errorMessage } from '../lib/api';
   import { confirmState, closeConfirm, showToast } from '../lib/uiState.svelte';
+  import { fadeOut } from '../lib/motion';
 
   let busy = $state(false);
 
@@ -36,7 +37,7 @@
 <svelte:window onkeydowncapture={onKey} />
 
 {#if confirmState.open}
-  <div class="o-bat-len" data-id="o-xac-nhan">
+  <div class="o-bat-len" out:fadeOut data-id="o-xac-nhan">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-xac-nhan-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-xac-nhan-tieu-de">{confirmState.title}</h2>

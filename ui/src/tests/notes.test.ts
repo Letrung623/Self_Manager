@@ -207,6 +207,18 @@ describe('Folding by heading', () => {
     expect(edits).toEqual([]);
   });
 
+  it('keeps the same button and box when they change, so the change can be drawn', () => {
+    open('- [ ] a\n# B\nb');
+    const box = editor.view.dom.querySelector<HTMLInputElement>('.nd-o')!;
+    box.click();
+    expect(editor.view.dom.querySelector('.nd-o')).toBe(box);
+    expect([box.checked, edits.at(-1)]).toEqual([true, '- [x] a\n# B\nb']);
+    const arrow = buttons()[0];
+    arrow.click();
+    expect(buttons()[0]).toBe(arrow);
+    expect(arrow.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('moves the cursor out of what it hides', () => {
     open();
     editor.view.dispatch({ selection: { anchor: 6 } });

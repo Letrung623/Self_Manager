@@ -4,6 +4,7 @@
   import { HEADER_WEEKDAYS } from '../lib/format';
   import { askConfirm, showToast, toastState } from '../lib/uiState.svelte';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from '../lib/types';
+  import { slideChosen, toastMove } from '../lib/motion';
   import { areaIcon, themeState } from '../lib/theme.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import DiaryPage from '../pages/DiaryPage.svelte';
@@ -297,7 +298,7 @@
     {/key}
   </main>
 
-  <nav class="tab" data-id="thanh-tab" data-feature="chung">
+  <nav class="tab" data-id="thanh-tab" data-feature="chung" use:slideChosen={{ key: route.tab, chosen: 'button.chon .bt' }}>
     {#each TABS as t (t.tab)}
       <button
         class:chon={route.tab === t.tab}
@@ -325,7 +326,7 @@
   {/if}
 
   {#if toastState.visible}
-    <div class="thong-bao" role="status">{toastState.message}</div>
+    <div class="thong-bao" transition:toastMove role="status">{toastState.message}</div>
   {/if}
 </div>
 
@@ -390,13 +391,13 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    transition: translate 0.18s ease-out;
+    transition: translate var(--vua) var(--em);
   }
   .man-truot.dang-vuot {
     transition: none;
   }
   .man-truot.vao {
-    animation: truot-vao 0.2s ease-out;
+    animation: truot-vao var(--vua) var(--em);
   }
   @keyframes truot-vao {
     from {
@@ -413,6 +414,7 @@
     align-self: flex-start;
   }
   .tab {
+    isolation: isolate;
     flex: none;
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -456,13 +458,18 @@
     width: 48px;
     height: 28px;
     border-radius: 99px;
-    transition: background 0.15s;
+    position: relative;
+  }
+  .tab button.chon .bt::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--nhan);
   }
   .tab button.chon {
     color: var(--chu);
-  }
-  .tab button.chon .bt {
-    background: var(--nhan);
   }
   .tab button.chon svg {
     stroke: var(--tren-nhan);

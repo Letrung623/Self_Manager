@@ -124,25 +124,34 @@ ngang riêng phải mang `data-own-swipe`.
 
 ## 6. Chuyển động
 
-Chuyển động ít, ngắn (≤ 0.22s), chỉ để chỉ hướng hoặc phản hồi:
+Chuyển động ngắn, để chỉ hướng hoặc phản hồi. Nhịp chung nằm ở `:root` trong [`base.css`](../../ui/src/base.css); phần cần JS ở
+[`lib/motion.ts`](../../ui/src/lib/motion.ts). Không viết số giây riêng ở chỗ khác.
 
-| Chỗ | Hiệu ứng | Thời gian |
+| Biến | Giá trị | Dùng cho |
 |---|---|---|
-| `.nut`, `.nut-vang` hover | Lún xuống 1px, bóng cứng ngắn lại (không có transition) | tức thì |
-| `.cong-tac` | Nền + núm trượt | 0.15s |
-| Mũi tên mục tiêu `.mui-ten` | Xoay 90° khi mở `details` | 0.15s |
-| Tab điện thoại `.bt` | Đổi nền | 0.15s |
-| Đổi bảng ma trận điện thoại | Svelte `fly` ngang 40px theo hướng vuốt | 160ms (0 khi không có hướng) |
-| Bảng ma trận khi kéo | Chuyển `box-shadow`/viền | 0.2s |
-| `BottomSheet` | Lớp phủ mờ dần (`hien`) + tấm trượt lên (`len`, ease-out) | 0.18s / 0.22s |
-| `BottomSheet` khi đóng | Trượt xuống tiếp từ chỗ ngón tay thả, lớp phủ mờ dần | 0.18s |
-| Đổi tab điện thoại | Màn cũ chạy theo ngón tay, màn mới trượt vào từ phía đó | 0.2s |
-| Hộp thoại `.o-bat-len` | Mờ dần, nhích lên 14px | 0.18s |
-| Đổi thứ tự việc | `animate:flip` | 160ms |
-| Vòng Pomodoro `.vong-chay` | Chuyển `stroke-dashoffset`, ease-out | 0.22s |
-| Đổi phần Pomodoro (Chuẩn bị ⇄ Làm + Nghỉ) | Khung chọn `.cac-phien::after` trượt; số trong vòng và hàng chế độ hiện dần (`hien-em`), chỉ sau lần đổi đầu tiên. Desktop có reduced-motion: không trượt, chỉ mờ dần | 0.22s |
+| `--nhanh` / `FAST_MS` | 0.12s | Rê chuột, bấm, mọi thứ biến mất |
+| `--vua` / `NORMAL_MS` | 0.2s | Mọi thứ hiện ra hoặc dời chỗ |
+| `--cham` | 0.28s | Tấm trượt điện thoại, gạch ngang việc xong |
+| `--em` | `cubic-bezier(.2, .8, .2, 1)` | Vào nhanh, dừng êm |
 
-- `prefers-reduced-motion: reduce` **chỉ được tôn trọng trong vỏ điện thoại** (`mobile.css` tắt mọi
-  animation/transition dưới `.dt-app`). Trên desktop có ở trang Pomodoro, con trỏ tiêu đề, hộp thoại và `flip`.
-- Không dùng animation lặp, nhấp nháy, hay chuyển trang có hiệu ứng trên desktop. Đổi trang desktop là thay ngay.
-- Chuyển động mới: ≤ 0.22s, dùng `ease-out`, và phải tắt được bởi reduced-motion.
+| Chỗ | Hiệu ứng |
+|---|---|
+| Nút, `.muc-menu`, thẻ ghi chú | Màu đổi dần; bấm thì co nhẹ (`scale`) |
+| Hộp thoại `.o-bat-len` | Mở: mờ dần, nhích lên. Đóng: `out:fadeOut`, hộp co nhẹ |
+| Menu ⚙ và menu ảnh ở Ghi chú | Bung ra từ chỗ bấm, mờ dần khi đóng |
+| Thông báo nhỏ | `transition:toastMove`: trượt lên rồi xuống |
+| Đổi trang desktop | `.trang` mới hiện dần, nhích lên 8px; trang cũ mất ngay |
+| Mục đang chọn (menu desktop, tab điện thoại) | Ô nền `::after` trượt từ mục cũ sang (`use:slideChosen`) |
+| Đổi tab điện thoại | Màn cũ chạy theo ngón tay, màn mới trượt vào từ phía đó |
+| Mở / đóng ghi chú trên điện thoại | Trang soạn vào từ phải; danh sách trở lại từ trái |
+| `BottomSheet` | Trượt lên; khi đóng trượt xuống tiếp từ chỗ ngón tay thả |
+| Tick `.o-tick`, `.hop` | Dấu ✓ vẽ từ trái sang (`clip-path`) |
+| Chữ của việc đã xong | Gạch ngang chạy từ trái sang (`.gach-xong`). Việc ở ma trận đứng lại 0.28s (`seen`) rồi mới rời danh sách |
+| Thêm, xoá, đổi thứ tự (ma trận, nhập nhanh, việc nhỏ, ghi chú) | `animate:flip` + `rowIn` / `rowOut`; danh sách trên 40 dòng đổi ngay |
+| Thu gọn theo tiêu đề | Mũi tên xoay; chữ mở ra hiện dần |
+| `.cong-tac`, vòng và khung chọn Pomodoro | Trượt theo `--vua` |
+
+- Ưu tiên `translate`, `scale`, `opacity`. Không làm chuyển động cho bóng, độ nhoè, chiều cao hay lề.
+- Không đặt `translate` cố định lên tổ tiên của phần tử `position: fixed`: nó sẽ bám theo tổ tiên đó.
+- Không dùng animation lặp, nhấp nháy, hay chuyển động khi đang gõ. Dài nhất 0.28s.
+- `prefers-reduced-motion: reduce` tắt hết: CSS mới nằm trong `@media (prefers-reduced-motion: no-preference)`, `motion.ts` trả về 0ms.

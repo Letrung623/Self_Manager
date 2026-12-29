@@ -5,7 +5,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { flip } from 'svelte/animate';
-  import { prefersReducedMotion } from 'svelte/motion';
   import { api, errorMessage } from '../lib/api';
   import {
     formatDueShort,
@@ -19,6 +18,7 @@
   import { isBelowMiddle, placeAfter, placeStep } from '../lib/reorder';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Penalty, Quadrant, Task, TaskListResponse } from '../lib/types';
+  import { fadeOut, rowIn, rowMs, rowOut, seen } from '../lib/motion';
 
   let {
     onPenaltyChange
@@ -44,7 +44,7 @@
   let draggingTaskId = $state<string | null>(null);
   let draggingFromDone = $state(false);
   let dropAt = $state<{ id: string; below: boolean } | null>(null);
-  const flipMs = $derived(prefersReducedMotion.current ? 0 : 160);
+  let finishing = $state<string | null>(null);
 
   let dueDialogOpen = $state(false);
   let dueDialogTask = $state<Task | null>(null);
@@ -250,8 +250,9 @@
   }
 
   async function completeTask(task: Task) {
+    finishing = task.id;
     try {
-      await api.taskComplete(task.id);
+      await Promise.all([api.taskComplete(task.id), seen()]);
       if (task.reward) {
         showToast(`🎁 Thưởng: ${task.reward}`);
       } else {
@@ -260,6 +261,8 @@
       await reload();
     } catch (e) {
       showToast(errorMessage(e));
+    } finally {
+      finishing = null;
     }
   }
 
@@ -449,6 +452,7 @@
               <div
                 class="the-viec"
                 class:qua-han={task.overdue}
+                class:vua-xong={finishing === task.id}
                 class:dang-keo={draggingTaskId === task.id}
                 class:chen-tren={dropAt?.id === task.id && !dropAt.below}
                 class:chen-duoi={dropAt?.id === task.id && dropAt.below}
@@ -459,7 +463,9 @@
                 ondragstart={(e) => onDragStart(e, task, false)}
                 ondragend={onDragEnd}
                 ondragover={(e) => onDragOverRow(e, quad.tasks, task)}
-                animate:flip={{ duration: flipMs }}
+                animate:flip={{ duration: rowMs(quad.tasks.length) }}
+                in:rowIn={quad.tasks.length}
+                out:rowOut={quad.tasks.length}
               >
                 <span class="tay-nam" title="Kéo để đổi thứ tự hoặc đổi ô">⋮⋮</span>
                 <input
@@ -474,7 +480,7 @@
                     aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                     onkeydown={(e) => onTitleKey(e, quad.tasks, task)}
                     onclick={() => openDetail(task)}
-                  >{task.title}</button>
+                  ><span class="gach-xong">{task.title}</span></button>
                   <div class="phu">
                     {#if task.overdue}
                       <span class="chip chip-do">Quá hạn</span>
@@ -569,7 +575,9 @@
                 ondragstart={(e) => onDragStart(e, item, false)}
                 ondragend={onDragEnd}
                 ondragover={(e) => onDragOverRow(e, data.inbox, item)}
-                animate:flip={{ duration: flipMs }}
+                animate:flip={{ duration: rowMs(data.inbox.length) }}
+                in:rowIn={data.inbox.length}
+                out:rowOut={data.inbox.length}
               >
                 <span class="tay-nam" title="Kéo để đổi thứ tự hoặc đổi ô">⋮⋮</span>
                 <div style="flex:1;min-width:0">
@@ -654,7 +662,7 @@
 </section>
 
 {#if dueDialogOpen}
-  <div class="o-bat-len" data-id="o-chon-han" role="presentation" use:dismissOutside={closeDue}>
+  <div class="o-bat-len" out:fadeOut data-id="o-chon-han" role="presentation" use:dismissOutside={closeDue}>
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chon-han-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-chon-han-tieu-de">Chọn hạn chót</h2>
@@ -687,7 +695,7 @@
 {/if}
 
 {#if detailOpen && detailTask}
-  <div class="o-bat-len" data-id="o-chi-tiet-viec" role="presentation" use:dismissOutside={closeDetail}>
+  <div class="o-bat-len" out:fadeOut data-id="o-chi-tiet-viec" role="presentation" use:dismissOutside={closeDetail}>
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chi-tiet-viec-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-chi-tiet-viec-tieu-de">Chi tiết việc</h2>
@@ -760,7 +768,7 @@
 
 {#if penaltyModalOpen && penaltyModalItems.length > 0}
   {@const p0 = penaltyModalItems[0]}
-  <div class="o-bat-len" data-id="o-phat-kich-hoat" role="presentation" use:dismissOutside={() => (penaltyModalOpen = false)}>
+  <div class="o-bat-len" out:fadeOut data-id="o-phat-kich-hoat" role="presentation" use:dismissOutside={() => (penaltyModalOpen = false)}>
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-phat-kich-hoat-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-phat-kich-hoat-tieu-de">⚡ Hình phạt đã kích hoạt</h2>

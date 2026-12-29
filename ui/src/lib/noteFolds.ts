@@ -9,6 +9,7 @@ import {
   unfoldEffect
 } from '@codemirror/language';
 import type { EditorState, Extension, Range } from '@codemirror/state';
+import { reveal } from './motion';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 
 type Section = { from: number; to: number };
@@ -30,12 +31,22 @@ function foldFrom(state: EditorState, from: number): Section | null {
   return found;
 }
 
+function openSection(view: EditorView, section: Section) {
+  view.dispatch({ effects: unfoldEffect.of(section) });
+  reveal(
+    [...view.contentDOM.children].filter((line) => {
+      const at = view.posAtDOM(line);
+      return at > section.from && at <= section.to;
+    })
+  );
+}
+
 export function toggleSection(view: EditorView, pos: number): boolean {
   forceParsing(view, view.state.doc.length, PARSE_MS);
   const { state } = view;
   const folded = foldFrom(state, state.doc.lineAt(pos).to);
   if (folded) {
-    view.dispatch({ effects: unfoldEffect.of(folded) });
+    openSection(view, folded);
     return true;
   }
   const section = sectionAt(state, pos);
@@ -55,14 +66,20 @@ class FoldButton extends WidgetType {
     return other.folded === this.folded;
   }
 
+  /** Keeps the button, so that its arrow can turn. */
+  updateDOM(button: HTMLElement) {
+    button.setAttribute('aria-label', this.folded ? 'Mở rộng mục' : 'Thu gọn mục');
+    button.setAttribute('aria-expanded', String(!this.folded));
+    return true;
+  }
+
   toDOM(view: EditorView) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'nd-gap';
     button.dataset.id = 'gc-gap';
-    button.textContent = this.folded ? '▸' : '▾';
-    button.setAttribute('aria-label', this.folded ? 'Mở rộng mục' : 'Thu gọn mục');
-    button.setAttribute('aria-expanded', String(!this.folded));
+    button.append(Object.assign(document.createElement('span'), { textContent: '▾', ariaHidden: 'true' }));
+    this.updateDOM(button);
     button.addEventListener('mousedown', (e) => e.preventDefault());
     button.addEventListener('click', (e) => {
       e.preventDefault();

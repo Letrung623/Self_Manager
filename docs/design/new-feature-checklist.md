@@ -56,7 +56,7 @@ related: [principles.md, colors.md, shape-type-spacing.md, components.md, layout
 - [ ] Trạng thái có chữ/ký hiệu đi kèm màu ([accessibility.md](accessibility.md) §6).
 - [ ] Kéo thả (nếu có) có đường thay thế bằng nút, tới được bằng Tab và bằng chạm.
 - [ ] Không `outline: none` mà không có dấu hiệu focus khác.
-- [ ] Chuyển động mới ≤ 0.22s và tắt được bởi `prefers-reduced-motion`.
+- [ ] Chuyển động mới dùng nhịp chung ([layout-motion.md](layout-motion.md) §6), ≤ 0.28s và tắt được bởi `prefers-reduced-motion`.
 
 ## F. `data-id`
 

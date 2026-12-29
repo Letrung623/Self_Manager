@@ -12,6 +12,7 @@
   import { showToast } from '../lib/uiState.svelte';
   import { confirmAiDialog, takeAiDialog } from '../lib/aiDialog.svelte';
   import type { BackupSummary, DiaryStatus, Settings, SyncStatus } from '../lib/types';
+  import { fadeOut } from '../lib/motion';
 
   let {
     onSettingsChanged
@@ -466,7 +467,7 @@
 </section>
 
 {#if changePinOpen}
-  <div class="o-bat-len" data-id="o-doi-pin">
+  <div class="o-bat-len" out:fadeOut data-id="o-doi-pin">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-doi-pin-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-doi-pin-tieu-de">Đổi mã PIN</h2>
@@ -498,7 +499,7 @@
 {/if}
 
 {#if recPromptOpen}
-  <div class="o-bat-len" data-id="o-nhap-pin-tao-ma">
+  <div class="o-bat-len" out:fadeOut data-id="o-nhap-pin-tao-ma">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-nhap-pin-tao-ma-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-nhap-pin-tao-ma-tieu-de">Xác nhận mã PIN</h2>
@@ -520,7 +521,7 @@
 {/if}
 
 {#if recDisplayOpen}
-  <div class="o-bat-len" data-id="o-ma-khoi-phuc">
+  <div class="o-bat-len" out:fadeOut data-id="o-ma-khoi-phuc">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-ma-khoi-phuc-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-ma-khoi-phuc-tieu-de">Mã khôi phục của bạn</h2>
@@ -546,7 +547,7 @@
 {/if}
 
 {#if exportOpen}
-  <div class="o-bat-len" data-id="o-xuat-sao-luu">
+  <div class="o-bat-len" out:fadeOut data-id="o-xuat-sao-luu">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-xuat-sao-luu-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-xuat-sao-luu-tieu-de">Lưu bản dự phòng</h2>
@@ -575,7 +576,7 @@
 {/if}
 
 {#if restoreOpen}
-  <div class="o-bat-len" data-id="o-khoi-phuc-sao-luu">
+  <div class="o-bat-len" out:fadeOut data-id="o-khoi-phuc-sao-luu">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-khoi-phuc-sao-luu-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-khoi-phuc-sao-luu-tieu-de">Khôi phục từ bản dự phòng</h2>

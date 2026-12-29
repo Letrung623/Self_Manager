@@ -5,7 +5,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { flip } from 'svelte/animate';
-  import { prefersReducedMotion } from 'svelte/motion';
+  import { rowIn, rowMs, rowOut, seen } from '../lib/motion';
   import { fly } from 'svelte/transition';
   import { api, errorMessage } from '../lib/api';
   import {
@@ -57,7 +57,7 @@
 
   let rowDrag = $state<{ task: Task; x: number; y: number; over: string | null; below: boolean } | null>(null);
   const EDGE_SCROLL_PX = 70;
-  const flipMs = $derived(prefersReducedMotion.current ? 0 : 160);
+  let finishing = $state<string | null>(null);
 
   let mvTitle = $state('');
   let mvTarget = $state<Board>('deadline');
@@ -352,12 +352,15 @@
   }
 
   async function complete(task: Task) {
+    finishing = task.id;
     try {
-      await api.taskComplete(task.id);
+      await Promise.all([api.taskComplete(task.id), seen()]);
       showToast(task.reward ? `🎁 Thưởng: ${task.reward}` : `Xong! “${task.title}”`);
       await reload();
     } catch (e) {
       showToast(errorMessage(e));
+    } finally {
+      finishing = null;
     }
   }
 
@@ -462,11 +465,14 @@
           style="--mau:{board.color}"
           data-id="viec-{task.id}"
           data-row={task.id}
-          animate:flip={{ duration: flipMs }}
+          class:vua-xong={finishing === task.id}
+          animate:flip={{ duration: rowMs(tasks.length) }}
+          in:rowIn={tasks.length}
+          out:rowOut={tasks.length}
         >
           <button class="hop" data-id="nut-xong-{task.id}" aria-label="Đánh dấu xong “{task.title}”" onclick={() => complete(task)}><span></span></button>
           <button class="noi" data-id="mo-viec-{task.id}" onclick={() => openDetail(task)}>
-            <span class="ten">{task.title}</span>
+            <span class="ten"><span class="gach-xong">{task.title}</span></span>
             <span class="meta">
               {#if task.overdue}<span class="chip-dt do">Quá hạn</span>{/if}
               {#if task.penalty}<span title="Có phạt">⚡</span>{/if}
@@ -821,6 +827,23 @@
     border-radius: calc(7px * var(--ti-bo));
     border: 2px solid var(--vien2);
     background: var(--mat);
+  }
+  .hop span::after {
+    content: '✓';
+    display: grid;
+    place-items: center;
+    height: 100%;
+    color: var(--tren-chinh);
+    font-weight: 800;
+    clip-path: inset(0 100% 0 0);
+  }
+  .vua-xong .hop span {
+    background: var(--chinh);
+    border-color: var(--chinh);
+  }
+  .vua-xong .hop span::after {
+    clip-path: inset(0);
+    transition: clip-path var(--vua) var(--em);
   }
   .hop-xong {
     flex: none;

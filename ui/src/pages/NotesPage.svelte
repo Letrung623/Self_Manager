@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { flip } from 'svelte/animate';
   import { api, errorMessage, isAppError } from '../lib/api';
   import { formatSyncedAt } from '../lib/format';
   import NoteColors from '../components/NoteColors.svelte';
@@ -14,6 +15,7 @@
   } from '../lib/noteEditor';
   import { copyImage, forgetImages, imageMenu, onAndroid, pastedImage, storeImage } from '../lib/noteImages';
   import { noteStyle } from '../lib/noteLooks';
+  import { fadeOut, rowIn, rowMs, rowOut } from '../lib/motion';
   import { setWindowTitle, type FloatingNote } from '../lib/noteWindow';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Note, NoteFolderStatus, NoteItem } from '../lib/types';
@@ -55,6 +57,7 @@
   let menu = $state<{ id: string; x: number; y: number } | null>(null);
   let settingsAt = $state<{ x: number; y: number; whole: boolean } | null>(null);
   let colorsAt = $state<{ x: number; y: number } | null>(null);
+  let returned = $state(false);
   let onTop = $state(false);
   let folder = $state<NoteFolderStatus | null>(null);
   const hasFolder = !onAndroid();
@@ -176,6 +179,7 @@
   }
 
   function show(note: Pick<Note, 'version' | 'title' | 'body' | 'color'> & { id: string | null } | null) {
+    returned = !note && !!current;
     current = note && {
       key: ++keys,
       id: note.id,
@@ -430,6 +434,7 @@
     const height = view?.height ?? window.innerHeight;
     node.style.left = `${Math.max(8, Math.min(at.x, width - node.offsetWidth - 8))}px`;
     node.style.top = `${Math.max(8, Math.min(at.y, height - node.offsetHeight - 8))}px`;
+    node.style.transformOrigin = `${at.x - node.offsetLeft}px ${at.y - node.offsetTop}px`;
     (node.querySelector<HTMLElement>('input:checked') ?? node.querySelector('button'))?.focus();
   }
 
@@ -495,7 +500,7 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (menu = settingsAt = colorsAt = null)} />
 
 <section data-page data-id="trang-ghi-chu" data-feature="ghi-chu">
-  <div class="trang" class:dang-mo={current} class:noi={floating} style={floating ? noteStyle(color) : ''}>
+  <div class="trang" class:dang-mo={current} class:vua-ve={returned} class:noi={floating} style={floating ? noteStyle(color) : ''}>
     {#if floating}
       <div class="thanh-noi" data-tauri-drag-region data-id="gc-thanh-noi">
         <span class="nho" class:loi={status === 'failed'} role="status" data-id="gc-trang-thai" data-tauri-drag-region>{adding ? 'Đang thêm ảnh…' : STATUS[status]}</span>
@@ -548,6 +553,9 @@
             style={noteStyle(n.id === currentId ? color : n.color)}
             aria-current={n.id === currentId ? 'true' : undefined}
             data-id="gc-{n.id}"
+            animate:flip={{ duration: rowMs(notes.length) }}
+            in:rowIn={notes.length}
+            out:rowOut={notes.length}
             onclick={() => open(n.id)}
           >
             <b class:chua-ten={!n.title}>{n.title || UNTITLED}</b>
@@ -636,6 +644,7 @@
 {#if settingsAt}
   <div
     class="nen-menu"
+    out:fadeOut
     role="presentation"
     onpointerdown={(e) => e.target === e.currentTarget && (settingsAt = null)}
   >
@@ -665,6 +674,7 @@
 {#if colorsAt && current}
   <div
     class="nen-menu"
+    out:fadeOut
     role="presentation"
     onpointerdown={(e) => e.target === e.currentTarget && (colorsAt = null)}
   >
@@ -677,6 +687,7 @@
 {#if menu}
   <div
     class="nen-menu"
+    out:fadeOut
     role="presentation"
     onpointerdown={(e) => e.target === e.currentTarget && (menu = null)}
     oncontextmenu={(e) => e.preventDefault()}
@@ -710,6 +721,44 @@
     background: var(--be-mat);
     border: var(--day-vien) var(--kieu-vien) var(--vien);
     border-radius: var(--bo);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .muc {
+      transition: background-color var(--nhanh), border-color var(--nhanh), scale var(--nhanh) var(--em);
+    }
+    .muc:active {
+      scale: 0.98;
+    }
+    .menu-anh {
+      animation: bung-ra var(--vua) var(--em);
+    }
+    .menu-anh button {
+      transition: background-color var(--nhanh);
+    }
+    :global(.dt-app) .soan {
+      animation: tu-phai var(--vua) var(--em);
+    }
+    :global(.dt-app) .vua-ve .danh-sach {
+      animation: tu-trai var(--vua) var(--em);
+    }
+  }
+  @keyframes bung-ra {
+    from {
+      opacity: 0;
+      scale: 0.92;
+    }
+  }
+  @keyframes tu-phai {
+    from {
+      opacity: 0;
+      translate: 25% 0;
+    }
+  }
+  @keyframes tu-trai {
+    from {
+      opacity: 0;
+      translate: -15% 0;
+    }
   }
   .muc:hover {
     border-color: var(--chinh);
@@ -979,6 +1028,17 @@
     line-height: 1;
     vertical-align: middle;
     cursor: pointer;
+  }
+  .than :global(.nd-gap span) {
+    display: inline-block;
+  }
+  .than :global(.nd-gap[aria-expanded='false'] span) {
+    rotate: -90deg;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .than :global(.nd-gap span) {
+      transition: rotate var(--vua) var(--em);
+    }
   }
   .than :global(.nd-gap:hover) {
     background: var(--be-mat-2);

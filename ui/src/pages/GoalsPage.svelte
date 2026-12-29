@@ -3,6 +3,7 @@
   import { api, errorMessage } from '../lib/api';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Goal } from '../lib/types';
+  import { fadeOut } from '../lib/motion';
 
   let {
     onGoalToRoadmap
@@ -171,7 +172,7 @@
                 e.stopPropagation();
                 openEdit(yg);
               }}
-            >{yg.title}</button>
+            ><span class="gach-xong">{yg.title}</span></button>
             <button
               class="nut-icon"
               title="Thêm mục tiêu 3 tháng"
@@ -205,7 +206,7 @@
                       e.stopPropagation();
                       openEdit(qg);
                     }}
-                  >{qg.title}</button>
+                  ><span class="gach-xong">{qg.title}</span></button>
                   {#if qg.progress_percent !== null}
                     <span class="tien-do-nho an-dt">
                       <i><span style="width:{qg.progress_percent}%"></span></i>{qg.progress_percent}%
@@ -236,7 +237,7 @@
                         type="button"
                         class="ten-viec ten"
                         onclick={() => openEdit(wg)}
-                      >{wg.title}</button>
+                      ><span class="gach-xong">{wg.title}</span></button>
                       <span class="nut-tat">
                         <button
                           class="nut-nho"
@@ -266,7 +267,7 @@
 </section>
 
 {#if dialogOpen}
-  <div class="o-bat-len" data-id="o-them-muc-tieu">
+  <div class="o-bat-len" out:fadeOut data-id="o-them-muc-tieu">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-them-muc-tieu-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-them-muc-tieu-tieu-de">{editId ? 'Sửa mục tiêu' : 'Thêm mục tiêu'}</h2>

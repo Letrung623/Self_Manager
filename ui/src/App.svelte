@@ -8,6 +8,7 @@
   import { aiLinkedText, aiToolLabel, aiToolToasts } from './lib/aiTools';
   import type { McpActivity } from './lib/api';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from './lib/types';
+  import { fadeOut, slideChosen, toastMove } from './lib/motion';
 
   import AreaIcon from './components/AreaIcon.svelte';
   import UpdateNotice from './components/UpdateNotice.svelte';
@@ -225,7 +226,7 @@
 </script>
 
 <div class="khung-trang" data-id="khung-trang" data-feature="chung">
-  <aside class="thanh-ben" data-id="thanh-ben" data-feature="chung" hidden={!mobileMenuOpen}>
+  <aside class="thanh-ben" data-id="thanh-ben" data-feature="chung" hidden={!mobileMenuOpen} use:slideChosen={{ key: currentPage, chosen: '.muc-menu.dang-chon' }}>
     <div class="logo" data-id="logo" data-feature="chung">
       <img class="logo-dau" src="/logo.png" alt="" />
       <div class="logo-chu">
@@ -361,7 +362,7 @@
 <MissingNoteFiles hold={welcomeOpen} />
 
 {#if welcomeOpen}
-  <div class="o-bat-len" data-id="o-chao-mung">
+  <div class="o-bat-len" out:fadeOut data-id="o-chao-mung">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chao-mung-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-chao-mung-tieu-de">Chào bạn đến với Self Manager</h2>
@@ -382,5 +383,5 @@
 <UpdateNotice hold={timerRunning || welcomeOpen} beforeInstall={async () => { await diaryRef?.flushAndLock(); await notesRef?.flush(); }} />
 
 {#if toastState.visible}
-  <div class="thong-bao-nho" role="status">{toastState.message}</div>
+  <div class="thong-bao-nho" transition:toastMove role="status">{toastState.message}</div>
 {/if}

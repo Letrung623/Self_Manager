@@ -4,6 +4,7 @@
   import { formatDdMmYyyy, weekdayLabel, WEEKDAY_NAMES } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import { confirmAiDialog, takeAiDialog } from '../lib/aiDialog.svelte';
+  import { fadeOut } from '../lib/motion';
   import type {
     AiStatus,
     Category,
@@ -905,7 +906,7 @@
 {/if}
 
 {#if aiPinOpen}
-  <div class="o-bat-len" data-id="o-pin-ai">
+  <div class="o-bat-len" out:fadeOut data-id="o-pin-ai">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-pin-ai-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-pin-ai-tieu-de">Nhập mã PIN AI</h2>
@@ -927,7 +928,7 @@
 {/if}
 
 {#if evDialogOpen}
-  <div class="o-bat-len" data-id="o-su-kien">
+  <div class="o-bat-len" out:fadeOut data-id="o-su-kien">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-su-kien-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-su-kien-tieu-de">Sự kiện</h2>
@@ -977,7 +978,7 @@
 {/if}
 
 {#if catDialogOpen && catEdit}
-  <div class="o-bat-len" data-id="o-danh-muc">
+  <div class="o-bat-len" out:fadeOut data-id="o-danh-muc">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-danh-muc-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-danh-muc-tieu-de">Sửa đầu việc</h2>
@@ -1014,7 +1015,7 @@
 {/if}
 
 {#if listModalOpen}
-  <div class="o-bat-len" data-id="o-cac-lich-da-tao">
+  <div class="o-bat-len" out:fadeOut data-id="o-cac-lich-da-tao">
     <div class="o-bat-len-than" style="width:min(620px,100%)" role="dialog" aria-modal="true" aria-labelledby="o-cac-lich-da-tao-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-cac-lich-da-tao-tieu-de">Các lịch đã tạo</h2>

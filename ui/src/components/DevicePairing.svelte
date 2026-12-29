@@ -6,6 +6,7 @@
   import { readQr } from '../lib/qr';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { PairedDevice, PairResult, SyncLogEntry, SyncStatus } from '../lib/types';
+  import { fadeOut } from '../lib/motion';
 
   let { sync, onChanged }: { sync: SyncStatus; onChanged: () => void } = $props();
 
@@ -387,7 +388,7 @@
 </div>
 
 {#if bigOpen && offerSvg}
-  <div class="o-bat-len" data-id="o-ma-qr-lon">
+  <div class="o-bat-len" out:fadeOut data-id="o-ma-qr-lon">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-ma-qr-lon-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-ma-qr-lon-tieu-de">Mã QR của máy này</h2>
@@ -402,7 +403,7 @@
 {/if}
 
 {#if scanOpen}
-  <div class="o-bat-len" data-id="o-quet-qr">
+  <div class="o-bat-len" out:fadeOut data-id="o-quet-qr">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-quet-qr-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-quet-qr-tieu-de">Quét mã QR</h2>
@@ -434,7 +435,7 @@
 {/if}
 
 {#if pending}
-  <div class="o-bat-len" data-id="o-gop-nhat-ky">
+  <div class="o-bat-len" out:fadeOut data-id="o-gop-nhat-ky">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-gop-nhat-ky-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-gop-nhat-ky-tieu-de">Cả hai máy đều có nhật ký</h2>

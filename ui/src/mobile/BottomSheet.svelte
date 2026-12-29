@@ -114,7 +114,7 @@
     z-index: 50;
     display: flex;
     align-items: flex-end;
-    animation: hien 0.18s;
+    animation: hien var(--nhanh) var(--em);
   }
   .sheet {
     width: 100%;
@@ -127,8 +127,8 @@
     max-height: 86%;
     overflow-y: auto;
     overscroll-behavior: contain;
-    animation: len 0.22s ease-out;
-    transition: translate 0.18s ease-out;
+    animation: len var(--cham) var(--em);
+    transition: translate var(--vua) var(--em);
   }
   .sheet.dang-keo {
     transition: none;

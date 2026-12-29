@@ -4,6 +4,7 @@
   import { formatMinutesText, weekdayLabel } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Category, RoadmapItem, Settings, TimeFigures } from '../lib/types';
+  import { fadeOut } from '../lib/motion';
 
   let {
     onNavigateSettings
@@ -247,7 +248,7 @@
 </section>
 
 {#if dialogOpen}
-  <div class="o-bat-len" data-id="o-them-lo-trinh">
+  <div class="o-bat-len" out:fadeOut data-id="o-them-lo-trinh">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-them-lo-trinh-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-them-lo-trinh-tieu-de">{editId ? 'Sửa việc dài hạn' : 'Thêm việc dài hạn'}</h2>

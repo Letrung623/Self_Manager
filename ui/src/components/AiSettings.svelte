@@ -3,6 +3,7 @@
   import { api, errorMessage } from '../lib/api';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { AiProvider, AiStatus } from '../lib/types';
+  import { fadeOut } from '../lib/motion';
 
   let status = $state<AiStatus | null>(null);
 
@@ -191,7 +192,7 @@
 {/if}
 
 {#if keyOpen && status}
-  <div class="o-bat-len" data-id="o-khoa-ai">
+  <div class="o-bat-len" out:fadeOut data-id="o-khoa-ai">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-khoa-ai-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-khoa-ai-tieu-de">Nhập khóa API cho AI</h2>
@@ -246,7 +247,7 @@
 {/if}
 
 {#if testOpen}
-  <div class="o-bat-len" data-id="o-thu-ai">
+  <div class="o-bat-len" out:fadeOut data-id="o-thu-ai">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-thu-ai-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-thu-ai-tieu-de">Kiểm tra kết nối AI</h2>

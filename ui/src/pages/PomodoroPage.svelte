@@ -4,6 +4,8 @@
   import { formatMmSs } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Settings, SmallTask, SmallTaskList, Timer, TimerPart } from '../lib/types';
+  import { flip } from 'svelte/animate';
+  import { fadeOut, rowIn, rowMs, rowOut } from '../lib/motion';
 
   let {
     onTimerUpdated
@@ -572,6 +574,9 @@
           ondragstart={() => (dragItemId = st.id)}
           ondragover={(e) => e.preventDefault()}
           ondrop={() => onDropRow(idx)}
+          animate:flip={{ duration: rowMs(list.items.length) }}
+          in:rowIn={list.items.length}
+          out:rowOut={list.items.length}
         >
           <span class="tay-nam">⋮⋮</span>
           <span class="so-thu-tu">{idx + 1}</span>
@@ -581,7 +586,7 @@
             checked={st.done}
             onchange={() => toggleDone(st)}
           />
-          <span class="ten">{st.title}</span>
+          <span class="ten"><span class="gach-xong">{st.title}</span></span>
           {#if st.id === list.current_id}
             <span class="chip chip-xanh">▶ đang làm</span>
           {/if}
@@ -610,7 +615,7 @@
 </section>
 
 {#if optOpen && optTask}
-  <div class="o-bat-len" data-id="o-viec-nho">
+  <div class="o-bat-len" out:fadeOut data-id="o-viec-nho">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-viec-nho-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-viec-nho-tieu-de">Tùy chọn việc nhỏ</h2>

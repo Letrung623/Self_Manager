@@ -4,6 +4,7 @@
   import { formatDdMmYyyy, formatHhMmUtc, formatRecoveryCode, HEADER_WEEKDAYS } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { DiaryLine, DiaryStatus } from '../lib/types';
+  import { fadeOut } from '../lib/motion';
 
   type SubScreen = 'setup' | 'lock' | 'today' | 'old_view' | 'old_edit';
 
@@ -730,7 +731,7 @@
 {/if}
 
 {#if recoverOpen}
-  <div class="o-bat-len" data-id="o-dung-ma-khoi-phuc">
+  <div class="o-bat-len" out:fadeOut data-id="o-dung-ma-khoi-phuc">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-dung-ma-khoi-phuc-tieu-de">
       <div class="o-bat-len-dau">
         <h2 id="o-dung-ma-khoi-phuc-tieu-de">{eraseRecoveryShown ? 'Đã tạo lại Nhật ký' : recoverMode === 'code' ? 'Mở bằng mã khôi phục' : 'Xóa nhật ký và đặt PIN mới'}</h2>

@@ -248,6 +248,12 @@ class TaskBox extends WidgetType {
     return other.done === this.done;
   }
 
+  /** Keeps the box, so that its tick can be drawn. */
+  updateDOM(box: HTMLElement) {
+    (box as HTMLInputElement).checked = this.done;
+    return true;
+  }
+
   toDOM(view: EditorView) {
     const box = document.createElement('input');
     box.type = 'checkbox';
@@ -255,8 +261,7 @@ class TaskBox extends WidgetType {
     box.checked = this.done;
     box.setAttribute('aria-label', 'Đã xong');
     box.addEventListener('mousedown', (e) => e.preventDefault());
-    box.addEventListener('click', (e) => {
-      e.preventDefault();
+    box.addEventListener('click', () => {
       const spec = toggleTaskAt(view.state, view.posAtDOM(box));
       if (spec) view.dispatch(spec);
     });
