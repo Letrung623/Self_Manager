@@ -6,6 +6,7 @@
     createNoteEditor,
     cycleHeading,
     toggleBold,
+    toggleCode,
     toggleList,
     toggleTask,
     type NoteEditor
@@ -40,7 +41,7 @@
   let picker = $state<HTMLInputElement>();
   let adding = $state(0);
   let menu = $state<{ id: string; x: number; y: number } | null>(null);
-  let settingsAt = $state<{ x: number; y: number } | null>(null);
+  let settingsAt = $state<{ x: number; y: number; whole: boolean } | null>(null);
   let onTop = $state(false);
   let folder = $state<NoteFolderStatus | null>(null);
   const hasFolder = !onAndroid();
@@ -182,9 +183,9 @@
     }
   }
 
-  function openSettings(e: MouseEvent) {
+  function openSettings(e: MouseEvent, whole = false) {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    settingsAt = { x: box.left, y: box.bottom + 4 };
+    settingsAt = { x: box.left, y: box.bottom + 4, whole };
   }
 
   async function loadFolder() {
@@ -258,10 +259,11 @@
   }
 
   function remove() {
+    settingsAt = null;
     askConfirm({
-      title: 'Xóa ghi chú',
-      body: `Xóa “${title.trim() || UNTITLED}” trên mọi máy đã ghép?`,
-      confirmLabel: 'Xóa',
+      title: 'Xóa ghi chú?',
+      body: `“${title.trim() || UNTITLED}” sẽ bị xóa trên mọi máy đã ghép.`,
+      confirmLabel: 'Xóa ghi chú',
       onConfirm: async () => {
         clearTimeout(timer);
         dirty = false;
@@ -375,8 +377,13 @@
     { id: 'gc-tieu-de', label: 'Tiêu đề', glyph: 'H', command: cycleHeading },
     { id: 'gc-o-tick', label: 'Ô tick', glyph: '☑', command: toggleTask },
     { id: 'gc-gach-dong', label: 'Danh sách', glyph: '•', command: toggleList },
-    { id: 'gc-dam', label: 'Chữ đậm', glyph: 'B', command: toggleBold }
+    { id: 'gc-dam', label: 'Chữ đậm', glyph: 'B', command: toggleBold },
+    { id: 'gc-ma', label: 'Khối code', glyph: '</>', command: toggleCode }
   ];
+
+  const pinLabel = $derived(
+    onTop ? 'Bỏ ghim' : 'Ghim trên màn hình: luôn nằm trên cửa sổ khác, tự hiện lại sau khi bật máy'
+  );
 
   const STATUS = { saved: 'Đã lưu', pending: 'Đang lưu…', failed: 'Chưa lưu được' };
 
@@ -436,8 +443,8 @@
           class="nut-icon"
           class:dang-ghim={onTop}
           data-id="gc-ghim"
-          title="Luôn nằm trên cửa sổ khác"
-          aria-label="Luôn nằm trên cửa sổ khác"
+          title={pinLabel}
+          aria-label="Ghim trên màn hình"
           aria-pressed={onTop}
           onclick={toggleOnTop}
         ><svg class="dac" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z" /></svg></button>
@@ -456,7 +463,7 @@
         {/if}
       </div>
       <div class="hang">
-        <button class="nut" data-id="nut-them-ghi-chu" onclick={add}>＋ Ghi chú mới</button>
+        <button class="nut them-moi" data-id="nut-them-ghi-chu" aria-label="Ghi chú mới" onclick={add}>＋<span class="chu-them">&nbsp;Ghi chú mới</span></button>
         {#if hasFolder}
           <button
             class="nut-icon"
@@ -464,7 +471,7 @@
             title="Tùy chọn ghi chú"
             aria-label="Tùy chọn ghi chú"
             aria-haspopup="menu"
-            onclick={openSettings}
+            onclick={(e) => openSettings(e, true)}
           ><svg class="dac" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" /></svg></button>
         {/if}
       </div>
@@ -488,7 +495,7 @@
           </button>
         {:else}
           {#if loaded}
-            <p class="o-rong rong">Chưa có ghi chú nào. Bấm “＋ Ghi chú mới” để bắt đầu.</p>
+            <p class="o-rong rong">Chưa có ghi chú nào. Bấm ＋ để viết ghi chú đầu tiên.</p>
           {/if}
         {/each}
       </div>
@@ -508,7 +515,6 @@
               aria-haspopup="menu"
               onclick={openSettings}
             ><svg class="dac" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" /></svg></button>
-            <button class="nut-nho nut-nguy" data-id="gc-xoa" onclick={remove}>Xóa</button>
           </div>
           {/if}
           <input
@@ -573,7 +579,7 @@
     onpointerdown={(e) => e.target === e.currentTarget && (settingsAt = null)}
   >
     <div class="menu-anh" role="menu" aria-label="Tùy chọn" data-id="gc-menu-cai-dat" use:keepInView={settingsAt}>
-      {#if current}
+      {#if current && !settingsAt.whole}
         <button role="menuitem" data-id="gc-them-man-hinh" onclick={pinToHome}>Thêm trang này vào màn hình chính</button>
       {/if}
       {#if hasFolder}
@@ -581,6 +587,9 @@
         {#if folder?.path}
           <button role="menuitem" data-id="gc-bo-thu-muc" onclick={leaveFolder}>Thôi lưu ra thư mục</button>
         {/if}
+      {/if}
+      {#if current && !settingsAt.whole}
+        <button role="menuitem" class="xoa" data-id="gc-xoa" onclick={remove}>Xóa ghi chú</button>
       {/if}
     </div>
   </div>
@@ -778,6 +787,29 @@
   :global(.dt-app) .thanh-cong-cu {
     top: -16px;
   }
+  :global(.dt-app) .thanh-cong-cu button {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+  }
+  :global(.dt-app) .danh-sach {
+    padding-bottom: 72px;
+  }
+  :global(.dt-app) .them-moi {
+    position: fixed;
+    right: max(18px, env(safe-area-inset-right));
+    bottom: calc(100px + env(safe-area-inset-bottom));
+    z-index: 5;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: calc(26px * var(--ti-chu));
+    line-height: 1;
+  }
+  :global(.dt-app) .chu-them {
+    display: none;
+  }
 
   .than :global(.cm-editor) {
     flex: 1;
@@ -835,6 +867,42 @@
     font-size: 0.92em;
     background: var(--be-mat-2);
   }
+  .than :global(.nd-khoi-ma) {
+    padding: 0 12px;
+  }
+  .than :global(.nd-ma-dau) {
+    padding-top: 6px;
+    border-radius: calc(var(--bo) / 2) calc(var(--bo) / 2) 0 0;
+  }
+  .than :global(.nd-ma-cuoi) {
+    padding-bottom: 6px;
+    border-radius: 0 0 calc(var(--bo) / 2) calc(var(--bo) / 2);
+  }
+  .than :global(.nd-gap) {
+    width: 32px;
+    min-height: 32px;
+    margin: 0 2px 0 -6px;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--bo) / 2);
+    background: none;
+    color: var(--chu-phu);
+    font-size: calc(18px * var(--ti-chu));
+    line-height: 1;
+    vertical-align: middle;
+    cursor: pointer;
+  }
+  .than :global(.nd-gap:hover) {
+    background: var(--be-mat-2);
+  }
+  .than :global(.nd-con) {
+    margin-left: 6px;
+    padding: 0 8px;
+    border-radius: 99px;
+    background: var(--be-mat-2);
+    color: var(--chu-phu);
+    cursor: pointer;
+  }
   .than :global(.nd-link) {
     color: var(--chinh-dam);
     text-decoration: underline;
@@ -871,6 +939,9 @@
     background: none;
     text-align: left;
     cursor: pointer;
+  }
+  .menu-anh .xoa {
+    color: var(--nguy-hiem);
   }
   .menu-anh button:hover,
   .menu-anh button:focus-visible {

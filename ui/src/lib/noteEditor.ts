@@ -1,11 +1,12 @@
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
-import { indentUnit, syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, indentUnit, syntaxTree } from '@codemirror/language';
 import {
   Annotation,
   EditorSelection,
   EditorState,
   type Extension,
+  Prec,
   type Range,
   type StateCommand,
   type TransactionSpec
@@ -21,6 +22,7 @@ import {
   WidgetType
 } from '@codemirror/view';
 import { Strikethrough, TaskList } from '@lezer/markdown';
+import { headingFolds, toggleSection } from './noteFolds';
 import { fillMissing, htmlWithImages, imageIdOf, imageLink, imagePicture, onAndroid } from './noteImages';
 
 const LINE_START = /^(\s*)(#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\](?:\s+|$))?)?/;
@@ -90,6 +92,78 @@ export const toggleBold: StateCommand = ({ state, dispatch }) => {
     };
   });
   dispatch(state.update(spec, { scrollIntoView: true, userEvent: 'input' }));
+  return true;
+};
+
+const FENCE = /^\s*```/;
+const QUOTE_FENCE = /^\s*(?:'''|""")\s*$/;
+const FENCE_START = /^\s*(?:```|'''|""")\s*([\w+#.-]*)\s*$/;
+
+function codeBlockAt(state: EditorState, pos: number) {
+  const { to } = state.doc.lineAt(pos);
+  let node = ensureSyntaxTree(state, to, 200)?.resolveInner(to, -1) ?? null;
+  while (node && node.name !== 'FencedCode') node = node.parent;
+  return node;
+}
+
+/** Wraps the selected lines in a code block, or takes the block around the cursor apart. */
+export const toggleCode: StateCommand = ({ state, dispatch }) => {
+  const { from, to } = state.selection.main;
+  const block = codeBlockAt(state, from);
+  if (block) {
+    const first = state.doc.lineAt(block.from);
+    const last = state.doc.lineAt(block.to);
+    const closed = last.number > first.number && block.getChildren('CodeMark').length > 1;
+    const changes = [{ from: first.from, to: Math.min(first.to + 1, state.doc.length) }];
+    if (closed) changes.push({ from: Math.max(last.from - 1, changes[0].to), to: last.to });
+    dispatch(state.update({ changes, scrollIntoView: true, userEvent: 'input' }));
+    return true;
+  }
+  const start = state.doc.lineAt(from);
+  const end = state.doc.lineAt(to);
+  let lines = state.sliceDoc(start.from, end.to).split('\n');
+  if (lines.length > 1 && QUOTE_FENCE.test(lines[0])) {
+    lines = lines.slice(1, QUOTE_FENCE.test(lines[lines.length - 1]) ? -1 : undefined);
+  }
+  const code = lines.join('\n');
+  const ticks = Math.max(2, ...[...code.matchAll(/^\s*(`{3,})/gm)].map((m) => m[1].length)) + 1;
+  const fence = '`'.repeat(ticks);
+  const below = end.to === state.doc.length ? '\n' : '';
+  dispatch(
+    state.update({
+      changes: { from: start.from, to: end.to, insert: `${fence}\n${code}\n${fence}${below}` },
+      selection: { anchor: start.from + ticks + 1 + code.length },
+      scrollIntoView: true,
+      userEvent: 'input'
+    })
+  );
+  return true;
+};
+
+/** Enter after ``` (or ''' or """) opens a code block and closes it below the cursor. */
+export const openCodeBlock: StateCommand = ({ state, dispatch }) => {
+  const { empty, head } = state.selection.main;
+  const line = state.doc.lineAt(head);
+  const start = FENCE_START.exec(line.text);
+  if (!empty || head !== line.to || !start) return false;
+  const block = codeBlockAt(state, head);
+  if (block && block.from < line.from) return false;
+  if (FENCE.test(line.text)) {
+    let fencesBelow = 0;
+    for (let n = line.number + 1; n <= state.doc.lines; n++) if (FENCE.test(state.doc.line(n).text)) fencesBelow++;
+    if (fencesBelow % 2) return false;
+  }
+  const indent = /^\s*/.exec(line.text)![0];
+  const opening = `${indent}\`\`\`${start[1]}\n${indent}`;
+  const below = line.to === state.doc.length ? '\n' : '';
+  dispatch(
+    state.update({
+      changes: { from: line.from, to: line.to, insert: `${opening}\n${indent}\`\`\`${below}` },
+      selection: { anchor: line.from + opening.length },
+      scrollIntoView: true,
+      userEvent: 'input'
+    })
+  );
   return true;
 };
 
@@ -214,6 +288,11 @@ export function liveMarks(
         if (name === 'Blockquote') return eachLine(from, to, 'nd-trich');
         if (name === 'FencedCode') {
           eachLine(from, to, 'nd-khoi-ma');
+          eachLine(from, from, 'nd-ma-dau');
+          eachLine(to, to, 'nd-ma-cuoi');
+          if (!touched(from, to)) {
+            for (const mark of node.getChildren('CodeMark')) shown.push(HIDE.range(mark.from, mark.to));
+          }
           return false;
         }
         if (name === 'HorizontalRule') {
@@ -308,6 +387,8 @@ export function createNoteEditor(options: { parent: HTMLElement; doc: string; on
         noteLanguage,
         indentUnit.of('\t'),
         livePreview,
+        headingFolds,
+        Prec.highest(keymap.of([{ key: 'Enter', run: openCodeBlock }])),
         EditorView.lineWrapping,
         placeholder('Viết gì đó… Gõ “# ” để có tiêu đề, “- [ ] ” để có ô tick'),
         EditorView.contentAttributes.of({
@@ -340,6 +421,7 @@ export function createNoteEditor(options: { parent: HTMLElement; doc: string; on
         }),
         keymap.of([
           { key: 'Mod-b', run: toggleBold },
+          { key: 'Ctrl-Shift-[', run: (v) => toggleSection(v, v.state.selection.main.head) },
           { key: 'Tab', run: (v) => inList(v.state) && indentMore(v), shift: (v) => inList(v.state) && indentLess(v) },
           ...historyKeymap,
           ...defaultKeymap

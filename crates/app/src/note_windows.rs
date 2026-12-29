@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::{Mutex, Notify};
 
+use crate::background::windows::{enabled, sync_autostart, try_sync_autostart};
+
 const LABEL: &str = "note-";
 const META_WINDOWS: &str = "note_windows";
 const CLOSE_EVENT: &str = "note_window_close";
@@ -48,6 +50,10 @@ async fn stored(svc: &CoreService) -> AppResult<Vec<Floating>> {
     let mut tx = svc.pool.begin().await?;
     let text = get_meta(&mut tx, META_WINDOWS).await?;
     Ok(text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+}
+
+pub async fn any_on_top(svc: &CoreService) -> AppResult<bool> {
+    Ok(stored(svc).await?.iter().any(|f| f.on_top))
 }
 
 async fn change(svc: &CoreService, edit: impl FnOnce(&mut Vec<Floating>) + Send) -> AppResult<()> {
@@ -125,18 +131,36 @@ pub async fn pin(app: &AppHandle, svc: &CoreService, id: &str) -> AppResult<()> 
         all.retain(|f| f.id != floating.id);
         all.push(floating);
     })
-    .await
+    .await?;
+    try_sync_autostart(svc).await;
+    Ok(())
 }
 
 pub async fn set_on_top(app: &AppHandle, svc: &CoreService, id: &str, on_top: bool) -> AppResult<()> {
-    if let Some(window) = window(app, id) {
+    let window = window(app, id);
+    if let Some(window) = &window {
         window.set_always_on_top(on_top).map_err(|_| cannot_open())?;
     }
-    change(svc, |all| all.iter_mut().filter(|f| f.id == id).for_each(|f| f.on_top = on_top)).await
+    let mut was = !on_top;
+    let mut done = change(svc, |all| {
+        all.iter_mut().filter(|f| f.id == id).for_each(|f| was = std::mem::replace(&mut f.on_top, on_top));
+    })
+    .await;
+    if done.is_ok() {
+        done = sync_autostart(svc).await;
+    }
+    if done.is_err() {
+        if let Some(window) = &window {
+            let _ = window.set_always_on_top(was);
+        }
+        let _ = change(svc, |all| all.iter_mut().filter(|f| f.id == id).for_each(|f| f.on_top = was)).await;
+    }
+    done
 }
 
 pub async fn unpin(app: &AppHandle, svc: &CoreService, id: &str) -> AppResult<()> {
     change(svc, |all| all.retain(|f| f.id != id)).await?;
+    try_sync_autostart(svc).await;
     let last = app.webview_windows().keys().filter_map(|l| note_of(l)).all(|open| open == id);
     if last && !stays_without_windows(app, svc).await {
         app.exit(0);
@@ -151,7 +175,7 @@ pub async fn unpin(app: &AppHandle, svc: &CoreService, id: &str) -> AppResult<()
 async fn stays_without_windows(app: &AppHandle, svc: &CoreService) -> bool {
     let main_shown = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(true));
     main_shown
-        || crate::background::windows::enabled(svc).await.unwrap_or(true)
+        || enabled(svc).await.unwrap_or(true)
         || svc.timer_get().await.is_ok_and(|t| t.status == TimerStatus::Running)
 }
 
@@ -196,7 +220,10 @@ pub async fn keep(app: AppHandle, svc: Arc<CoreService>) {
             Err(e) => eprintln!("note window: {}", e.message),
         }
     }
-    let _ = change(&svc, |all| all.retain(|f| !gone.contains(&f.id))).await;
+    if !gone.is_empty() {
+        let _ = change(&svc, |all| all.retain(|f| !gone.contains(&f.id))).await;
+        try_sync_autostart(&svc).await;
+    }
     loop {
         MOVED.notified().await;
         tokio::time::sleep(SAVE_PLACE_AFTER).await;
@@ -210,6 +237,7 @@ mod tests {
     use self_manager_core::platform::Platform;
 
     use super::*;
+    use crate::background::windows::wants_autostart;
 
     const PLACE: Place = Place { x: 100, y: 50, width: 320, height: 360 };
 
@@ -230,6 +258,26 @@ mod tests {
     fn only_note_windows_carry_a_note() {
         assert_eq!(note_of(&label("ab-1")), Some("ab-1"));
         assert_eq!(note_of("main"), None);
+    }
+
+    #[tokio::test]
+    async fn a_pinned_note_brings_the_app_back_even_with_the_switch_off() {
+        let (plat, ..) = Platform::fake_windows();
+        let svc = CoreService::open_in_memory("Laptop", Arc::new(plat)).await.unwrap();
+        assert!(wants_autostart(&svc).await.unwrap());
+        crate::background::windows::set(&svc, false).await.unwrap();
+        change(&svc, |all| all.extend([floating("a"), floating("b")])).await.unwrap();
+        assert!(!wants_autostart(&svc).await.unwrap());
+
+        change(&svc, |all| all[0].on_top = true).await.unwrap();
+        assert!(wants_autostart(&svc).await.unwrap());
+        assert!(!enabled(&svc).await.unwrap());
+
+        change(&svc, |all| all[0].on_top = false).await.unwrap();
+        assert!(!wants_autostart(&svc).await.unwrap());
+        change(&svc, |all| all[1].on_top = true).await.unwrap();
+        change(&svc, |all| all.retain(|f| f.id != "b")).await.unwrap();
+        assert!(!wants_autostart(&svc).await.unwrap());
     }
 
     #[tokio::test]

@@ -1,4 +1,4 @@
-use self_manager_core::notes::{without_images, Note, NoteItem};
+use self_manager_core::notes::{lines_and_code, without_images, Note, NoteItem};
 use serde::Serialize;
 
 const LISTED: usize = 50;
@@ -61,17 +61,18 @@ fn line(raw: &str) -> Line {
         (LineKind::Text, "", words)
     };
     let text = format!("{indent}{mark}{}", without_images(&rest.replace("**", "").replace("~~", "")));
-    Line { kind, text: text.chars().take(LINE_CHARS).collect() }
+    Line { kind, text: cut(&text) }
+}
+
+fn cut(text: &str) -> String {
+    text.chars().take(LINE_CHARS).collect()
 }
 
 pub fn note_widget(note: Note) -> NoteWidget {
     let mut left = NOTE_CHARS;
-    let lines = note
-        .body
-        .trim()
-        .lines()
+    let lines = lines_and_code(note.body.trim())
         .take(LINES_SHOWN)
-        .map(line)
+        .map(|(raw, code)| if code { Line { kind: LineKind::Text, text: cut(raw) } } else { line(raw) })
         .take_while(|l| {
             let fits = left > 0;
             left = left.saturating_sub(l.text.chars().count());
@@ -106,6 +107,17 @@ mod tests {
                 line(LineKind::Text, "[ảnh]"),
             ]
         );
+    }
+
+    #[test]
+    fn code_is_shown_as_it_was_written() {
+        let text = |t: &str| (LineKind::Text, t.to_string());
+        let heading = (LineKind::Heading, "Sau".to_string());
+        assert_eq!(
+            widget("```python\n# in ra\n    print(2**3)\n- [ ] x\n```\n# Sau"),
+            [text("# in ra"), text("    print(2**3)"), text("- [ ] x"), heading]
+        );
+        assert_eq!(widget("a\n```\n# b\n- c"), [text("a"), text("# b"), text("- c")]);
     }
 
     #[test]

@@ -14,6 +14,7 @@ pub mod windows {
     use self_manager_core::db::{get_meta, set_meta};
     use self_manager_core::error::{AppError, AppResult};
     use self_manager_core::service::CoreService;
+    use tokio::sync::Mutex;
     use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
     use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD};
 
@@ -26,6 +27,8 @@ pub mod windows {
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     /// The product name: Tauri's uninstaller deletes the Run value of that name.
     const RUN_VALUE: &str = "Self Manager";
+
+    static SYNCING: Mutex<()> = Mutex::const_new(());
 
     pub fn asks_hidden(mut args: impl Iterator<Item = String>) -> bool {
         args.any(|a| a == HIDDEN_ARG)
@@ -112,18 +115,38 @@ pub mod windows {
         })
     }
 
+    /// A pinned note must be on the screen after a restart even when the switch is off.
+    pub async fn wants_autostart(svc: &CoreService) -> AppResult<bool> {
+        Ok(enabled(svc).await? || crate::note_windows::any_on_top(svc).await?)
+    }
+
+    pub async fn sync_autostart(svc: &CoreService) -> AppResult<()> {
+        let _guard = SYNCING.lock().await;
+        set_autostart(wants_autostart(svc).await?)
+    }
+
+    /// For callers that must go on when it fails; the next start tries again.
+    pub async fn try_sync_autostart(svc: &CoreService) {
+        if let Err(e) = sync_autostart(svc).await {
+            eprintln!("autostart: {}", e.message);
+        }
+    }
+
     pub async fn set(svc: &CoreService, on: bool) -> AppResult<()> {
-        set_autostart(on)?;
-        swap_meta(svc, META_ENABLED, if on { "on" } else { "off" }).await?;
+        let word = |on| if on { "on" } else { "off" };
+        let was = enabled(svc).await?;
+        swap_meta(svc, META_ENABLED, word(on)).await?;
+        if let Err(e) = sync_autostart(svc).await {
+            swap_meta(svc, META_ENABLED, word(was)).await?;
+            return Err(e);
+        }
         Ok(())
     }
 
     /// Whether this start stays in the tray. The first start of another version shows the window:
     /// the updater reopens the app with the arguments it had, `--hidden` included.
     pub async fn on_start(svc: &CoreService, version: &str, asked_hidden: bool) -> AppResult<bool> {
-        if let Err(e) = set_autostart(enabled(svc).await?) {
-            eprintln!("autostart: {}", e.message);
-        }
+        try_sync_autostart(svc).await;
         let last = swap_meta(svc, META_LAST_VERSION, version).await?;
         Ok(asked_hidden && last.as_deref() == Some(version))
     }

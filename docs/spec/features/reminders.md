@@ -29,7 +29,7 @@ phải mở app mới nhớ ra. Mỗi loại có công tắc riêng, mặc đị
 3. "Thoát" ở menu khay tắt app thật. "Mở Self Manager" ở khay, hoặc mở app lần nữa, hiện lại cửa sổ.
 
 Công tắc "Chạy ngầm và tự mở cùng Windows" tắt cả hai việc: đóng cửa sổ là thoát (trừ khi còn ghi chú nổi trên màn hình, hoặc đồng hồ Pomodoro đang chạy,
-xem [pomodoro.md](pomodoro.md)), và app không tự mở nữa.
+xem [pomodoro.md](pomodoro.md)), và app không tự mở nữa (trừ khi còn ghi chú đang ghim).
 
 **Android.** App giao trước các mốc nhắc cho hệ thống, nên điện thoại vẫn nhắc khi app đã đóng hoặc sau khi khởi động
 lại máy. Chạm thông báo thì mở app. Cần quyền thông báo (app hỏi ở lần mở đầu).
@@ -60,7 +60,7 @@ Hai máy đã ghép thì **cả hai cùng nhắc**.
   1–180) nằm trong `setting` nên **đồng bộ** giữa các máy.
 - **BR-REM-08 Chạy ngầm (chỉ Windows).** `app_meta.run_in_background` là của riêng từng máy, mặc định bật. Khi bật, registry
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` có giá trị `Self Manager` = `"<đường dẫn app>" --hidden`, được ghi lại mỗi lần
-  mở app; khi tắt thì xoá. Bản debug không bao giờ đụng registry. Gỡ app thì trình gỡ của Tauri xoá giá trị này; cập nhật thì giữ.
+  mở app; khi tắt thì xoá, trừ khi còn ghi chú đang ghim ([notes.md](notes.md), BR-NOTE-23). Bản debug không bao giờ đụng registry. Gỡ app thì trình gỡ của Tauri xoá giá trị này; cập nhật thì giữ.
 - **BR-REM-09 Sau khi cập nhật thì hiện cửa sổ.** Bộ cập nhật mở lại app với đúng tham số cũ, kể cả `--hidden`. Lần chạy đầu của một
   phiên bản khác (`app_meta.last_run_version`) luôn hiện cửa sổ để bạn biết đã cập nhật xong.
 

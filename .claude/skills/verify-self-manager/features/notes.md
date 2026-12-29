@@ -5,6 +5,8 @@ Markdown notes with live formatting, autosave, sync and a kept copy when two dev
 ## Sub-features
 
 - `note-write` creates a note and formats while typing.
+- `note-code` writes a code block.
+- `note-fold` folds what is under a heading.
 - `note-tick` ticks a box in the text.
 - `note-sync` shows an edit on a paired device, also in a note that is open there.
 - `note-both-kept` keeps both texts when two devices edited while apart.
@@ -25,6 +27,8 @@ Markdown notes with live formatting, autosave, sync and a kept copy when two dev
   Result: within a second `[data-id=gc-trang-thai]` reads `Đã lưu`, and `verify.ps1 db "select title, body from note"` returns the plain Markdown with a second `- [ ]` that Enter added.
 - **Toolbar.** On a new line `type 'mai'`, click `[data-id=gc-dam]`, then `[data-id=gc-tieu-de]`. Result: the line is stored as `# **mai**`. `gc-o-tick` and `gc-gach-dong` make a box and a list item.
 - **Tick.** Click `.nd-o >> nth=1`. Result: `body` has `- [x] trứng`.
+- **Code.** On an empty line `type "'''"`, `press Enter`, `type 'print("Hello work")'`. Result: `body` has the line between two ```` ``` ```` lines. `[data-id=gc-ma]` does the same and takes the block apart again.
+- **Fold.** Click `[data-id=gc-gap] >> nth=0`. Result: its label turns from `Thu gọn mục` to `Mở rộng mục`, the text below leaves the tree and `body` is unchanged.
 - **Sync.** Pair a second device ([device-pairing.md](./device-pairing.md)), open the note on both and type on one. Result: the other editor shows it within a few seconds.
 - **Both kept.** Cut the phone off (`adb shell svc wifi disable`, `svc data disable`), type on both, wait for `Đã lưu`, then switch the network on.
   Result: both devices list the note and `<title> (bản khác)`; together they hold both texts.
@@ -37,7 +41,7 @@ Markdown notes with live formatting, autosave, sync and a kept copy when two dev
   Result: `[data-id=gc-thu-muc]` shows the path and every note is a file. Edit, rename or add a file from the shell and wait 4 s: the open note follows. A folder that already holds `.md` files asks `Thư mục này đã có ghi chú` first; `gc-bo-thu-muc` in the same menu stops using it. Remove a file and wait 7 s: `role=dialog[name="Xóa ghi chú?"]`; `Hủy` writes it back. Rename the folder: `[data-id=gc-loi-thu-muc]` appears and no note is lost.
 - **Widgets (phone).** `[data-id=gc-cai-dat]`, then `[data-id=gc-them-man-hinh]` opens the system sheet; tap its add button with `adb shell input tap`. The list widget comes from holding the home screen > Widgets > Self Manager.
   Result: `uiautomator dump` on the home screen reads the rows. Tap a row, or `＋`, with the app open, in the background and after `adb shell am kill`.
-- **Delete.** Click `[data-id=gc-xoa]`, confirm `role=dialog[name="Xóa ghi chú"] >> role=button[name="Xóa"]`.
+- **Delete.** Click `[data-id=gc-cai-dat]`, then `[data-id=gc-xoa]`, confirm `role=dialog[name="Xóa ghi chú?"] >> role=button[name="Xóa ghi chú"]`.
   Result: the row stays with `deleted_at` set and empty `title` and `body`; the other device closes the note if it was open.
 
 ## Gotchas

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
-import { ensureSyntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, foldedRanges } from '@codemirror/language';
 import { EditorState, type StateCommand } from '@codemirror/state';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MissingNoteFiles from '../components/MissingNoteFiles.svelte';
@@ -7,9 +7,12 @@ import NotesPage from '../pages/NotesPage.svelte';
 import { api, setApiTransport } from '../lib/api';
 import {
   cycleHeading,
+  createNoteEditor,
   liveMarks,
   noteLanguage,
+  openCodeBlock,
   toggleBold,
+  toggleCode,
   toggleList,
   toggleTask,
   toggleTaskAt
@@ -69,6 +72,34 @@ describe('Note toolbar', () => {
     expect(run('|**rất**| hay', toggleBold)).toBe('|rất| hay');
     expect(run('a |', toggleBold)).toBe('a **|**');
   });
+  it('wraps lines in a code block and takes it apart again', () => {
+    expect(run('|', toggleCode)).toBe('```\n|\n```\n');
+    expect(run('a\nlet x|\nb', toggleCode)).toBe('a\n```\nlet x|\n```\nb');
+    expect(run('a\n|x\ny|\nb', toggleCode, toggleCode)).toBe('a\nx\ny|\nb');
+    expect(run('```js\nx|', toggleCode)).toBe('x|');
+  });
+  it('takes quote marks around a selection for the edges of the code', () => {
+    expect(run(`|'''\nprint("Hello work")\n"""|`, toggleCode)).toBe('```\nprint("Hello work")|\n```\n');
+  });
+  it('keeps a fence inside the code from closing it', () => {
+    expect(run('|a\n```\nx\n```|', toggleCode)).toBe('````\na\n```\nx\n```|\n````\n');
+    expect(run('|```\nx\n```|', toggleCode)).toBe('|x|');
+  });
+  it('opens a closed code block on Enter after a fence', () => {
+    const typed = (marked: string) => {
+      const state = stateOf(marked);
+      let next: EditorState | null = null;
+      const took = openCodeBlock({ state, dispatch: (tr) => (next = tr.state) });
+      return took ? show(next!) : null;
+    };
+    expect(typed('```|')).toBe('```\n|\n```\n');
+    expect(typed("'''|\nsau")).toBe('```\n|\n```\nsau');
+    expect(typed('```python|\n\n```\ncũ\n```')).toBe('```python\n|\n```\n\n```\ncũ\n```');
+    expect(typed('```|\nx\n```')).toBeNull();
+    expect(typed('```\nx\n```|')).toBeNull();
+    expect(typed('```\n"""|\n```')).toBeNull();
+    expect(typed("nói '''|")).toBeNull();
+  });
   it('ticks only the box that was pressed', () => {
     const state = stateOf('|- [ ] a\n- [x] b');
     const after = (pos: number) => state.update(toggleTaskAt(state, pos)!).state.doc.toString();
@@ -103,8 +134,85 @@ describe('Live markdown', () => {
     expect(hidden('![](https://a.vn/x.png)|')).toEqual([]);
     expect(hidden('![](images/abc.jpg)|')).toEqual([]);
   });
+  it('hides the fences of a code block unless the cursor is in it', () => {
+    expect(hidden('```\n# x\n```\n|')).toEqual(['```', '```']);
+    expect(hidden('```\n# |x\n```\n')).toEqual([]);
+  });
   it('does not take a dash under a line of text for a heading', () => {
     expect(hidden('chữ\n-|')).toEqual([]);
+  });
+});
+
+describe('Folding by heading', () => {
+  const DOC = '# A\na1\n## A1\na2\n\n# B\nb1\n\n# C';
+  let editor: ReturnType<typeof createNoteEditor>;
+  let edits: string[];
+  function open(doc = DOC) {
+    edits = [];
+    editor = createNoteEditor({
+      parent: document.body,
+      doc,
+      onEdit: (t) => edits.push(t),
+      onImages: () => {},
+      onHiddenPaste: () => {}
+    });
+  }
+  afterEach(() => editor.view.destroy());
+  const buttons = () => [...editor.view.dom.querySelectorAll<HTMLElement>('.nd-gap')];
+  const names = () => buttons().map((b) => b.getAttribute('aria-label'));
+  const folds = () => {
+    const out: string[] = [];
+    foldedRanges(editor.view.state).between(0, editor.view.state.doc.length, (from, to) => {
+      out.push(editor.view.state.sliceDoc(from, to));
+    });
+    return out;
+  };
+
+  it('hides a section with its smaller headings, up to the next heading of its level, and shows it again', () => {
+    open();
+    expect(names()).toEqual(['Thu gọn mục', 'Thu gọn mục', 'Thu gọn mục']);
+    buttons()[0].click();
+    expect(folds()).toEqual(['\na1\n## A1\na2']);
+    expect(names()).toEqual(['Mở rộng mục', 'Thu gọn mục']);
+    expect(editor.view.contentDOM.textContent).not.toContain('a1');
+    buttons()[0].click();
+    expect(folds()).toEqual([]);
+    expect(edits).toEqual([]);
+  });
+
+  it('moves the cursor out of what it hides', () => {
+    open();
+    editor.view.dispatch({ selection: { anchor: 6 } });
+    buttons()[0].click();
+    expect(editor.view.state.selection.main.head).toBe(3);
+    expect(folds()).toHaveLength(1);
+  });
+
+  it('stays folded while other text changes and opens when its own section or heading does', () => {
+    open();
+    buttons()[0].click();
+    editor.view.dispatch({ changes: { from: 0, insert: 'đầu\n' } });
+    editor.view.dispatch({ changes: { from: editor.view.state.doc.length, insert: ' cuối' } });
+    expect(folds()).toHaveLength(1);
+    editor.replace(editor.view.state.doc.toString().replace('a2', 'a2\nmới'));
+    expect(folds()).toEqual([]);
+    buttons()[0].click();
+    expect(folds()).toHaveLength(1);
+    const at = editor.view.state.doc.toString().indexOf('# A');
+    editor.view.dispatch({ changes: { from: at, to: at + 2 } });
+    expect(folds()).toEqual([]);
+  });
+
+  it('opens when Enter splits a folded heading', () => {
+    open();
+    buttons()[0].click();
+    editor.view.dispatch({ changes: { from: 3, insert: '\n' }, selection: { anchor: 4 } });
+    expect(folds()).toEqual([]);
+  });
+
+  it('does not take a comment in code for a heading', () => {
+    open('```\n# x\ny\n```');
+    expect(buttons()).toEqual([]);
   });
 });
 
@@ -228,6 +336,24 @@ describe('Notes page', () => {
     await waitFor(() => expect(confirmState.open).toBe(true));
     expect(byId('soan-ghi-chu')).toBeTruthy();
     expect(byId('gc-trang-thai')!.textContent).toBe('Chưa lưu được');
+  });
+
+  it('deletes from the settings of the open note only', async () => {
+    const c = core();
+    render(NotesPage);
+    await waitFor(() => expect(byId('gc-n1')).toBeTruthy());
+    await fireEvent.click(byId('gc-n1')!);
+    await waitFor(() => expect(byId('gc-cai-dat')).toBeTruthy());
+    expect(byId('gc-xoa')).toBeNull();
+    await fireEvent.click(byId('gc-cai-dat-chung')!);
+    expect(byId('gc-xoa')).toBeNull();
+    await fireEvent.click(byId('gc-cai-dat')!);
+    expect(byId('gc-xoa')!.textContent).toBe('Xóa ghi chú');
+    await fireEvent.click(byId('gc-xoa')!);
+    expect(byId('gc-menu-cai-dat')).toBeNull();
+    expect(c.inputsOf('note.delete')).toEqual([]);
+    await confirmState.onConfirm!();
+    expect(c.inputsOf('note.delete')).toEqual([{ id: 'n1' }]);
   });
 
   it('puts a note on the home screen once it has text', async () => {

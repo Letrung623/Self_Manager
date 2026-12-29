@@ -1,6 +1,6 @@
 ---
 summary: Trang Ghi chú viết bằng Markdown (tiêu đề, ô tick, danh sách, chữ đậm, ảnh hiện ngay khi gõ), tự lưu, đồng bộ và sao lưu; sửa ở hai máy thì giữ cả hai bản; laptop lưu được ra một thư mục file .md, đồng bộ hai chiều.
-code: [crates/core/src/notes/mod.rs, crates/core/src/notes/images.rs, crates/core/src/notes/folder.rs, crates/core/src/notes/folder_text.rs, crates/app/src/note_folder.rs, ui/src/components/MissingNoteFiles.svelte, crates/app/src/note_images.rs, crates/core/src/sync/merge.rs, crates/core/src/service.rs, crates/app/src/commands.rs, migrations/0006_note.sql, migrations/0007_note_image.sql, migrations/0008_note_file.sql, ui/src/pages/NotesPage.svelte, ui/src/lib/noteEditor.ts, ui/src/lib/noteImages.ts, ui/src/lib/noteWindow.ts, ui/src/NoteWindow.svelte, crates/app/src/note_windows.rs, crates/app/src/note_widgets.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/NoteWidgets.kt, ui/src/mobile/route.ts]
+code: [crates/core/src/notes/mod.rs, crates/core/src/notes/images.rs, crates/core/src/notes/folder.rs, crates/core/src/notes/folder_text.rs, crates/app/src/note_folder.rs, ui/src/components/MissingNoteFiles.svelte, crates/app/src/note_images.rs, crates/core/src/sync/merge.rs, crates/core/src/service.rs, crates/app/src/commands.rs, migrations/0006_note.sql, migrations/0007_note_image.sql, migrations/0008_note_file.sql, ui/src/pages/NotesPage.svelte, ui/src/lib/noteEditor.ts, ui/src/lib/noteFolds.ts, ui/src/lib/noteImages.ts, ui/src/lib/noteWindow.ts, ui/src/NoteWindow.svelte, crates/app/src/note_windows.rs, crates/app/src/note_widgets.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/NoteWidgets.kt, ui/src/mobile/route.ts]
 tables: [note, note_image, note_file]
 related: [sync-pairing.md, sync-protocol.md, backup.md, data-copies.md, mobile-android.md, ../data-model.md, ../commands.md]
 ---
@@ -18,9 +18,14 @@ bấm Lưu, có trên mọi máy đã ghép. Chữ lưu ở dạng Markdown thư
   danh sách ẩn đi, "← Ghi chú" (`[data-id=gc-ve]`) để quay lại. Cửa sổ desktop hẹp dưới 860 px cũng xếp như vậy.
 - Danh sách xếp theo lần sửa mới nhất: tên ("Chưa có tên" nếu trống), một dòng trích không có ký hiệu Markdown, giờ sửa.
 - "＋ Ghi chú mới" (`[data-id=nut-them-ghi-chu]`) mở trang trống, con trỏ ở ô tên; Enter xuống phần nội dung. Ghi chú chỉ
-  được tạo khi đã có chữ, nên mở rồi đóng không để lại gì.
+  được tạo khi đã có chữ, nên mở rồi đóng không để lại gì. Trên điện thoại nút này là dấu ＋ tròn nổi ở góc dưới bên phải.
 - Thanh công cụ dính ở trên khi cuộn: `gc-tieu-de` (chữ thường → `#` → `##` → `###` → chữ thường), `gc-o-tick`,
-  `gc-gach-dong`, `gc-dam` (Ctrl+B). Áp cho mọi dòng đang chọn; bấm lần nữa thì bỏ.
+  `gc-gach-dong`, `gc-dam` (Ctrl+B), `gc-ma` (khối code). Áp cho mọi dòng đang chọn; bấm lần nữa thì bỏ.
+- Khối code: bấm `gc-ma`, hoặc gõ ```` ``` ````, `'''` hay `"""` ở dòng riêng rồi Enter; app tự thêm dòng đóng và lưu thành ```` ``` ````.
+  Bôi đen đoạn đã có `'''` / `"""` ở đầu và cuối rồi bấm `gc-ma` thì hai dòng đó thành dòng mở và đóng. Hai dòng này chỉ hiện khi
+  con trỏ ở trong khối. Chữ trong khối giữ nguyên, `#` không thành tiêu đề.
+- Thu gọn theo tiêu đề: ▾ (`gc-gap`) trước tiêu đề ẩn mọi thứ bên dưới tới tiêu đề cùng cấp hoặc cao hơn; ▸ hoặc "…" mở lại. Bàn phím:
+  Ctrl+Shift+[ ở dòng tiêu đề. Tiêu đề không có gì bên dưới thì không có nút.
 - Gõ thẳng Markdown cũng ra kết quả ngay: `# `, `- `, `- [ ] `, `1. `, `> `, `**đậm**`, `*nghiêng*`, `~~gạch~~`, `` `mã` ``,
   `---`. Ký hiệu chỉ hiện ở chỗ con trỏ đang đứng. Enter trong danh sách tạo mục tiếp theo, Enter ở mục trống thì thoát
   danh sách; Tab / Shift+Tab trong danh sách thụt vào / ra.
@@ -36,7 +41,7 @@ bấm Lưu, có trên mọi máy đã ghép. Chữ lưu ở dạng Markdown thư
 - Ảnh chưa tới máy này hiện "Ảnh chưa đồng bộ tới máy này", tự hiện khi ảnh tới.
 - Tự lưu sau 0,6 giây ngừng gõ, và ngay khi mở ghi chú khác, đổi trang hoặc rời app. `[data-id=gc-trang-thai]`: "Đã lưu" /
   "Đang lưu…" / "Chưa lưu được" (tự thử lại sau 5 giây; rời đi thì hỏi "Bỏ thay đổi?").
-- "Xóa" (`[data-id=gc-xoa]`) hỏi lại rồi xoá trên mọi máy đã ghép.
+- ⚙ trong trang soạn → "Xóa ghi chú" (`[data-id=gc-xoa]`) hỏi lại rồi xoá trên mọi máy đã ghép.
 - Ghi chú đang mở được sửa ở máy khác → chữ mới hiện ngay nếu ở đây không có gì chưa lưu; bị xoá ở máy khác → đóng lại,
   toast "Ghi chú này đã được xóa".
 
@@ -46,7 +51,8 @@ bấm Lưu, có trên mọi máy đã ghép. Chữ lưu ở dạng Markdown thư
 thì toast "Ghi chú này còn trống".
 
 - **Desktop**: mở cửa sổ nhỏ, không viền, chỉ có ghi chú đó; gõ, tick, thêm ảnh như trong app. Kéo thanh trên
-  (`gc-thanh-noi`) để di chuyển, kéo mép để đổi cỡ. `gc-ghim` giữ cửa sổ trên mọi cửa sổ khác, `gc-dong` lưu rồi đóng. Chọn lại
+  (`gc-thanh-noi`) để di chuyển, kéo mép để đổi cỡ. `gc-ghim` giữ cửa sổ trên mọi cửa sổ khác và
+  tự hiện lại sau khi tắt bật máy (BR-NOTE-23), `gc-dong` lưu rồi đóng. Chọn lại
   mục trên thì đưa cửa sổ đang có ra trước. App mở lại (kể cả tự mở cùng Windows) thì các cửa sổ mở lại đúng chỗ, đúng cỡ, đúng ghim.
 - **Điện thoại**: hệ thống hỏi thêm widget "Ghi chú · một trang". Launcher không hỗ trợ thì toast "Không thêm được vào màn hình
   chính của máy này". Widget này không có trong danh sách chọn widget, vì phải thêm từ một ghi chú.
@@ -106,6 +112,12 @@ thì toast "Ghi chú này còn trống".
 - **BR-NOTE-21** Ảnh trong file (`![[x.png]]`, `![](x.png)`) nằm ở thư mục gốc, `images/` hoặc đường dẫn con được đưa vào app, ảnh
   tĩnh lớn hơn 2 MiB được thu nhỏ. Đường dẫn ra ngoài thư mục, link web và ảnh không thấy được giữ nguyên là chữ.
 - **BR-NOTE-22** App không xoá file trong `images/`, kể cả khi không ghi chú nào còn dùng.
+
+- **BR-NOTE-23** Còn ghi chú đang ghim (`gc-ghim`) thì app tự mở cùng Windows, kể cả khi đã tắt "Chạy ngầm và tự mở cùng Windows". Bỏ ghim
+  hoặc đóng ghi chú ghim cuối cùng thì theo lại công tắc đó.
+- **BR-NOTE-24** Thu gọn chỉ là cách hiển thị: không đổi chữ, không lưu, không đồng bộ; mở lại ghi chú thì mọi mục đều mở. Mục đang thu gọn
+  tự mở khi nội dung hoặc tiêu đề của nó đổi, để không có chữ nào bị ẩn mà không có nút mở.
+- **BR-NOTE-25** Dòng trích và widget bỏ dòng ```` ``` ````, giữ nguyên chữ trong khối code.
 
 Gộp dựa vào cột `seen` (JSON: mỗi máy → stamp mới nhất mà bản này đã thấy). Bản đã thấy bản kia thì thay nó; không bên nào
 thấy bên nào thì là hai lần sửa riêng.

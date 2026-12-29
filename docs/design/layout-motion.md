@@ -75,7 +75,7 @@ Vỏ **không** đổi theo độ rộng cửa sổ. Cửa sổ desktop hẹp (�
 |---|---|---|
 | Actually Output | `tab-hom-nay` | [`TodayScreen`](../../ui/src/mobile/TodayScreen.svelte): ma trận dạng bảng vuốt |
 | Pomodoro | `tab-pomodoro` | `PomodoroPage` desktop nhúng trong `.nhung` |
-| Ghi chú | `tab-ghi-chu` | [`NotesPage`](../../ui/src/pages/NotesPage.svelte): danh sách, mở một ghi chú thì trang soạn thay danh sách |
+| Ghi chú | `tab-ghi-chu` | [`NotesPage`](../../ui/src/pages/NotesPage.svelte): danh sách, mở một ghi chú thì trang soạn thay danh sách; nút ＋ tròn nổi trên thanh tab, góc phải |
 | Lịch | `tab-lich` | [`CalendarScreen`](../../ui/src/mobile/CalendarScreen.svelte): "Xem lịch" / "Rà soát & sửa", dải 7 ngày |
 | Thêm | `tab-them` | [`MoreScreen`](../../ui/src/mobile/MoreScreen.svelte): Mục tiêu, Lộ trình dài hạn, Nhật ký, Cài đặt |
 
