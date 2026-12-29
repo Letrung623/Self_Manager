@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, getByRole, render, waitFor } from '@testing-library/svelte';
 import { ensureSyntaxTree, foldedRanges, foldEffect } from '@codemirror/language';
 import { EditorState, type StateCommand } from '@codemirror/state';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ import {
   toggleTask,
   toggleTaskAt
 } from '../lib/noteEditor';
+import { NOTE_LOOKS } from '../lib/noteLooks';
 import { floatingNote } from '../lib/noteWindow';
 import { closeConfirm, confirmState, toastState } from '../lib/uiState.svelte';
 import type { NoteFolderStatus } from '../lib/types';
@@ -260,10 +261,10 @@ describe('Notes page', () => {
   const text = () => [...byId('soan-ghi-chu')!.querySelectorAll('.cm-line')].map((l) => l.textContent).join('\n');
 
   function core(extra: Parameters<typeof fakeCore>[0] = {}) {
-    const store: Record<string, { title: string; body: string; n: number }> = {
+    const store: Record<string, { title: string; body: string; n: number; color?: string }> = {
       n1: { title: 'Mua sắm', body: 'sữa', n: 1 }
     };
-    const note = (id: string) => ({ id, title: store[id].title, body: store[id].body, version: `v${store[id].n}`, updated_at: 0 });
+    const note = (id: string) => ({ id, title: store[id].title, body: store[id].body, version: `v${store[id].n}`, updated_at: 0, color: store[id].color ?? null });
     let changed: (p: unknown) => void = () => {};
     vi.spyOn(api, 'onEvent').mockImplementation(async (name, cb) => {
       if (name === 'data_changed') changed = cb;
@@ -271,7 +272,7 @@ describe('Notes page', () => {
     });
     const fake = fakeCore({
       'note.list': () => ({
-        notes: Object.entries(store).map(([id, n]) => ({ id, title: n.title, snippet: n.body, updated_at: 0 }))
+        notes: Object.entries(store).map(([id, n]) => ({ id, title: n.title, snippet: n.body, updated_at: 0, color: n.color ?? null }))
       }),
       'note.get': ({ id }) => {
         if (!store[id as string]) throw appError('NOT_FOUND', 'Không tìm thấy ghi chú này');
@@ -283,8 +284,12 @@ describe('Notes page', () => {
       },
       'note.save': ({ id, title, body }) => {
         const old = store[id as string];
-        store[id as string] = { title: title as string, body: body as string, n: old.n + 1 };
+        store[id as string] = { ...old, title: title as string, body: body as string, n: old.n + 1 };
         return { note: note(id as string), kept_other_copy: false };
+      },
+      'note.setColor': ({ id, color }) => {
+        store[id as string].color = (color as string | null) ?? undefined;
+        return note(id as string);
       },
       'note.delete': ({ id }) => {
         delete store[id as string];
@@ -352,6 +357,86 @@ describe('Notes page', () => {
     delete c.store.n1;
     c.fromOtherDevice();
     await waitFor(() => expect(byId('soan-ghi-chu')).toBeNull());
+  });
+
+  const paper = (el: HTMLElement | null) => el!.style.getPropertyValue('--be-mat');
+  const paperOf = (id: string) => NOTE_LOOKS.find((l) => l.id === id)!.paper;
+  async function openColors() {
+    await fireEvent.click(byId('gc-cai-dat')!);
+    await fireEvent.click(byId('gc-mau')!);
+  }
+  const pick = (id: string) => fireEvent.click(byId(`gc-mau-${id}`)!.querySelector('input')!);
+
+  it('colours the open note and its card, without touching the text', async () => {
+    const c = core();
+    render(NotesPage);
+    await waitFor(() => expect(byId('gc-n1')).toBeTruthy());
+    await fireEvent.click(byId('gc-n1')!);
+    await waitFor(() => expect(byId('gc-cai-dat')).toBeTruthy());
+    await openColors();
+    const picker = byId('gc-bang-mau')!;
+    expect([...picker.querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Màu', 'Chủ đề']);
+    expect(getByRole(picker, 'radio', { checked: true })).toBe(getByRole(picker, 'radio', { name: 'Mặc định' }));
+
+    await pick('yellow');
+    await pick('night');
+    await waitFor(() => expect(c.store.n1.color).toBe('night'));
+    expect(getByRole(picker, 'radio', { checked: true })).toBe(getByRole(picker, 'radio', { name: 'Đêm sao' }));
+    for (const el of [byId('soan-ghi-chu'), byId('gc-n1')]) expect(paper(el)).toBe(paperOf('night'));
+    expect(byId('gc-trang-thai')!.textContent).toBe('Đã lưu');
+    expect(c.inputsOf('note.save')).toEqual([]);
+
+    await pick('mac-dinh');
+    await waitFor(() => expect(c.inputsOf('note.setColor').at(-1)).toEqual({ id: 'n1', color: null }));
+    expect(paper(byId('soan-ghi-chu'))).toBe('');
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(byId('gc-bang-mau')).toBeNull();
+  });
+
+  it('gives a new note its colour once it has words', async () => {
+    const c = core();
+    render(NotesPage);
+    await fireEvent.click(byId('nut-them-ghi-chu')!);
+    await waitFor(() => expect(byId('gc-cai-dat')).toBeTruthy());
+    await openColors();
+    await pick('blossom');
+    expect(paper(byId('soan-ghi-chu'))).toBe(paperOf('blossom'));
+    expect(c.inputsOf('note.create')).toEqual([]);
+    await type('Ý tưởng');
+    await waitFor(() => expect(c.store.n2?.color).toBe('blossom'), { timeout: 2000 });
+  });
+
+  it('goes back to the stored colour when the new one cannot be saved', async () => {
+    core({
+      'note.setColor': () => {
+        throw appError('IO', 'Không lưu được');
+      }
+    });
+    render(NotesPage);
+    await waitFor(() => expect(byId('gc-n1')).toBeTruthy());
+    await fireEvent.click(byId('gc-n1')!);
+    await waitFor(() => expect(byId('gc-cai-dat')).toBeTruthy());
+    await openColors();
+    await pick('pink');
+    await waitFor(() => expect(toastState.message).toBe('Không lưu được'));
+    expect(paper(byId('soan-ghi-chu'))).toBe('');
+  });
+
+  it('shows a colour chosen elsewhere at once, also while words here are unsaved', async () => {
+    const c = core();
+    render(NotesPage);
+    await waitFor(() => expect(byId('gc-n1')).toBeTruthy());
+    await fireEvent.click(byId('gc-n1')!);
+    await waitFor(() => expect(text()).toBe('sữa'));
+    await type('Đang gõ');
+    c.store.n1.color = 'sea';
+    c.fromOtherDevice();
+    await waitFor(() => expect(paper(byId('soan-ghi-chu'))).toBe(paperOf('sea')));
+    expect((byId('gc-ten') as HTMLInputElement).value).toBe('Đang gõ');
+    c.store.n1.color = 'only-in-a-newer-app';
+    c.fromOtherDevice();
+    await waitFor(() => expect(paper(byId('soan-ghi-chu'))).toBe(''));
+    await waitFor(() => expect(c.store.n1).toMatchObject({ title: 'Đang gõ', color: 'only-in-a-newer-app' }), { timeout: 2000 });
   });
 
   it('keeps an unsaved note open until the owner gives it up', async () => {
@@ -515,6 +600,18 @@ describe('Notes page', () => {
       await waitFor(() => expect(c.inputsOf('note.unpin')).toEqual([{ id: 'n1' }]));
       expect(c.store.n1.title).toBe('Khác');
       expect(c.calls.findIndex((x) => x.name === 'note.save')).toBeLessThan(c.calls.findIndex((x) => x.name === 'note.unpin'));
+    });
+
+    it('takes the colour of its note over the whole window, also when it changes elsewhere', async () => {
+      const c = core(quiet);
+      c.store.n1.color = 'green';
+      float('n1');
+      const whole = () => paper(byId('gc-thanh-noi')!.parentElement);
+      await waitFor(() => expect(whole()).toBe(paperOf('green')));
+      c.store.n1.color = 'night';
+      c.fromOtherDevice();
+      await waitFor(() => expect(whole()).toBe(paperOf('night')));
+      expect(c.inputsOf('note.setColor')).toEqual([]);
     });
 
     it('goes away when its note is deleted', async () => {

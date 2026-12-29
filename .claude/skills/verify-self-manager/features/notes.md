@@ -11,6 +11,7 @@ Markdown notes with live formatting, autosave, sync and a kept copy when two dev
 - `note-sync` shows an edit on a paired device, also in a note that is open there.
 - `note-both-kept` keeps both texts when two devices edited while apart.
 - `note-image` adds a picture by picking or pasting, copies it out and saves it to a file.
+- `note-color` gives a note a colour or a theme, shown in the list, the editor, the floating window and the widgets.
 - `note-float` keeps one note in a small window on the desktop, also after a restart.
 - `note-folder` keeps the notes as `.md` files in a folder on the laptop, both ways.
 - `note-widget` shows the note list or one note on the phone's home screen and opens the app on a tapped note.
@@ -35,12 +36,15 @@ Markdown notes with live formatting, autosave, sync and a kept copy when two dev
 - **Image.** Click `[data-id=gc-anh]`, then `upload <absolute path>`. Result: `.nd-anh img` appears and `verify.ps1 db "select id, length(data) from note_image"` has the row; a large picture is stored under 2.7 million characters.
   `click '.nd-anh >> nth=0' right` opens `[data-id=gc-menu-anh]`; `gc-anh-luu` writes into `<data folder>/Downloads`, `gc-anh-copy` puts a PNG on the Windows clipboard.
   Phone: detach playwright, tap the button with `adb shell input tap`, pick in the system photo sheet. Hold with `adb shell input swipe X Y X Y 1400`; 700 ms must not open the menu. `adb shell input keyevent KEYCODE_PASTE` pastes.
+- **Colour.** Click `[data-id=gc-cai-dat]`, `[data-id=gc-mau]`, then `[data-id=gc-mau-night]` (or `yellow`, `sticky`, … or `mac-dinh`); `[data-id=gc-mau-dong]` closes the picker.
+  Result: card and editor change at once and `gc-trang-thai` stays `Đã lưu`. `verify.ps1 db "select color, versions, updated_at from note"` shows the id and a new `$.color` stamp, with `$.note` and `updated_at` as before.
+  With the note floating too, `getComputedStyle(document.querySelector('.noi')).backgroundColor` in its page follows within a second.
 - **Float (desktop).** Open a note, click `[data-id=gc-cai-dat]`, then `[data-id=gc-them-man-hinh]`.
   Result: `tab-list` shows a second page with `?note=<id>`; `tab-select` it to drive it. `gc-ghim` toggles always on top, `gc-dong` closes. `verify.ps1 db "select value from app_meta where key='note_windows'"` lists place and pin; after a move it changes within a second.
 - **Folder (desktop).** Use a throwaway folder. Click `[data-id=gc-cai-dat-chung]`, then `[data-id=gc-chon-thu-muc]`. A native folder dialog opens (class `#32770`): set its edit control 1152 to the path and click control 1, only in the window of the verify pid.
   Result: `[data-id=gc-thu-muc]` shows the path and every note is a file. Edit, rename or add a file from the shell and wait 4 s: the open note follows. A folder that already holds `.md` files asks `Thư mục này đã có ghi chú` first; `gc-bo-thu-muc` in the same menu stops using it. Remove a file and wait 7 s: `role=dialog[name="Xóa ghi chú?"]`; `Hủy` writes it back. Rename the folder: `[data-id=gc-loi-thu-muc]` appears and no note is lost.
 - **Widgets (phone).** `[data-id=gc-cai-dat]`, then `[data-id=gc-them-man-hinh]` opens the system sheet; tap its add button with `adb shell input tap`. The list widget comes from holding the home screen > Widgets > Self Manager.
-  Result: `uiautomator dump` on the home screen reads the rows. Tap a row, or `＋`, with the app open, in the background and after `adb shell am kill`.
+  Result: `uiautomator dump` on the home screen reads the rows. A coloured note fills its one-note widget with its colour and shows a dot in the list widget; pick another colour in the app and both redraw within a second. Tap a row, or `＋`, with the app open, in the background and after `adb shell am kill`.
 - **Delete.** Click `[data-id=gc-cai-dat]`, then `[data-id=gc-xoa]`, confirm `role=dialog[name="Xóa ghi chú?"] >> role=button[name="Xóa ghi chú"]`.
   Result: the row stays with `deleted_at` set and empty `title` and `body`; the other device closes the note if it was open.
 

@@ -1,6 +1,6 @@
 ---
-summary: Trang Ghi chú viết bằng Markdown (tiêu đề, ô tick, danh sách, chữ đậm, ảnh hiện ngay khi gõ), tự lưu, đồng bộ và sao lưu; sửa ở hai máy thì giữ cả hai bản; laptop lưu được ra một thư mục file .md, đồng bộ hai chiều.
-code: [crates/core/src/notes/mod.rs, crates/core/src/notes/images.rs, crates/core/src/notes/folder.rs, crates/core/src/notes/folder_text.rs, crates/app/src/note_folder.rs, ui/src/components/MissingNoteFiles.svelte, crates/app/src/note_images.rs, crates/core/src/sync/merge.rs, crates/core/src/service.rs, crates/app/src/commands.rs, migrations/0006_note.sql, migrations/0007_note_image.sql, migrations/0008_note_file.sql, ui/src/pages/NotesPage.svelte, ui/src/lib/noteEditor.ts, ui/src/lib/noteFolds.ts, ui/src/lib/noteImages.ts, ui/src/lib/noteWindow.ts, ui/src/NoteWindow.svelte, crates/app/src/note_windows.rs, crates/app/src/note_widgets.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/NoteWidgets.kt, ui/src/mobile/route.ts]
+summary: Trang Ghi chú viết bằng Markdown (tiêu đề, ô tick, danh sách, chữ đậm, ảnh hiện ngay khi gõ), tự lưu, đồng bộ và sao lưu; sửa ở hai máy thì giữ cả hai bản; laptop lưu được ra một thư mục file .md, đồng bộ hai chiều; mỗi ghi chú có màu hoặc chủ đề riêng.
+code: [crates/core/src/notes/mod.rs, crates/core/src/notes/images.rs, crates/core/src/notes/folder.rs, crates/core/src/notes/folder_text.rs, crates/app/src/note_folder.rs, ui/src/components/MissingNoteFiles.svelte, crates/app/src/note_images.rs, crates/core/src/sync/merge.rs, crates/core/src/service.rs, crates/app/src/commands.rs, migrations/0006_note.sql, migrations/0007_note_image.sql, migrations/0008_note_file.sql, migrations/0009_note_color.sql, crates/core/src/notes/looks.rs, ui/src/lib/noteLooks.ts, ui/src/components/NoteColors.svelte, ui/src/pages/NotesPage.svelte, ui/src/lib/noteEditor.ts, ui/src/lib/noteFolds.ts, ui/src/lib/noteImages.ts, ui/src/lib/noteWindow.ts, ui/src/NoteWindow.svelte, crates/app/src/note_windows.rs, crates/app/src/note_widgets.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/NoteWidgets.kt, ui/src/mobile/route.ts]
 tables: [note, note_image, note_file]
 related: [sync-pairing.md, sync-protocol.md, backup.md, data-copies.md, mobile-android.md, ../data-model.md, ../commands.md]
 ---
@@ -45,6 +45,24 @@ bấm Lưu, có trên mọi máy đã ghép. Chữ lưu ở dạng Markdown thư
 - ⚙ trong trang soạn → "Xóa ghi chú" (`[data-id=gc-xoa]`) hỏi lại rồi xoá trên mọi máy đã ghép.
 - Ghi chú đang mở được sửa ở máy khác → chữ mới hiện ngay nếu ở đây không có gì chưa lưu; bị xoá ở máy khác → đóng lại,
   toast "Ghi chú này đã được xóa".
+
+### Màu ghi chú
+
+⚙ trong trang soạn → "Màu ghi chú" (`[data-id=gc-mau]`) mở bảng chọn (`[data-id=gc-bang-mau]`). Bấm là đổi ngay, bảng vẫn mở để thử màu
+khác; ✕ (`gc-mau-dong`), Escape hoặc bấm ra ngoài để đóng. Mỗi lựa chọn là `gc-mau-<id>`, mặc định là `gc-mau-mac-dinh`. Ô đang chọn có dấu ✓, viền
+dày và tên gạch chân.
+
+| Nhóm | Tên | `id` |
+|---|---|---|
+| Màu | Mặc định | `null` |
+| Màu | Vàng, Cam, Hồng, Tím | `yellow`, `orange`, `pink`, `purple` |
+| Màu | Xanh dương, Xanh ngọc, Xanh lá | `blue`, `teal`, `green` |
+| Chủ đề | Giấy nhớ (nếp gấp ở góc), Giấy kẻ ô, Đêm sao (nền tối) | `sticky`, `grid`, `night` |
+| Chủ đề | Hoa đào, Sóng biển | `blossom`, `sea` |
+
+Màu hiện ở thẻ trong danh sách, trang soạn, cả cửa sổ nổi (gồm thanh trên) và widget; đổi ở một chỗ thì chỗ khác và máy đã ghép đổi theo.
+Widget một trang có nền, viền, màu chữ và hình của chủ đề; hình đứng yên ở góc hoặc nền widget, không cuộn theo chữ. Ô tick, link và khối code
+trong widget không có màu riêng như trong app, vì widget chỉ có các dòng chữ. Widget danh sách có chấm tròn màu trước tên.
 
 ### Đưa ghi chú ra màn hình chính
 
@@ -119,6 +137,16 @@ thì toast "Ghi chú này còn trống".
 - **BR-NOTE-24** Thu gọn chỉ là cách hiển thị: không đổi chữ, không lưu, không đồng bộ; mở lại ghi chú thì mọi mục đều mở. Mục đang thu gọn
   tự mở khi nội dung hoặc tiêu đề của nó đổi, để không có chữ nào bị ẩn mà không có nút mở.
 - **BR-NOTE-25** Dòng trích và widget bỏ dòng ```` ``` ````, giữ nguyên chữ trong khối code.
+- **BR-NOTE-26** Đổi màu không phải là sửa chữ: `version` và giờ sửa giữ nguyên, thứ tự danh sách không đổi, file `.md` không bị ghi lại, không
+  hiện "Đang lưu…". Màu không nằm trong file `.md`.
+- **BR-NOTE-27** Màu có stamp riêng (`versions.color`). Một máy đổi màu, máy kia sửa chữ thì giữ cả hai, không sinh "(bản khác)"; hai máy cùng đổi màu
+  thì lần sau thắng. Bản "(bản khác)" cùng màu với ghi chú gốc. Đổi màu không làm sống lại ghi chú đã bị xoá ở máy khác.
+- **BR-NOTE-28** Chỉ nhận `id` trong bảng trên khi chọn. `id` lạ từ app mới hơn hiện như mặc định, được giữ và chuyển tiếp nguyên vẹn.
+- **BR-NOTE-29** App 0.6.0 chưa có màu: nó vẫn đồng bộ và mở file sao lưu bình thường, không hiện màu, và sửa chữ ở đó không làm mất màu ở máy mới. Khi máy
+  đó được cập nhật, app xin lại toàn bộ dữ liệu một lần (`received_seq = 0`) nên màu hiện ra. File sao lưu do 0.6.0 xuất không có màu;
+  khôi phục nó không xoá màu đang có.
+- **BR-NOTE-30** Mỗi màu tự mang đủ màu nền, chữ, viền, link nên trông như nhau dưới mọi giao diện của app. Mọi chữ đạt WCAG AA (4,5:1) trên nền và
+  trên từng màu của hình trang trí; viền ô tick đạt 3:1.
 
 Gộp dựa vào cột `seen` (JSON: mỗi máy → stamp mới nhất mà bản này đã thấy). Bản đã thấy bản kia thì thay nó; không bên nào
 thấy bên nào thì là hai lần sửa riêng.
@@ -130,6 +158,7 @@ thấy bên nào thì là hai lần sửa riêng.
 | `VALIDATION` | `note_title_too_long` | "Tên ghi chú dài tối đa 200 ký tự" |
 | `VALIDATION` | `note_too_long` | "Ghi chú này dài quá, hãy tách thành nhiều ghi chú" |
 | `NOT_FOUND` | `note_not_found` | "Không tìm thấy ghi chú này" |
+| `VALIDATION` | `note_color_unknown` | "Không có màu ghi chú này" |
 | `VALIDATION` | `note_image_invalid` | "Chỉ nhận ảnh PNG, JPG, WebP hoặc GIF" |
 | `VALIDATION` | `note_image_too_large` | "Ảnh này lớn quá" |
 | `NOT_FOUND` | `note_image_not_found` | "Ảnh này chưa có trên máy" |
@@ -143,7 +172,7 @@ thấy bên nào thì là hai lần sửa riêng.
 
 ## Dữ liệu
 
-Bảng `note`: `title`, `body`, `seen` ([data-model.md](../data-model.md)). Bảng `note_image`: `data` (file ảnh ở dạng base64),
+Bảng `note`: `title`, `body`, `seen`, `color` (NULL là mặc định) ([data-model.md](../data-model.md)). Bảng `note_image`: `data` (file ảnh ở dạng base64),
 `unused_since` (chỉ ở máy này). Cả hai có trong đồng bộ, file sao lưu và bản sao tự động.
 Bảng `note_file` (chỉ ở máy này) nhớ file nào thuộc ghi chú nào và nội dung lúc khớp lần cuối.
 App bản cũ chưa có bảng này nên từ chối dữ liệu có ghi chú (`bad_data`): phải cập nhật app trên cả hai máy.
@@ -153,9 +182,10 @@ App bản cũ chưa có bảng này nên từ chối dữ liệu có ghi chú (`
 | Command | Input | Output |
 |---|---|---|
 | `note.list` | – | `{notes: NoteItem[]}` |
-| `note.get` | `{id}` | `Note {id, title, body, version, updated_at}` |
+| `note.get` | `{id}` | `Note {id, title, body, version, updated_at, color}` |
 | `note.create` | `{title, body}` | `Note` |
 | `note.save` | `{id, title, body, version}` | `{note, kept_other_copy}` |
+| `note.setColor` | `{id, color}` (`null` là mặc định) | `Note` |
 | `note.delete` | `{id}` | `{}` |
 | `note.imageAdd` | `{data}` (base64) | `{name}` (`<id>.<đuôi>`) |
 | `note.imageGet` | `{id}` | `{mime, data}` |
@@ -180,6 +210,10 @@ Sự kiện: `data_changed` với vùng `notes`; `note_folder_changed` với n�
 [`noteEditor.ts`](../../../ui/src/lib/noteEditor.ts) là CodeMirror 6: văn bản gốc luôn là Markdown, phần hiển thị chỉ là
 lớp trang trí nên không bao giờ viết lại chữ của người dùng. Phần ảnh ở [`noteImages.ts`](../../../ui/src/lib/noteImages.ts).
 
+[`noteLooks.ts`](../../../ui/src/lib/noteLooks.ts) là danh sách màu. Mỗi màu đặt lại các token màu của app ngay trên phần tử là ghi chú, nên mọi thứ bên
+trong đổi theo mà không cần CSS riêng. Thêm màu: thêm vào file đó và [`looks.rs`](../../../crates/core/src/notes/looks.rs) (test so hai bên);
+chủ đề có hình thì thêm `widget_note_<id>.xml` và một dòng trong `NoteLook` của `NoteWidgets.kt`.
+
 Widget Android 12+ nhận các dòng cùng lúc với khung. Không dùng `notifyAppWidgetViewDataChanged` ở đó: hệ thống mới vẽ lại
 bằng khung cũ và làm mất tên vừa đổi.
 
@@ -196,7 +230,10 @@ WebView Android đưa cho trang một file rỗng khi dán ảnh, nên app đọ
   `notes_alone_are_offered_back_and_copies_from_before_notes_still_open`.
 - Rust: `notes::folder::tests`, `notes::folder_text::tests` (thư mục lưu).
 - Rust (app): `note_windows::tests`, `note_widgets::tests`, `note_folder::tests`.
-- UI: [`notes.test.ts`](../../../ui/src/tests/notes.test.ts).
+- Rust: `a_colour_travels_and_never_competes_with_the_text`, `an_app_without_colours_neither_clears_them_nor_passes_on_a_wrong_one`,
+  `a_colour_only_a_newer_app_knows_is_kept` trong [`sync.rs`](../../../crates/core/tests/sync.rs);
+  `the_first_start_with_colours_asks_the_paired_devices_for_them`; `a_colour_leaves_the_file_and_the_text_alone`.
+- UI: [`notes.test.ts`](../../../ui/src/tests/notes.test.ts), [`noteLooks.test.ts`](../../../ui/src/tests/noteLooks.test.ts) (độ tương phản, khớp với Rust và Android).
 - App thật: [verify notes.md](../../../.claude/skills/verify-self-manager/features/notes.md).
 
 ## Ghi chú

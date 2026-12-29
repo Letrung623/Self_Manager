@@ -151,6 +151,7 @@ export const api = {
   noteCreate: (title: string, body: string) => call<Note>('note.create', { title, body }),
   noteSave: (id: string, title: string, body: string, version: string) =>
     call<NoteSaved>('note.save', { id, title, body, version }),
+  noteSetColor: (id: string, color: string | null) => call<Note>('note.setColor', { id, color }),
   noteImageAdd: (data: string) => call<{ name: string }>('note.imageAdd', { data }),
   noteImageGet: (id: string) => call<{ mime: string; data: string }>('note.imageGet', { id }),
   noteImageSave: (id: string) => call<{ file_name: string; place: string }>('note.imageSave', { id }),

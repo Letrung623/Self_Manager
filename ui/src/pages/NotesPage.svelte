@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, errorMessage, isAppError } from '../lib/api';
   import { formatSyncedAt } from '../lib/format';
+  import NoteColors from '../components/NoteColors.svelte';
   import {
     createNoteEditor,
     cycleHeading,
@@ -12,13 +13,23 @@
     type NoteEditor
   } from '../lib/noteEditor';
   import { copyImage, forgetImages, imageMenu, onAndroid, pastedImage, storeImage } from '../lib/noteImages';
+  import { noteStyle } from '../lib/noteLooks';
   import { setWindowTitle, type FloatingNote } from '../lib/noteWindow';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
-  import type { NoteFolderStatus, NoteItem } from '../lib/types';
+  import type { Note, NoteFolderStatus, NoteItem } from '../lib/types';
 
   let { floating = null }: { floating?: FloatingNote | null } = $props();
 
-  type Current = { key: number; id: string | null; version: string; start: string };
+  type Current = {
+    key: number;
+    id: string | null;
+    version: string;
+    start: string;
+    color: string | null;
+    /** What the owner chose last; `color` follows once it is stored. */
+    wantedColor: string | null;
+    storingColor: boolean;
+  };
 
   const SAVE_AFTER_MS = 600;
   const RETRY_AFTER_MS = 5000;
@@ -29,6 +40,7 @@
   let current = $state.raw<Current | null>(null);
   let currentId = $state<string | null>(null);
   let title = $state('');
+  let color = $state<string | null>(null);
   let status = $state<'saved' | 'pending' | 'failed'>('saved');
 
   let editor: NoteEditor | undefined;
@@ -42,6 +54,7 @@
   let adding = $state(0);
   let menu = $state<{ id: string; x: number; y: number } | null>(null);
   let settingsAt = $state<{ x: number; y: number; whole: boolean } | null>(null);
+  let colorsAt = $state<{ x: number; y: number } | null>(null);
   let onTop = $state(false);
   let folder = $state<NoteFolderStatus | null>(null);
   const hasFolder = !onAndroid();
@@ -78,6 +91,7 @@
         target.id = note.id;
         target.version = note.version;
         if (current === target) currentId = note.id;
+        void storeColor(target);
       }
       if (!dirty) status = 'saved';
       return true;
@@ -87,6 +101,35 @@
       showToast(errorMessage(e));
       return false;
     }
+  }
+
+  function chooseColor(id: string | null) {
+    if (!current) return;
+    color = current.wantedColor = id;
+    void storeColor(current);
+  }
+
+  /** Apart from the text: a colour is never an unsaved change. A new note gets it once it exists. */
+  async function storeColor(target: Current) {
+    if (target.storingColor) return;
+    target.storingColor = true;
+    try {
+      while (target.id && target.color !== target.wantedColor) {
+        const next = target.wantedColor;
+        await api.noteSetColor(target.id, next);
+        target.color = next;
+      }
+    } catch (e) {
+      showColor(target, target.color);
+      showToast(errorMessage(e));
+    } finally {
+      target.storingColor = false;
+    }
+  }
+
+  function showColor(target: Current, id: string | null) {
+    target.color = target.wantedColor = id;
+    if (current === target) color = id;
   }
 
   export async function flush(): Promise<boolean> {
@@ -132,8 +175,18 @@
     });
   }
 
-  function show(note: { id: string | null; version: string; title: string; body: string } | null) {
-    current = note && { key: ++keys, id: note.id, version: note.version, start: note.body };
+  function show(note: Pick<Note, 'version' | 'title' | 'body' | 'color'> & { id: string | null } | null) {
+    current = note && {
+      key: ++keys,
+      id: note.id,
+      version: note.version,
+      start: note.body,
+      color: note.color,
+      wantedColor: note.color,
+      storingColor: false
+    };
+    color = note?.color ?? null;
+    colorsAt = null;
     body = note?.body ?? '';
     currentId = note?.id ?? null;
     title = note?.title ?? '';
@@ -155,7 +208,7 @@
 
   export function add() {
     return leaveThen(() => {
-      show({ id: null, version: '', title: '', body: '' });
+      show({ id: null, version: '', title: '', body: '', color: null });
       setTimeout(() => titleBox?.focus());
     });
   }
@@ -280,16 +333,17 @@
 
   async function followOtherDevice() {
     const target = current;
-    if (!target?.id || dirty || saving) return;
+    if (!target?.id) return;
     try {
       const note = await api.noteGet(target.id);
+      if (!target.storingColor) showColor(target, note.color);
       if (current !== target || dirty || saving || note.version === target.version) return;
       target.version = note.version;
       title = note.title;
       body = note.body;
       editor?.replace(note.body);
     } catch (e) {
-      if (current !== target || dirty || !isAppError(e) || e.code !== 'NOT_FOUND') return;
+      if (current !== target || dirty || saving || !isAppError(e) || e.code !== 'NOT_FOUND') return;
       await putAway();
       showToast('Ghi chú này đã được xóa');
     }
@@ -376,7 +430,7 @@
     const height = view?.height ?? window.innerHeight;
     node.style.left = `${Math.max(8, Math.min(at.x, width - node.offsetWidth - 8))}px`;
     node.style.top = `${Math.max(8, Math.min(at.y, height - node.offsetHeight - 8))}px`;
-    node.querySelector('button')?.focus();
+    (node.querySelector<HTMLElement>('input:checked') ?? node.querySelector('button'))?.focus();
   }
 
   const TOOLS = [
@@ -438,10 +492,10 @@
   });
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (menu = settingsAt = null)} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (menu = settingsAt = colorsAt = null)} />
 
 <section data-page data-id="trang-ghi-chu" data-feature="ghi-chu">
-  <div class="trang" class:dang-mo={current} class:noi={floating}>
+  <div class="trang" class:dang-mo={current} class:noi={floating} style={floating ? noteStyle(color) : ''}>
     {#if floating}
       <div class="thanh-noi" data-tauri-drag-region data-id="gc-thanh-noi">
         <span class="nho" class:loi={status === 'failed'} role="status" data-id="gc-trang-thai" data-tauri-drag-region>{adding ? 'Đang thêm ảnh…' : STATUS[status]}</span>
@@ -491,6 +545,7 @@
           <button
             class="muc"
             class:chon={n.id === currentId}
+            style={noteStyle(n.id === currentId ? color : n.color)}
             aria-current={n.id === currentId ? 'true' : undefined}
             data-id="gc-{n.id}"
             onclick={() => open(n.id)}
@@ -508,7 +563,7 @@
       {/if}
 
       {#if current}
-        <div class="soan the" data-id="soan-ghi-chu" data-own-swipe>
+        <div class="soan the" data-id="soan-ghi-chu" data-own-swipe style={floating ? '' : noteStyle(color)}>
           {#if !floating}
           <div class="dau-soan">
             <button class="nut-phu ve-ds" data-id="gc-ve" onclick={close}>← Ghi chú</button>
@@ -587,6 +642,12 @@
     <div class="menu-anh" role="menu" aria-label="Tùy chọn" data-id="gc-menu-cai-dat" use:keepInView={settingsAt}>
       {#if current && !settingsAt.whole}
         <button role="menuitem" data-id="gc-them-man-hinh" onclick={pinToHome}>Thêm trang này vào màn hình chính</button>
+        <button
+          role="menuitem"
+          data-id="gc-mau"
+          aria-haspopup="dialog"
+          onclick={() => ((colorsAt = settingsAt), (settingsAt = null))}
+        >Màu ghi chú</button>
       {/if}
       {#if hasFolder}
         <button role="menuitem" data-id="gc-chon-thu-muc" onclick={chooseFolder}>{folder?.path ? 'Đổi thư mục lưu…' : 'Chọn thư mục lưu…'}</button>
@@ -597,6 +658,18 @@
       {#if current && !settingsAt.whole}
         <button role="menuitem" class="xoa" data-id="gc-xoa" onclick={remove}>Xóa ghi chú</button>
       {/if}
+    </div>
+  </div>
+{/if}
+
+{#if colorsAt && current}
+  <div
+    class="nen-menu"
+    role="presentation"
+    onpointerdown={(e) => e.target === e.currentTarget && (colorsAt = null)}
+  >
+    <div class="menu-anh bang-mau" role="dialog" aria-labelledby="gc-mau-tieu-de" data-id="gc-bang-mau" use:keepInView={colorsAt}>
+      <NoteColors value={color} onpick={chooseColor} onclose={() => (colorsAt = null)} />
     </div>
   </div>
 {/if}
@@ -644,6 +717,7 @@
   .muc.chon {
     background: var(--chinh-nhat);
     border-color: var(--chinh);
+    box-shadow: inset 0 0 0 2px var(--chinh);
   }
   .muc b,
   .trich {
@@ -691,6 +765,10 @@
     background: none;
     font-size: calc(24px * var(--ti-chu));
     font-weight: var(--dam-1);
+  }
+  .ten::placeholder {
+    color: var(--chu-phu);
+    opacity: 1;
   }
   .thanh-cong-cu {
     position: sticky;
@@ -748,6 +826,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    background: inherit;
+    scrollbar-color: var(--vien-dam) transparent;
   }
   .noi .soan {
     flex: 1;
@@ -760,6 +840,7 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
+    background: none;
   }
   .noi .ten {
     font-size: calc(18px * var(--ti-chu));
@@ -938,7 +1019,12 @@
     border-radius: var(--bo);
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
   }
-  .menu-anh button {
+  .bang-mau {
+    width: min(340px, calc(100vw - 16px));
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+  }
+  .menu-anh > button {
     min-height: 42px;
     padding: 8px 14px;
     border: 0;
@@ -950,8 +1036,8 @@
   .menu-anh .xoa {
     color: var(--nguy-hiem);
   }
-  .menu-anh button:hover,
-  .menu-anh button:focus-visible {
+  .menu-anh > button:hover,
+  .menu-anh > button:focus-visible {
     background: var(--chinh-nhat);
   }
   .than :global(.nd-anh) {

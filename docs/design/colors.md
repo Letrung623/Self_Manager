@@ -1,6 +1,6 @@
 ---
 summary: Toàn bộ token màu (CSS custom property) của Self Manager, nghĩa, chỗ dùng và quy tắc dùng màu.
-code: [ui/src/base.css, ui/src/mobile/mobile.css, ui/src/mobile/moveTask.ts, ui/src/mobile/route.ts, ui/src/mobile/CalendarScreen.svelte, crates/app/gen/android/app/src/main/res/values/colors.xml]
+code: [ui/src/base.css, ui/src/mobile/mobile.css, ui/src/mobile/moveTask.ts, ui/src/lib/noteLooks.ts, ui/src/mobile/route.ts, ui/src/mobile/CalendarScreen.svelte, crates/app/gen/android/app/src/main/res/values/colors.xml]
 related: [principles.md, shape-type-spacing.md, components.md, accessibility.md]
 ---
 # Màu sắc
@@ -142,7 +142,7 @@ Trong code điện thoại mới: dùng alias ngắn cho khớp code xung quanh.
 
 **Không nên**
 - Không hardcode hex/rgba trong `.svelte` hay CSS mới. Ngoại lệ có chủ ý: chữ trắng trên màu ô ma trận và
-  màu đầu việc (không đổi theo giao diện), mã QR, nút "Khôi phục mặc định".
+  màu đầu việc (không đổi theo giao diện), màu ghi chú ([`noteLooks.ts`](../../ui/src/lib/noteLooks.ts), mục 12), mã QR, nút "Khôi phục mặc định".
 - Không dùng `--nhan` (vàng chanh) làm màu chữ trên nền trắng: tương phản kém. Nó chỉ là nền.
 - Không dùng màu ô ma trận cho nghĩa khác (đỏ Deadline không phải "lỗi form", lỗi dùng `--nguy-hiem`).
 - Không thêm gradient hay màu ngoài bảng; không đổi `--chinh` / `--nhan` (nhận diện của app).
@@ -163,3 +163,10 @@ Core đặt lại các token này theo giao diện người dùng chọn. Giá t
 - Đặt chữ trên nền màu đậm thì dùng `--tren-*` tương ứng, không dùng `--trong` hay `--chu`.
 - `--trong` chỉ dùng trên màu không đổi (ô ma trận, đầu việc).
 - Câu báo trống mới: thêm class `o-rong` (điện thoại: `rong`) để sticker "chỗ đang trống" hiện được.
+
+## 12. Màu ghi chú
+
+Ghi chú có 7 màu và 5 chủ đề, khai báo ở [`noteLooks.ts`](../../ui/src/lib/noteLooks.ts), không phải ở `:root`. `noteStyle(id)` trả về các token
+`--be-mat`, `--be-mat-2`, `--chu`, `--chu-phu`, `--vien`, `--chinh`… để đặt lên phần tử là ghi chú, nên CSS bên trong ghi chú vẫn chỉ
+dùng token như mọi chỗ khác. Chúng không đổi theo giao diện người dùng chọn. Hình của chủ đề là gradient hoặc SVG trong file, nhạt vừa đủ để
+chữ trên đó vẫn đạt 4,5:1 (`noteLooks.test.ts` kiểm tra).

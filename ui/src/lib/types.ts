@@ -272,6 +272,7 @@ export interface NoteItem {
   title: string;
   snippet: string;
   updated_at: number;
+  color: string | null;
 }
 
 export interface Note {
@@ -280,6 +281,7 @@ export interface Note {
   body: string;
   version: string;
   updated_at: number;
+  color: string | null;
 }
 
 export interface NoteFolderStatus {
