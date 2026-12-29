@@ -1,6 +1,7 @@
 pub mod folder;
 mod folder_text;
 pub mod images;
+pub mod looks;
 
 use std::collections::BTreeMap;
 
@@ -15,6 +16,9 @@ use crate::db::{device_id, make_stamp, next_local_seq, stamp_wall};
 use crate::error::{AppError, AppResult};
 use crate::platform::Platform;
 use crate::sync::merge::{self, Row, NOTE_UNIT};
+
+/// The colour has its own stamp, so choosing one never competes with an edit of the text.
+const COLOR: &str = "color";
 
 const TITLE_MAX: usize = 200;
 const BODY_MAX: usize = 500_000;
@@ -31,6 +35,8 @@ pub struct NoteItem {
     pub snippet: String,
     #[ts(type = "number")]
     pub updated_at: i64,
+    /// An id of `notes/looks.rs`, or one that only a newer app knows.
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -42,6 +48,8 @@ pub struct Note {
     pub version: String,
     #[ts(type = "number")]
     pub updated_at: i64,
+    /// An id of `notes/looks.rs`, or one that only a newer app knows. Not part of `version`.
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -113,10 +121,27 @@ fn row(id: &str, created_at: i64, title: &str, body: &str, stamp: &str, seen: &S
         "title": title,
         "body": body,
         "seen": json!(seen).to_string(),
+        COLOR: null,
     }) else {
         unreachable!()
     };
     row
+}
+
+fn color_stamp(row: &Row) -> &str {
+    row.get("versions").and_then(|v| v.get(COLOR)).and_then(Value::as_str).unwrap_or("")
+}
+
+fn take_color(row: &mut Row, from: &Row) {
+    row.insert(COLOR.into(), from.get(COLOR).cloned().unwrap_or(Value::Null));
+    let stamp = color_stamp(from);
+    if let Some(versions) = row.get_mut("versions").and_then(Value::as_object_mut) {
+        if stamp.is_empty() {
+            versions.remove(COLOR);
+        } else {
+            versions.insert(COLOR.into(), stamp.into());
+        }
+    }
 }
 
 fn other_copy(lost: &Row) -> AppResult<Row> {
@@ -130,15 +155,25 @@ fn other_copy(lost: &Row) -> AppResult<Row> {
     let room = TITLE_MAX - COPY_SUFFIX.chars().count();
     let title: String = title.chars().take(room).chain(COPY_SUFFIX.chars()).collect();
     let seen = Seen::from([(writer(&stamp).to_string(), stamp.clone())]);
-    Ok(row(&id, stamp_wall(&stamp).unwrap_or(0), &title, text(lost, "body"), &stamp, &seen))
+    let mut copy = row(&id, stamp_wall(&stamp).unwrap_or(0), &title, text(lost, "body"), &stamp, &seen);
+    take_color(&mut copy, lost);
+    Ok(copy)
 }
 
-pub fn check(row: &Row) -> AppResult<()> {
+/// A received row in the form this version stores. An app from before colours passes on the stamp
+/// of a colour without the colour, and counts that stamp as an edit of the note.
+pub fn accept(row: &Row) -> AppResult<Row> {
     let stamp = stamp_of(row)?;
     if !covers(&seen_of(row)?, &stamp) {
         return Err(bad_row());
     }
-    Ok(())
+    let mut row = row.clone();
+    if !row.contains_key(COLOR) {
+        take_color(&mut row, &Row::new());
+    }
+    row.insert("updated_at".into(), stamp_wall(&stamp).into());
+    row.insert("updated_by".into(), writer(&stamp).into());
+    Ok(row)
 }
 
 pub fn merge(local: &Row, remote: &Row) -> AppResult<(Row, Option<Row>)> {
@@ -174,6 +209,11 @@ pub fn merge(local: &Row, remote: &Row) -> AppResult<(Row, Option<Row>)> {
     let created = local["created_at"].as_i64().min(remote["created_at"].as_i64());
     merged.insert("created_at".into(), created.into());
     merged.insert("seen".into(), json!(seen).to_string().into());
+    let colored = if color_stamp(remote) > color_stamp(local) { remote } else { local };
+    take_color(&mut merged, colored);
+    if let Some(copy) = &mut copy {
+        take_color(copy, colored);
+    }
     Ok((merged, copy))
 }
 
@@ -267,6 +307,7 @@ fn note_of(row: &Row) -> AppResult<Note> {
         body: text(row, "body").to_string(),
         version: stamp_of(row)?,
         updated_at: row.get("updated_at").and_then(Value::as_i64).unwrap_or(0),
+        color: row.get(COLOR).and_then(Value::as_str).map(str::to_string),
     })
 }
 
@@ -281,15 +322,15 @@ async fn next_stamp(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppRes
 }
 
 pub async fn list(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Vec<NoteItem>> {
-    let rows: Vec<(String, String, String, i64)> = sqlx::query_as(
-        "SELECT id, title, substr(body, 1, 600), updated_at FROM note
+    let rows: Vec<(String, String, String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT id, title, substr(body, 1, 600), updated_at, color FROM note
          WHERE deleted_at IS NULL ORDER BY updated_at DESC, id DESC",
     )
     .fetch_all(&mut **tx)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, title, body, updated_at)| NoteItem { id, title, snippet: snippet(&body), updated_at })
+        .map(|(id, title, body, updated_at, color)| NoteItem { id, title, snippet: snippet(&body), updated_at, color })
         .collect())
 }
 
@@ -344,10 +385,33 @@ pub async fn save(
     let mut seen = seen_of(&current)?;
     seen.insert(writer(&stamp).to_string(), stamp.clone());
     let created = current["created_at"].as_i64().unwrap_or(0);
-    let new = row(id, created, &title, &body, &stamp, &seen);
+    let mut new = row(id, created, &title, &body, &stamp, &seen);
+    take_color(&mut new, &current);
     merge::put_row(tx, "note", &new).await?;
     images::send_new(tx, text(&current, "body"), &body).await?;
     Ok(NoteSaved { note: note_of(&new)?, kept_other_copy })
+}
+
+pub async fn set_color(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+    color: Option<&str>,
+    plat: &Platform,
+) -> AppResult<Note> {
+    if color.is_some_and(|c| looks::find(c).is_none()) {
+        return Err(AppError::validation("Không có màu ghi chú này", "note_color_unknown").with_field("color"));
+    }
+    let mut row = load(tx, id).await?;
+    if deleted(&row) {
+        return Err(not_found());
+    }
+    if row.get(COLOR).and_then(Value::as_str) != color {
+        let stamp = next_stamp(tx, plat).await?;
+        row.insert(COLOR.into(), color.into());
+        row["versions"][COLOR] = stamp.into();
+        merge::put_row(tx, "note", &row).await?;
+    }
+    note_of(&row)
 }
 
 pub async fn delete(tx: &mut Transaction<'_, Sqlite>, id: &str, plat: &Platform) -> AppResult<()> {
@@ -361,6 +425,7 @@ pub async fn delete(tx: &mut Transaction<'_, Sqlite>, id: &str, plat: &Platform)
     let created = current["created_at"].as_i64().unwrap_or(0);
     let mut gone = row(id, created, "", "", &stamp, &seen);
     gone.insert("deleted_at".into(), stamp_wall(&stamp).into());
+    take_color(&mut gone, &current);
     merge::put_row(tx, "note", &gone).await
 }
 
@@ -417,6 +482,36 @@ mod tests {
             assert_eq!(settle(&order), expected);
         }
         assert_eq!(merge(&expected.0, &a).unwrap(), (expected.0.clone(), None));
+    }
+
+    #[test]
+    fn a_colour_and_an_edit_made_apart_are_both_kept() {
+        let old = version(1, "a", "gốc", &[]);
+        let color = |row: &Row, wall: i64, device: &str, id: &str| {
+            let mut row = row.clone();
+            row.insert(COLOR.into(), id.into());
+            row["versions"][COLOR] = stamp(wall, device).into();
+            row
+        };
+        let edit = version(5, "a", "sửa", &[&old]);
+        let (blue, pink) = (color(&old, 6, "b", "blue"), color(&old, 7, "c", "pink"));
+        for order in [[&edit, &blue, &pink], [&pink, &blue, &edit], [&blue, &edit, &pink]] {
+            let (now, copies) = settle(&order);
+            assert_eq!((text(&now, "body"), text(&now, COLOR), copies.len()), ("sửa", "pink", 0));
+        }
+
+        let apart = color(&version(8, "b", "khác", &[&old]), 6, "b", "blue");
+        for order in [[&edit, &apart], [&apart, &edit]] {
+            let (now, copies) = settle(&order);
+            assert_eq!((text(&now, "body"), text(&now, COLOR)), ("khác", "blue"));
+            assert_eq!((text(&copies[0], "body"), text(&copies[0], COLOR)), ("sửa", "blue"));
+        }
+
+        let mut gone = version(9, "b", "", &[&old]);
+        gone.insert("deleted_at".into(), 9.into());
+        for order in [[&gone, &pink], [&pink, &gone]] {
+            assert!(deleted(&settle(&order).0));
+        }
     }
 
     #[test]

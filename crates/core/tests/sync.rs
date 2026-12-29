@@ -623,6 +623,97 @@ async fn notes_sync_and_separate_edits_are_both_kept() {
     assert_eq!(a.svc.note_get(&first.id).await.unwrap_err().code, ErrorCode::NotFound);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_colour_travels_and_never_competes_with_the_text() {
+    let (a, b) = (node("Laptop").await, node("Điện thoại").await);
+    let first = a.svc.note_create("Mua sắm", "sữa").await.unwrap();
+    a.clock.advance_ms(1000);
+    a.svc.note_create("Sau", "x").await.unwrap();
+    pair(&a, &b).await;
+    a.clock.advance_ms(1000);
+    let colored = a.svc.note_set_color(&first.id, Some("yellow")).await.unwrap();
+    assert_eq!((&colored.version, colored.updated_at), (&first.version, first.updated_at));
+    same_data(&[&a, &b]).await;
+    let listed: Vec<_> = b.svc.note_list().await.unwrap().into_iter().map(|n| (n.title, n.color)).collect();
+    assert_eq!(listed, [("Sau".to_string(), None), ("Mua sắm".to_string(), Some("yellow".to_string()))]);
+    assert_eq!(b.svc.note_get(&first.id).await.unwrap(), colored);
+
+    let before = dump(&a).await;
+    a.svc.note_set_color(&first.id, Some("yellow")).await.unwrap();
+    assert_eq!(dump(&a).await, before, "the same colour again changes nothing");
+    let bad = a.svc.note_set_color(&first.id, Some("aurora")).await.unwrap_err();
+    assert_eq!(bad.details.reason, "note_color_unknown");
+
+    a.svc.sync_stop();
+    b.svc.sync_stop();
+    b.svc.note_save(&first.id, "Mua sắm", "sữa, trứng", &first.version).await.unwrap();
+    b.clock.advance_ms(5000);
+    a.clock.advance_ms(9000);
+    a.svc.note_set_color(&first.id, Some("night")).await.unwrap();
+    exchange(&a, &b).await;
+    for n in [&a, &b] {
+        let note = n.svc.note_get(&first.id).await.unwrap();
+        assert_eq!((note.body.as_str(), note.color.as_deref()), ("sữa, trứng", Some("night")));
+        assert_eq!(n.svc.note_list().await.unwrap().len(), 2, "no second copy");
+    }
+
+    a.svc.note_set_color(&first.id, None).await.unwrap();
+    exchange(&a, &b).await;
+    assert_eq!(b.svc.note_get(&first.id).await.unwrap().color, None);
+
+    b.svc.note_delete(&first.id).await.unwrap();
+    a.clock.advance_ms(9000);
+    a.svc.note_set_color(&first.id, Some("pink")).await.unwrap();
+    exchange(&a, &b).await;
+    assert_eq!(a.svc.note_get(&first.id).await.unwrap_err().code, ErrorCode::NotFound);
+    assert_eq!(a.svc.note_set_color(&first.id, None).await.unwrap_err().code, ErrorCode::NotFound);
+}
+
+async fn take(n: &Node, rows: &[TableRow]) {
+    let mut tx = n.svc.pool.begin().await.unwrap();
+    merge_rows(&mut tx, rows, &n.svc.plat).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// 0.6.0 keeps every stamp it is sent but not the colour, and dates the note by the newest stamp.
+#[tokio::test]
+async fn an_app_without_colours_neither_clears_them_nor_passes_on_a_wrong_one() {
+    let (a, b) = (node("Laptop").await, node("Máy bàn").await);
+    let note = a.svc.note_create("Mua sắm", "sữa").await.unwrap();
+    a.clock.advance_ms(1000);
+    a.svc.note_set_color(&note.id, Some("green")).await.unwrap();
+    let mut old = dump(&a).await;
+    old.retain(|r| r.table == "note");
+    old[0].row.remove("color").unwrap();
+    let late = old[0].row["updated_at"].as_i64().unwrap() + 1000;
+    old[0].row.insert("updated_at".into(), late.into());
+
+    take(&a, &old).await;
+    assert_eq!(a.svc.note_get(&note.id).await.unwrap().color.as_deref(), Some("green"));
+
+    take(&b, &old).await;
+    let through_old = b.svc.note_get(&note.id).await.unwrap();
+    assert_eq!((through_old.color, through_old.updated_at), (None, note.updated_at));
+    exchange(&a, &b).await;
+    assert_eq!(b.svc.note_get(&note.id).await.unwrap().color.as_deref(), Some("green"));
+}
+
+#[tokio::test]
+async fn a_colour_only_a_newer_app_knows_is_kept() {
+    let (a, b) = (node("Laptop").await, node("Máy bàn").await);
+    let note = a.svc.note_create("Mua sắm", "sữa").await.unwrap();
+    a.svc.note_set_color(&note.id, Some("green")).await.unwrap();
+    let mut newer = dump(&a).await;
+    newer.retain(|r| r.table == "note");
+    newer[0].row.insert("color".into(), "aurora".into());
+    take(&b, &newer).await;
+    let got = b.svc.note_get(&note.id).await.unwrap();
+    assert_eq!(got.color.as_deref(), Some("aurora"));
+    b.svc.note_save(&note.id, "Mua sắm", "trứng", &got.version).await.unwrap();
+    let sent = dump(&b).await;
+    assert_eq!(sent.iter().find(|r| r.table == "note").unwrap().row["color"], "aurora");
+}
+
 #[tokio::test]
 async fn a_save_based_on_an_old_version_keeps_the_newer_text_too() {
     let a = node("Laptop").await;

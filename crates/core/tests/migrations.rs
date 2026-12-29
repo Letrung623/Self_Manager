@@ -41,3 +41,27 @@ async fn refuses_a_migration_whose_text_changed() {
     pool.close().await;
     assert_eq!(open(&path).await.unwrap_err().details.reason, "migration_failed");
 }
+
+#[tokio::test]
+async fn the_first_start_with_colours_asks_the_paired_devices_for_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("selfmanager.db");
+    let pool = open(&path).await.unwrap();
+    for sql in [
+        "ALTER TABLE note DROP COLUMN color",
+        "DELETE FROM _sqlx_migrations WHERE version >= 9",
+        "INSERT INTO note VALUES ('n', 1, 1, 'pc', NULL, '{\"note\":\"s1\",\"color\":\"s2\"}', 1, 'T', 'b', '{}')",
+        "INSERT INTO paired_device (device_id, name, type, fingerprint, paired_at, received_seq, acked_seq)
+         VALUES ('p', 'Phone', 'phone', 'f', 1, 70, 80)",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+    let pool = open(&path).await.unwrap();
+    let note: (String, Option<String>) =
+        sqlx::query_as("SELECT versions, color FROM note").fetch_one(&pool).await.unwrap();
+    assert_eq!(note, ("{\"note\":\"s1\"}".to_string(), None));
+    let seen: (i64, i64) =
+        sqlx::query_as("SELECT received_seq, acked_seq FROM paired_device").fetch_one(&pool).await.unwrap();
+    assert_eq!(seen, (0, 80));
+}

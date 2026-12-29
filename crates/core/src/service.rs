@@ -547,6 +547,15 @@ impl CoreService {
         Ok(saved)
     }
 
+    pub async fn note_set_color(&self, id: &str, color: Option<&str>) -> AppResult<Note> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let note = notes::set_color(&mut tx, id, color, &self.plat).await?;
+        tx.commit().await?;
+        self.emit_data_changed(&["notes"]);
+        Ok(note)
+    }
+
     pub async fn note_delete(&self, id: &str) -> AppResult<()> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;

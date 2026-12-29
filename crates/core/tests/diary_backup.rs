@@ -209,6 +209,7 @@ async fn ac_57_restore_on_fresh_install() {
     let gif = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     let image = a.svc.note_image_add(gif).await.unwrap();
     let note = a.svc.note_create("Mua sắm", &format!("- [ ] sữa\n![](images/{image})")).await.unwrap();
+    let note = a.svc.note_set_color(&note.id, Some("grid")).await.unwrap();
     assert!(a.svc.backup_export("matkhau123", file).await.unwrap());
 
     let b = mem("Laptop mới", 900_000).await;

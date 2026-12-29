@@ -103,6 +103,23 @@ async fn edits_travel_both_ways() {
 }
 
 #[tokio::test]
+async fn a_colour_leaves_the_file_and_the_text_alone() {
+    let desk = Desk::new().await;
+    let note = desk.svc.note_create("Đi chợ", "sữa").await.unwrap();
+    desk.sync().await;
+    let written = || fs::metadata(desk.dir.path().join("Đi chợ.md")).unwrap().modified().unwrap();
+    let before = written();
+    desk.svc.note_set_color(&note.id, Some("pink")).await.unwrap();
+    desk.sync().await;
+    assert_eq!((desk.files(), desk.text("Đi chợ.md").as_str(), written()), (vec!["Đi chợ.md".to_string()], "sữa", before));
+
+    desk.put("Đi chợ.md", "sữa, trứng");
+    desk.sync().await;
+    let now = desk.only().await;
+    assert_eq!((now.body.as_str(), now.color.as_deref()), ("sữa, trứng", Some("pink")));
+}
+
+#[tokio::test]
 async fn a_new_name_travels_both_ways() {
     let desk = Desk::new().await;
     let note = desk.svc.note_create("Một", "a").await.unwrap();

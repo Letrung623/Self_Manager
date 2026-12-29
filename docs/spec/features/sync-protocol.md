@@ -128,10 +128,11 @@ xuất phần chưa gửi.
    `deleted_at`; `penalty_event` gộp `state`+`served_at`; `diary_key` có `status` và nhóm `pin_wrap`
    (`pin_wrap`, `recovery_wrap`, `kdf`); `diary_entry` và `ai_key` cả hàng là một đơn vị.
    `note` cũng cả hàng, nhưng dùng `seen` để nhận ra hai lần sửa riêng và giữ cả hai ([notes.md](notes.md)).
+   Riêng `color` của `note` có stamp riêng; hàng không có cột này (app 0.6.0) thì bỏ qua stamp đó.
 4. Đơn vị có hạng thắng trước stamp: `penalty_event.state` `served` > `voided` > còn lại;
    `diary_key.status` `erased` > `retired` > `active`. Cùng hạng → stamp lớn hơn thắng. Stamp bằng nhau →
    bản có nhiều cột khác NULL hơn thắng (bản sao lưu không có `pin_wrap`).
-5. `created_at` lấy nhỏ nhất; `updated_at`/`updated_by` suy từ stamp lớn nhất. Stamp của khoá lạ (từ
+5. `created_at` lấy nhỏ nhất; `updated_at`/`updated_by` suy từ stamp lớn nhất (`note`: từ stamp của chữ). Stamp của khoá lạ (từ
    bản cũ hơn) vẫn được hợp vào.
 
 ### Repair sau merge

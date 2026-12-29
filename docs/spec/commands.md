@@ -128,6 +128,7 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 | `note.get` | đ | `id` | `Note` | Đọc một ghi chú | [notes](features/notes.md) |
 | `note.create` | đ | `title`, `body` | `Note` | Tạo ghi chú | [notes](features/notes.md) |
 | `note.save` | đ | `id`, `title`, `body`, `version` | `{ note, kept_other_copy }` | Lưu; `version` cũ thì giữ cả hai bản | [notes](features/notes.md) |
+| `note.setColor` | đ | `id`, `color` (`null` là mặc định) | `Note` | Đổi màu hoặc chủ đề, không tính là sửa chữ | [notes](features/notes.md) |
 | `note.delete` | đ | `id` | `{}` | Xoá trên mọi máy | [notes](features/notes.md) |
 | `note.imageAdd` | | `data` (base64) | `{ name }` | Cất một ảnh | [notes](features/notes.md) |
 | `note.imageGet` | đ | `id` | `{ mime, data }` | Đọc một ảnh | [notes](features/notes.md) |

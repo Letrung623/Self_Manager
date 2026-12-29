@@ -220,14 +220,15 @@ async fn copies_of_older_versions_move_and_their_leftovers_go() {
 async fn notes_alone_are_offered_back_and_copies_from_before_notes_still_open() {
     let pc = Pc::new();
     let svc = pc.start().await;
-    svc.note_create("Mua sắm", "sữa").await.unwrap();
+    let note = svc.note_create("Mua sắm", "sữa").await.unwrap();
+    svc.note_set_color(&note.id, Some("sea")).await.unwrap();
     assert!(pc.save(&svc, "2026-12-24").await);
     svc.pool.close().await;
     pc.lose_everything();
     let svc = pc.start().await;
     assert_eq!(pc.offered(&svc).await.unwrap().notes, 1);
     let svc = pc.restore(svc, "2026-12-24").await.unwrap();
-    assert_eq!(svc.note_list().await.unwrap().len(), 1);
+    assert_eq!(svc.note_get(&note.id).await.unwrap().color.as_deref(), Some("sea"));
 
     add(&svc, 1).await;
     sqlx::query("DROP TABLE note").execute(&svc.pool).await.unwrap();

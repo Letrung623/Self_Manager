@@ -439,6 +439,7 @@ pub fn run() {
             commands::note_get,
             commands::note_create,
             commands::note_save,
+            commands::note_setColor,
             commands::note_delete,
             commands::note_imageAdd,
             commands::note_imageGet,

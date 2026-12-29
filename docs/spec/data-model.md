@@ -1,6 +1,6 @@
 ---
-summary: Toàn bộ bảng SQLite (migrations 0001–0006), cột chung để đồng bộ, bảng nào sync / backup / chỉ ở máy, khoá trong kho bí mật của OS, quy ước thời gian và ID, cách chạy migration.
-code: [migrations/0001_init.sql, migrations/0002_ai.sql, migrations/0003_ai_undo.sql, migrations/0004_timer_day.sql, migrations/0005_theme.sql, migrations/0006_note.sql, migrations/0007_note_image.sql, migrations/0008_note_file.sql, crates/core/src/db.rs, crates/core/src/sync/merge.rs, crates/core/src/backup/mod.rs, crates/core/src/settings/mod.rs]
+summary: Toàn bộ bảng SQLite (migrations 0001–0009), cột chung để đồng bộ, bảng nào sync / backup / chỉ ở máy, khoá trong kho bí mật của OS, quy ước thời gian và ID, cách chạy migration.
+code: [migrations/0001_init.sql, migrations/0002_ai.sql, migrations/0003_ai_undo.sql, migrations/0004_timer_day.sql, migrations/0005_theme.sql, migrations/0006_note.sql, migrations/0007_note_image.sql, migrations/0008_note_file.sql, migrations/0009_note_color.sql, crates/core/src/db.rs, crates/core/src/sync/merge.rs, crates/core/src/backup/mod.rs, crates/core/src/settings/mod.rs]
 related: [architecture.md, commands.md, overview.md]
 ---
 # Mô hình dữ liệu
@@ -72,7 +72,7 @@ Thứ tự dưới đây là thứ tự gửi khi sync (cha trước con), lấy
 | `penalty_event` | penalties | Một hình phạt phát sinh | `kind` (`task_default`, `task_own`, `pomodoro_default`, `small_task_own`), `task_id`, `small_task_id`, `source_title`, `text` (bản chụp), `due_at`, `for_date`, `state` (`pending`/`served`/`voided`), `served_at` |
 | `diary_key` | diary | Khoá nhật ký đã bọc | `status` (`active`/`retired`/`erased`), `pin_wrap`, `recovery_wrap` (BLOB), `kdf` (TEXT JSON: tham số Argon2id, salt) |
 | `diary_entry` | diary | Trang nhật ký của **một máy** cho một ngày | `date`, `device_id` (máy viết), `key_id`, `nonce`, `ciphertext` (BLOB), `seen` (JSON: các phiên bản máy viết đã đọc) |
-| `note` | notes | Ghi chú Markdown (0006) | `title` (≤200, có thể rỗng), `body` (≤500 000), `seen` (JSON: máy → stamp mới nhất bản này đã thấy). Cả hàng là một đơn vị gộp ([notes.md](features/notes.md)) |
+| `note` | notes | Ghi chú Markdown (0006) | `title` (≤200, có thể rỗng), `body` (≤500 000), `seen` (JSON: máy → stamp mới nhất bản này đã thấy), `color` (0009, NULL = mặc định). Chữ là một đơn vị gộp, màu là đơn vị riêng ([notes.md](features/notes.md)) |
 | `note_image` | notes | Ảnh trong ghi chú (0007) | `id` = 32 ký tự hex đầu của SHA-256 file ảnh, `data` (base64, file ≤ 2 MiB), `unused_since` (cục bộ, không đồng bộ). Không có tombstone ([notes.md](features/notes.md)) |
 | `ai_key` | settings | Khoá API AI đã niêm phong bằng PIN AI + bí mật máy (0002) | `provider`, `region`, `model`, `key_hint` (4 ký tự cuối), `wrap` (BLOB), `kdf` (TEXT JSON) |
 

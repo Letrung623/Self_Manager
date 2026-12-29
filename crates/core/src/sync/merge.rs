@@ -106,7 +106,7 @@ const TABLES: &[Table] = &[
         ],
     },
     Table { name: IMAGES, area: "notes", cols: &[("data", Text)] },
-    Table { name: "note", area: "notes", cols: &[("title", Text), ("body", Text), ("seen", Text)] },
+    Table { name: "note", area: "notes", cols: &[("title", Text), ("body", Text), ("seen", Text), ("color", Text)] },
     Table {
         name: "ai_key",
         area: "settings",
@@ -196,7 +196,10 @@ async fn export_tables(
             .await?;
         for (raw,) in rows {
             let mut row = serde_json::from_str(&raw).map_err(|_| bad_row("row_not_json"))?;
-            derive_updated(&mut row)?;
+            // A note keeps the time of its last edit; its colour has a stamp too, which is no edit.
+            if t.name != "note" {
+                derive_updated(&mut row)?;
+            }
             out.push(TableRow { table: t.name.to_string(), row });
         }
     }
@@ -405,11 +408,9 @@ pub async fn merge_rows(
     let mut max_wall = 0;
     for item in rows {
         let t = table(&item.table).ok_or_else(|| bad_row("unknown_table"))?;
-        let remote = &item.row;
+        let note = if t.name == "note" { Some(notes::accept(&item.row)?) } else { None };
+        let remote = note.as_ref().unwrap_or(&item.row);
         check_row(t, remote)?;
-        if t.name == "note" {
-            notes::check(remote)?;
-        }
         if t.name == IMAGES {
             notes::images::check(remote)?;
         }

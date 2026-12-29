@@ -531,7 +531,7 @@ impl<'a> Pass<'a> {
                 (note, base)
             } else {
                 let title = title_of(&link.file_name);
-                let gone = Note { id: link.note_id.clone(), title, body: String::new(), version: String::new(), updated_at: 0 };
+                let gone = Note { id: link.note_id.clone(), title, body: String::new(), version: String::new(), updated_at: 0, color: None };
                 (gone, link.version.clone())
             };
             return match self.save(&note, &note.title, &body, &base, Some((&link.file_name, &hash_now))).await {

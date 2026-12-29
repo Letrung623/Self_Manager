@@ -1104,6 +1104,7 @@ dispatched! {
     note_get => "note.get",
     note_create => "note.create",
     note_save => "note.save",
+    note_setColor => "note.setColor",
     note_delete => "note.delete",
     note_imageAdd => "note.imageAdd",
     note_imageGet => "note.imageGet",
@@ -1280,6 +1281,13 @@ struct NoteImageInput {
 struct NoteCreateInput {
     title: String,
     body: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoteColorInput {
+    id: String,
+    color: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1784,6 +1792,10 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
             to_val(serde_json::to_value(
                 svc.note_save(&inp.id, &inp.title, &inp.body, &inp.version).await?,
             ))
+        }
+        "note.setColor" => {
+            let inp: NoteColorInput = parse_input(input, "color")?;
+            to_val(serde_json::to_value(svc.note_set_color(&inp.id, inp.color.as_deref()).await?))
         }
         "note.delete" => {
             let inp: NoteIdInput = parse_input(input, "id")?;
