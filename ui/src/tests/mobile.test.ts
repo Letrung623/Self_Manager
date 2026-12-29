@@ -6,7 +6,7 @@ import DevicePairing from '../components/DevicePairing.svelte';
 import UpdateSettings from '../components/UpdateSettings.svelte';
 import MobileApp from '../mobile/MobileApp.svelte';
 import TodayScreen from '../mobile/TodayScreen.svelte';
-import { checkMove, swipeBoard } from '../mobile/moveTask';
+import { HOLD_MS, checkMove, dropAsksDue, edgeScroll, edgeStep, swipeBoard } from '../mobile/moveTask';
 import DiaryPage from '../pages/DiaryPage.svelte';
 import { api, setApiTransport } from '../lib/api';
 import { fromLocalDateAndTime } from '../lib/format';
@@ -28,6 +28,33 @@ afterEach(() => {
 });
 
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-id="${id}"]`);
+const held = (el: HTMLElement) => waitFor(() => expect(el.classList.contains('nhac-len')).toBe(true));
+
+describe('Dragging near an edge', () => {
+  it('asks for the board on the side the finger moved to', () => {
+    const box = { left: 0, right: 360 };
+    expect(edgeStep(30, 180, box)).toBe(-1);
+    expect(edgeStep(330, 180, box)).toBe(1);
+    expect(edgeStep(180, 60, box)).toBe(0);
+    expect(edgeStep(30, 40, box)).toBe(0);
+  });
+
+  it('scrolls faster the closer the finger is to the top or bottom', () => {
+    const box = { top: 100, bottom: 700 };
+    expect(edgeScroll(400, box)).toBe(0);
+    expect(edgeScroll(110, box)).toBeLessThan(edgeScroll(170, box));
+    expect(edgeScroll(170, box)).toBeLessThan(0);
+    expect(edgeScroll(690, box)).toBeGreaterThan(0);
+  });
+
+  it('asks a due date only when the task has none that fits the board', () => {
+    const day = 86_400_000;
+    expect(dropAsksDue('deadline', null, 0)).toBe(false);
+    expect(dropAsksDue('important', null, 0)).toBe(true);
+    expect(dropAsksDue('minor', 2 * day, 0)).toBe(true);
+    expect(dropAsksDue('minor', 4 * day, 0)).toBe(false);
+  });
+});
 
 const emptyTasks = {
   inbox: [] as Task[],
@@ -259,10 +286,53 @@ describe('Swipe and drag on Actually Output', () => {
     expect(core.inputsOf('task.move')).toEqual([]);
   });
 
+  it('leaves a swipe over a waiting task to the page', async () => {
+    const core = fakeCore({ 'task.list': () => ({ ...emptyTasks, inbox: [task('t1', 'Đọc chương 3')] }) });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('cho-xep-t1')).toBeTruthy());
+    const chip = byId('cho-xep-t1')!;
+    await fireEvent.pointerDown(chip, { clientX: 50, clientY: 600, pointerId: 3, button: 0 });
+    await fireEvent.pointerMove(chip, { clientX: 52, clientY: 560, pointerId: 3 });
+    await new Promise((r) => setTimeout(r, HOLD_MS + 50));
+    expect(chip.classList.contains('nhac-len')).toBe(false);
+    await fireEvent.pointerMove(chip, { clientX: 60, clientY: 400, pointerId: 3 });
+    expect(byId('bong-keo')).toBeNull();
+    expect(core.inputsOf('task.move')).toEqual([]);
+  });
+
+  it.each([
+    ['left', 10, 'tab-o-deadline', 'deadline'],
+    ['right', 350, 'tab-o-khong-qt', 'minor']
+  ])('carries a held task over the %s side into the next board', async (_, x, tab, quadrant) => {
+    const own = task('t1', 'Nộp NCKH', { quadrant: 'important', due_at: Date.now() + 10 * 86_400_000 });
+    const core = fakeCore({
+      'task.list': () => ({ ...emptyTasks, important: [own] }),
+      'task.move': (input) => ({ ...own, quadrant: input.quadrant })
+    });
+    render(TodayScreen);
+    await waitFor(() => expect(byId('tab-o-quan-trong')!.textContent).toContain('1'));
+    await fireEvent.click(byId('tab-o-quan-trong')!);
+    const matrix = byId('khu-ma-tran')!;
+    matrix.getBoundingClientRect = () => new DOMRect(16, 100, 328, 400);
+    document.elementFromPoint = (at) => (at > 16 && at < 344 ? matrix : document.body);
+    const row = byId('viec-t1')!;
+    await fireEvent.pointerDown(row, { clientX: 180, clientY: 200, pointerId: 7, button: 0 });
+    await held(row);
+    const page = byId('trang-hom-nay')!;
+    await fireEvent.pointerMove(page, { clientX: x, clientY: 200, pointerId: 7 });
+    await waitFor(() => expect(selected()).toBe(tab));
+    await fireEvent.pointerUp(page, { clientX: x, clientY: 200, pointerId: 7 });
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    await waitFor(() => expect(core.inputsOf('task.move')).toHaveLength(1));
+    expect(core.inputsOf('task.move')[0]).toMatchObject({ id: 't1', quadrant });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   async function dragChipOnto(chip: HTMLElement, target: HTMLElement) {
     // jsdom does no layout, so say which element is under the finger.
     document.elementFromPoint = () => target;
     await fireEvent.pointerDown(chip, { clientX: 50, clientY: 600, pointerId: 3, button: 0 });
+    await held(chip);
     await fireEvent.pointerMove(chip, { clientX: 60, clientY: 400, pointerId: 3 });
     expect(byId('bong-keo')?.textContent).toBe(chip.textContent);
     await fireEvent.pointerUp(chip, { clientX: 60, clientY: 300, pointerId: 3 });
@@ -367,19 +437,22 @@ describe('Deleting, closing and ordering on the phone', () => {
     await waitFor(() => expect(byId('sheet-chi-tiet-viec')).toBeNull());
   });
 
-  it('reorders a board with the handle and with the arrow keys', async () => {
+  it('reorders a board by holding a task and with Alt and the arrow keys', async () => {
     const core = fakeCore({
       'task.list': () => ({ ...emptyTasks, deadline: board() }),
       'task.reorder': ({ id }) => task(id as string, '')
     });
     render(TodayScreen);
-    await waitFor(() => expect(byId('tay-nam-a')).toBeTruthy());
+    await waitFor(() => expect(byId('viec-a')).toBeTruthy());
     document.elementFromPoint = () => byId('viec-b');
-    await fireEvent.pointerDown(byId('tay-nam-a')!, { clientX: 300, clientY: 200, pointerId: 5, button: 0 });
-    await fireEvent.pointerMove(byId('tay-nam-a')!, { clientX: 300, clientY: 260, pointerId: 5 });
-    await fireEvent.pointerUp(byId('tay-nam-a')!, { clientX: 300, clientY: 260, pointerId: 5 });
+    await fireEvent.pointerDown(byId('viec-a')!, { clientX: 300, clientY: 200, pointerId: 5, button: 0 });
+    await held(byId('viec-a')!);
+    await fireEvent.pointerMove(byId('viec-a')!, { clientX: 300, clientY: 260, pointerId: 5 });
+    await fireEvent.pointerUp(byId('viec-a')!, { clientX: 300, clientY: 260, pointerId: 5 });
+    await fireEvent.click(byId('mo-viec-a')!);
+    expect(screen.queryByRole('dialog')).toBeNull();
     delete (document as { elementFromPoint?: unknown }).elementFromPoint;
-    await fireEvent.keyDown(byId('tay-nam-b')!, { key: 'ArrowUp' });
+    await fireEvent.keyDown(byId('mo-viec-b')!, { key: 'ArrowUp', altKey: true });
     await waitFor(() =>
       expect(core.inputsOf('task.reorder')).toEqual([
         { id: 'a', after_id: 'b' },

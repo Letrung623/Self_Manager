@@ -263,7 +263,7 @@ impl CoreService {
             return Err(bad_qr("Mã QR này không thuộc mạng nội bộ", "foreign_address"));
         }
         let (mut stream, address) = engine
-            .connect(&addresses, &payload.fingerprint)
+            .connect(&addresses, &[], &payload.fingerprint)
             .await
             .ok_or_else(not_reachable)?;
         let request = Message::PairRequest { who: me, token: payload.token };

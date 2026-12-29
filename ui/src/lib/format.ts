@@ -117,7 +117,7 @@ export function syncProblemText(problem: SyncStatus['problem']): string {
     case 'no_network':
       return 'Máy này chưa có mạng nội bộ. Hãy kết nối Wi-Fi.';
     case 'peer_unreachable':
-      return 'Hai máy phải chung Wi-Fi và cùng mở app.';
+      return 'Hai máy phải chung Wi-Fi và cùng mở app. Nếu đã đủ cả hai mà vẫn không nối được, router có thể đang chặn các máy thấy nhau: hãy tắt “AP isolation” (hoặc “mạng khách”) trong cài đặt router.';
     case 'version_mismatch':
       return 'Hãy cập nhật app trên máy kia.';
     case 'clock_skew':
