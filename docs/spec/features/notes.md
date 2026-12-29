@@ -21,7 +21,8 @@ bấm Lưu, có trên mọi máy đã ghép. Chữ lưu ở dạng Markdown thư
   được tạo khi đã có chữ, nên mở rồi đóng không để lại gì. Trên điện thoại nút này là dấu ＋ tròn nổi ở góc dưới bên phải.
 - Thanh công cụ dính ở trên khi cuộn: `gc-tieu-de` (chữ thường → `#` → `##` → `###` → chữ thường), `gc-o-tick`,
   `gc-gach-dong`, `gc-dam` (Ctrl+B), `gc-ma` (khối code). Áp cho mọi dòng đang chọn; bấm lần nữa thì bỏ.
-- Khối code: bấm `gc-ma`, hoặc gõ ```` ``` ````, `'''` hay `"""` ở dòng riêng rồi Enter; app tự thêm dòng đóng và lưu thành ```` ``` ````.
+- Khối code: bấm `gc-ma`, hoặc gõ ```` ``` ````, `'''` hay `"""` ở dòng riêng rồi Enter; app tự thêm dòng đóng và lưu thành ```` ``` ````. Tự gõ dòng đóng rồi
+  Enter thì ra khỏi khối. Enter ở dòng `'''` / `"""` của đoạn dán vào thì cả cặp thành khối code.
   Bôi đen đoạn đã có `'''` / `"""` ở đầu và cuối rồi bấm `gc-ma` thì hai dòng đó thành dòng mở và đóng. Hai dòng này chỉ hiện khi
   con trỏ ở trong khối. Chữ trong khối giữ nguyên, `#` không thành tiêu đề.
 - Thu gọn theo tiêu đề: ▾ (`gc-gap`) trước tiêu đề ẩn mọi thứ bên dưới tới tiêu đề cùng cấp hoặc cao hơn; ▸ hoặc "…" mở lại. Bàn phím:

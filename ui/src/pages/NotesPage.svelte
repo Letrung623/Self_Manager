@@ -364,6 +364,12 @@
     return `Đã lưu vào ${saved.place}: ${saved.file_name}`;
   };
 
+  /** A page being swiped is translated, which would carry a fixed button along with it. */
+  function onPhoneScreen(node: HTMLElement) {
+    node.closest('.dt-app')?.append(node);
+    return { destroy: () => node.remove() };
+  }
+
   function keepInView(node: HTMLElement, at: { x: number; y: number }) {
     const view = window.visualViewport;
     const width = view?.width ?? window.innerWidth;
@@ -463,7 +469,7 @@
         {/if}
       </div>
       <div class="hang">
-        <button class="nut them-moi" data-id="nut-them-ghi-chu" aria-label="Ghi chú mới" onclick={add}>＋<span class="chu-them">&nbsp;Ghi chú mới</span></button>
+        <button class="nut them-moi" class:an={current} use:onPhoneScreen data-id="nut-them-ghi-chu" aria-label="Ghi chú mới" onclick={add}>＋<span class="chu-them">&nbsp;Ghi chú mới</span></button>
         {#if hasFolder}
           <button
             class="nut-icon"
@@ -807,6 +813,7 @@
     font-size: calc(26px * var(--ti-chu));
     line-height: 1;
   }
+  :global(.dt-app) .them-moi.an,
   :global(.dt-app) .chu-them {
     display: none;
   }

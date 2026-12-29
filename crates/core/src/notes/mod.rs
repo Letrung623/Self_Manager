@@ -219,11 +219,19 @@ pub fn without_images(line: &str) -> String {
 /// The lines of a note without its ``` lines, each with whether it is code. A block nobody closed
 /// runs to the end; "```x```" on one line is ordinary text.
 pub fn lines_and_code(body: &str) -> impl Iterator<Item = (&str, bool)> {
-    let mut code = false;
+    let mut opened: Option<usize> = None;
     body.lines().filter_map(move |line| {
-        let fence = line.trim_start().strip_prefix("```").is_some_and(|rest| code || !rest.trim_start_matches('`').contains('`'));
-        code ^= fence;
-        (!fence).then_some((line, code))
+        let words = line.trim();
+        let rest = words.trim_start_matches('`');
+        let ticks = words.len() - rest.len();
+        let fence = match opened {
+            Some(least) => ticks >= least && rest.is_empty(),
+            None => ticks >= 3 && !rest.contains('`'),
+        };
+        if fence {
+            opened = if opened.is_some() { None } else { Some(ticks) };
+        }
+        (!fence).then_some((line, opened.is_some()))
     })
 }
 
@@ -428,6 +436,7 @@ mod tests {
         assert_eq!(snippet("# Mua sắm\n\n- [ ] sữa\n- [x] **trứng**\n> nhớ"), "Mua sắm sữa trứng nhớ");
         assert_eq!(snippet("![](images/ab.jpg)\nxem ![x](images/cd.png) nhé ![]"), "[ảnh] xem [ảnh] nhé ![]");
         assert_eq!(snippet("# Mã\n```python\n# in ra\nprint(2**3)\n\n  ```\n- xong"), "Mã # in ra print(2**3) xong");
+        assert_eq!(snippet("````\n```\n- a\n```\n````\n- b"), "``` - a ``` b");
         assert_eq!(snippet("```a```\n- b\n```\n- [ ] c"), "```a``` b - [ ] c");
         assert_eq!(snippet(&"a".repeat(500)).chars().count(), SNIPPET_MAX + 1);
     }

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
-import { ensureSyntaxTree, foldedRanges } from '@codemirror/language';
+import { ensureSyntaxTree, foldedRanges, foldEffect } from '@codemirror/language';
 import { EditorState, type StateCommand } from '@codemirror/state';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MissingNoteFiles from '../components/MissingNoteFiles.svelte';
@@ -99,6 +99,32 @@ describe('Note toolbar', () => {
     expect(typed('```\nx\n```|')).toBeNull();
     expect(typed('```\n"""|\n```')).toBeNull();
     expect(typed("nói '''|")).toBeNull();
+  });
+  it('leaves the block when its closing line is typed by hand, but not for a docstring', () => {
+    const enter = (marked: string) => {
+      const state = stateOf(marked);
+      let next: EditorState | null = null;
+      return openCodeBlock({ state, dispatch: (tr) => (next = tr.state) }) ? show(next!) : null;
+    };
+    expect(enter('```\ncode\n```|\n```\nafter')).toBe('```\ncode\n```\n|after');
+    expect(enter("```\ncode\n'''|\n```")).toBe('```\ncode\n```\n|');
+    expect(enter('```\na\n```|\n```\nb\n```')).toBeNull();
+    expect(enter('```\n"""\ndoc\n"""|\n```')).toBeNull();
+    expect(enter('```\ndef f():\n    """|\n```')).toBeNull();
+  });
+  it('turns pasted quote marks into one code block from either end', () => {
+    const enter = (marked: string) => {
+      const state = stateOf(marked);
+      let next: EditorState | null = null;
+      return openCodeBlock({ state, dispatch: (tr) => (next = tr.state) }) ? show(next!) : null;
+    };
+    expect(enter(`'''\nprint("Hello work")\n"""|\nsau`)).toBe('```\nprint("Hello work")\n```\n|\nsau');
+    expect(enter(`'''|\nprint(1)\n'''\nsau`)).toBe('```\n|\nprint(1)\n```\nsau');
+  });
+  it('wraps whole blocks and only the lines that are selected', () => {
+    expect(run('|a\n```\nx|\n```\nsau', toggleCode)).toBe('````\na\n```\nx\n```|\n````\nsau');
+    expect(run('|a\n|b', toggleCode)).toBe('```\na|\n```\nb');
+    expect(run('- ```js\n  x|\n  ```', toggleCode)).toBe('-   x|');
   });
   it('ticks only the box that was pressed', () => {
     const state = stateOf('|- [ ] a\n- [x] b');
@@ -207,6 +233,13 @@ describe('Folding by heading', () => {
     open();
     buttons()[0].click();
     editor.view.dispatch({ changes: { from: 3, insert: '\n' }, selection: { anchor: 4 } });
+    expect(folds()).toEqual([]);
+  });
+
+  it('opens a fold without a heading in a note too long to parse at once', () => {
+    open(`# A\n${'chữ dài\n'.repeat(60000)}# B\nb`);
+    editor.view.dispatch({ effects: foldEffect.of({ from: 3, to: 4000 }) });
+    editor.view.dispatch({ changes: { from: 0, to: 2 } });
     expect(folds()).toEqual([]);
   });
 

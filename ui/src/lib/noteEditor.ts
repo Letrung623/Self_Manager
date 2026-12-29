@@ -6,6 +6,7 @@ import {
   EditorSelection,
   EditorState,
   type Extension,
+  type Line,
   Prec,
   type Range,
   type StateCommand,
@@ -108,19 +109,21 @@ function codeBlockAt(state: EditorState, pos: number) {
 
 /** Wraps the selected lines in a code block, or takes the block around the cursor apart. */
 export const toggleCode: StateCommand = ({ state, dispatch }) => {
-  const { from, to } = state.selection.main;
+  const { from, to: head } = state.selection.main;
+  const to = head > from && head === state.doc.lineAt(head).from ? head - 1 : head;
   const block = codeBlockAt(state, from);
   if (block) {
     const first = state.doc.lineAt(block.from);
     const last = state.doc.lineAt(block.to);
     const closed = last.number > first.number && block.getChildren('CodeMark').length > 1;
-    const changes = [{ from: first.from, to: Math.min(first.to + 1, state.doc.length) }];
+    const marked = state.sliceDoc(first.from, block.from).trim() !== '';
+    const changes = [{ from: marked ? block.from : first.from, to: Math.min(first.to + 1, state.doc.length) }];
     if (closed) changes.push({ from: Math.max(last.from - 1, changes[0].to), to: last.to });
     dispatch(state.update({ changes, scrollIntoView: true, userEvent: 'input' }));
     return true;
   }
   const start = state.doc.lineAt(from);
-  const end = state.doc.lineAt(to);
+  const end = state.doc.lineAt(codeBlockAt(state, to)?.to ?? to);
   let lines = state.sliceDoc(start.from, end.to).split('\n');
   if (lines.length > 1 && QUOTE_FENCE.test(lines[0])) {
     lines = lines.slice(1, QUOTE_FENCE.test(lines[lines.length - 1]) ? -1 : undefined);
@@ -140,31 +143,89 @@ export const toggleCode: StateCommand = ({ state, dispatch }) => {
   return true;
 };
 
-/** Enter after ``` (or ''' or """) opens a code block and closes it below the cursor. */
+const BARE_FENCE = /^\s*```\s*$/;
+const indentOf = (text: string) => /^\s*/.exec(text)![0];
+
+/** Quote lines from line `n` in one direction, up to the start or end of the note or a ``` line. */
+function quoteLines(state: EditorState, n: number, step: 1 | -1) {
+  const found = [];
+  for (n += step; n >= 1 && n <= state.doc.lines; n += step) {
+    const line = state.doc.line(n);
+    if (FENCE.test(line.text)) break;
+    if (step < 0 ? FENCE_START.test(line.text) : QUOTE_FENCE.test(line.text)) found.push(line);
+  }
+  return found;
+}
+
+/** Whether the line at the cursor is a second closing line, typed above the one the app had added. */
+function closesTwice(state: EditorState, line: Line, block: { from: number; to: number }, fencesBelow: number): boolean {
+  if (line.number === state.doc.lines || !BARE_FENCE.test(state.doc.line(line.number + 1).text)) return false;
+  if (BARE_FENCE.test(line.text)) return fencesBelow % 2 === 1;
+  const first = state.doc.lineAt(block.from);
+  if (!QUOTE_FENCE.test(line.text) || indentOf(line.text) !== indentOf(first.text)) return false;
+  // A quote line may also be code: the start or the end of a Python docstring.
+  const code = state.sliceDoc(Math.min(first.to + 1, line.from), line.from);
+  return code.trim() !== '' && (code.split(line.text.trim()).length - 1) % 2 === 0;
+}
+
+/** Enter on a ``` line (or ''' or """): opens a code block with its closing line, or leaves the block it closes. */
 export const openCodeBlock: StateCommand = ({ state, dispatch }) => {
   const { empty, head } = state.selection.main;
   const line = state.doc.lineAt(head);
   const start = FENCE_START.exec(line.text);
   if (!empty || head !== line.to || !start) return false;
+  const send = (changes: { from: number; to?: number; insert?: string }[], anchor: number) => {
+    dispatch(state.update({ changes, selection: { anchor }, scrollIntoView: true, userEvent: 'input' }));
+    return true;
+  };
+
+  let fencesBelow = 0;
+  for (let n = line.number + 1; n <= state.doc.lines; n++) if (FENCE.test(state.doc.line(n).text)) fencesBelow++;
   const block = codeBlockAt(state, head);
-  if (block && block.from < line.from) return false;
-  if (FENCE.test(line.text)) {
-    let fencesBelow = 0;
-    for (let n = line.number + 1; n <= state.doc.lines; n++) if (FENCE.test(state.doc.line(n).text)) fencesBelow++;
-    if (fencesBelow % 2) return false;
+  if (block && block.from < line.from) {
+    if (!closesTwice(state, line, block, fencesBelow)) return false;
+    const end = state.doc.line(line.number + 1).to;
+    const last = end === state.doc.length;
+    const changes = [{ from: line.from, to: line.to + 1, insert: '' }];
+    if (last) changes.push({ from: end, to: end, insert: '\n' });
+    return send(changes, end + 1 - (line.to + 1 - line.from));
   }
-  const indent = /^\s*/.exec(line.text)![0];
-  const opening = `${indent}\`\`\`${start[1]}\n${indent}`;
+
+  const indent = indentOf(line.text);
+  const opening = `${indent}\`\`\`${start[1]}`;
+  if (FENCE.test(line.text)) {
+    if (fencesBelow % 2) return false;
+  } else {
+    const above = quoteLines(state, line.number, -1);
+    if (!start[1] && above.length % 2) {
+      const first = above[0];
+      const fence = `${indentOf(first.text)}\`\`\`${FENCE_START.exec(first.text)![1]}`;
+      const closing = `${indent}\`\`\`\n`;
+      return send(
+        [
+          { from: first.from, to: first.to, insert: fence },
+          { from: line.from, to: line.to, insert: closing }
+        ],
+        line.from + fence.length - first.length + closing.length
+      );
+    }
+    const below = quoteLines(state, line.number, 1);
+    if (below.length % 2) {
+      const end = below[0];
+      return send(
+        [
+          { from: line.from, to: line.to, insert: `${opening}\n${indent}` },
+          { from: end.from, to: end.to, insert: `${indentOf(end.text)}\`\`\`` }
+        ],
+        line.from + opening.length + 1 + indent.length
+      );
+    }
+  }
   const below = line.to === state.doc.length ? '\n' : '';
-  dispatch(
-    state.update({
-      changes: { from: line.from, to: line.to, insert: `${opening}\n${indent}\`\`\`${below}` },
-      selection: { anchor: line.from + opening.length },
-      scrollIntoView: true,
-      userEvent: 'input'
-    })
+  return send(
+    [{ from: line.from, to: line.to, insert: `${opening}\n${indent}\n${indent}\`\`\`${below}` }],
+    line.from + opening.length + 1 + indent.length
   );
-  return true;
 };
 
 export function toggleTaskAt(state: EditorState, pos: number): TransactionSpec | null {

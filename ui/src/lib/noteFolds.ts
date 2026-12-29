@@ -107,10 +107,13 @@ const headingButtons = ViewPlugin.fromClass(
 /** Opens a fold that no longer covers exactly its heading's section, so no text stays hidden without a heading. */
 const openStaleFolds = EditorView.updateListener.of(({ state, startState, docChanged, view }) => {
   if (!docChanged && syntaxTree(startState) === syntaxTree(state)) return;
-  if (!foldedRanges(state).size || !syntaxTreeAvailable(state, state.doc.length)) return;
+  if (!foldedRanges(state).size) return;
+  const parsed = syntaxTreeAvailable(state, state.doc.length);
   const stale: Section[] = [];
   foldedRanges(state).between(0, state.doc.length, (from, to) => {
-    if (sectionAt(state, from)?.to !== to || state.doc.lineAt(from).to !== from) stale.push({ from, to });
+    const line = state.doc.lineAt(from);
+    const heading = line.to === from && HEADING.test(line.text);
+    if (!heading || (parsed && sectionAt(state, from)?.to !== to)) stale.push({ from, to });
   });
   if (stale.length) view.dispatch({ effects: stale.map((s) => unfoldEffect.of(s)) });
 });
