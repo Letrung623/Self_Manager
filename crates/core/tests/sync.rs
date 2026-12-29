@@ -347,6 +347,35 @@ async fn ac_55_clock_skew_applies_nothing_until_fixed() {
     .await;
 }
 
+/// Many routers do not pass mDNS between their 2.4 GHz and 5 GHz sides, and a device that
+/// changes side can get a new address. The test platform has no discovery at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_with_a_new_address_is_found_without_discovery() {
+    let (a, b) = (node("Laptop").await, node("Điện thoại").await);
+    pair(&a, &b).await;
+    same_data(&[&a, &b]).await;
+    a.svc.sync_stop();
+    b.svc.sync_stop();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    for n in [&a, &b] {
+        let changed = sqlx::query(
+            "UPDATE app_meta SET value = REPLACE(value, '127.0.0.1', '10.255.255.1') WHERE key LIKE 'peer_address:%'",
+        )
+        .execute(&n.svc.pool)
+        .await
+        .unwrap();
+        assert_eq!(changed.rows_affected(), 1);
+    }
+    let (a2, b2) = (reopen(&a), reopen(&b));
+    a2.sync_start().await.unwrap();
+    b2.sync_start().await.unwrap();
+    let t = a2.task_create("Sau khi đổi băng tần").await.unwrap();
+    until("the peer is found again", async || {
+        b2.task_list(None).await.unwrap().inbox.iter().any(|x| x.id == t.id)
+    })
+    .await;
+}
+
 fn reopen(n: &Node) -> Arc<CoreService> {
     Arc::new(CoreService::from_pool(n.svc.pool.clone(), n.svc.plat.clone()))
 }
