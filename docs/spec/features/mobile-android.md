@@ -156,7 +156,7 @@ bắt đầu theo dõi widget và nhắc nhở → bật sync engine nếu đã 
 | `app_meta` | `background_sync` | `on` / `off` |
 | SharedPreferences `matrix_widget` | `snapshot` | JSON `{date, sessions_today, sync_at_ms, boards[4]: {key, count, titles}}` |
 | SharedPreferences `matrix_widget` | `board_<widgetId>` | Ô đang xem của widget nhỏ (0–3) |
-| SharedPreferences `note_widgets` | `list`, `note_<widgetId>` | Danh sách ghi chú; nội dung ghi chú của từng widget (`gone: true` khi đã xoá) |
+| SharedPreferences `note_widgets` | `list`, `note_<widgetId>` | Danh sách ghi chú; nội dung ghi chú của từng widget (`gone: true` khi đã xoá), kèm `look` là các màu của nó |
 | Kho khoá | – | Android Keystore qua `android_native_keyring_store` ([diary.md](diary.md)) |
 
 ## Commands

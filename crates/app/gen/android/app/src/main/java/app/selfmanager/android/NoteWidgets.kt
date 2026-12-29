@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -95,6 +96,44 @@ internal object NoteStore {
   }
 }
 
+/** The colours come with the note (`notes/looks.rs`); only the pictures live here. */
+private class NoteLook(json: JSONObject) {
+  val paper = Color.parseColor(json.getString("paper"))
+  val ink = Color.parseColor(json.getString("ink"))
+  val muted = Color.parseColor(json.getString("muted"))
+  val line = Color.parseColor(json.getString("line"))
+  val picture = when (json.getString("id")) {
+    "sticky" -> R.drawable.widget_note_sticky
+    "grid" -> R.drawable.widget_note_grid
+    "night" -> R.drawable.widget_note_night
+    "blossom" -> R.drawable.widget_note_blossom
+    "sea" -> R.drawable.widget_note_sea
+    else -> null
+  }
+
+  companion object {
+    fun of(note: JSONObject?): NoteLook? = note?.optJSONObject("look")?.let { NoteLook(it) }
+  }
+}
+
+private fun RemoteViews.tint(view: Int, color: Int) = setInt(view, "setColorFilter", color)
+
+private fun RemoteViews.show(view: Int, shown: Boolean) = setViewVisibility(view, if (shown) View.VISIBLE else View.GONE)
+
+private fun RemoteViews.dress(context: Context, look: NoteLook?) {
+  setInt(R.id.root, "setBackgroundResource", if (look == null) R.drawable.widget_bg else 0)
+  show(R.id.sheet, look != null)
+  show(R.id.edge, look != null)
+  show(R.id.picture, look?.picture != null)
+  look?.let {
+    tint(R.id.paper, it.paper)
+    tint(R.id.edge, it.line)
+    it.picture?.let { picture -> setImageViewResource(R.id.picture, picture) }
+  }
+  setTextColor(R.id.title, look?.ink ?: context.getColor(R.color.widget_ink))
+  setTextColor(R.id.empty, look?.muted ?: context.getColor(R.color.widget_muted))
+}
+
 private fun mutable() =
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
   else PendingIntent.FLAG_UPDATE_CURRENT
@@ -174,6 +213,7 @@ class NoteWidget : AppWidgetProvider() {
       val note = NoteStore.note(context, id)
       val gone = note != null && NoteStore.isGone(note)
       val views = RemoteViews(context.packageName, R.layout.widget_note)
+      views.dress(context, NoteLook.of(note))
       views.setTextViewText(R.id.title, if (gone) "Ghi chú" else note?.optString("title")?.ifEmpty { UNTITLED } ?: "Ghi chú")
       putRows(context, views, id, NoteRowsService.KIND_NOTE)
       views.setEmptyView(R.id.rows, R.id.empty)
@@ -205,11 +245,13 @@ class NoteWidget : AppWidgetProvider() {
     private fun preview(context: Context, note: JSONObject): RemoteViews {
       val lines = note.getJSONArray("lines")
       val text = (0 until minOf(lines.length(), PREVIEW_LINES)).joinToString("\n") { lines.getJSONObject(it).getString("text") }
+      val look = NoteLook.of(note)
       return RemoteViews(context.packageName, R.layout.widget_note).apply {
+        dress(context, look)
         setTextViewText(R.id.title, note.getString("title").ifEmpty { UNTITLED })
         setViewVisibility(R.id.rows, View.GONE)
         setTextViewText(R.id.empty, text)
-        setTextColor(R.id.empty, context.getColor(R.color.widget_ink))
+        setTextColor(R.id.empty, look?.ink ?: context.getColor(R.color.widget_ink))
         setInt(R.id.empty, "setGravity", Gravity.TOP or Gravity.START)
       }
     }
@@ -277,6 +319,12 @@ private class ListRows(context: Context) : Rows(context) {
     views.setTextViewText(R.id.name, item.optString("title").ifEmpty { UNTITLED })
     views.setTextViewText(R.id.snippet, snippet)
     views.setViewVisibility(R.id.snippet, if (snippet.isEmpty()) View.GONE else View.VISIBLE)
+    val look = NoteLook.of(item)
+    views.show(R.id.color, look != null)
+    look?.let {
+      views.tint(R.id.dot, it.paper)
+      views.tint(R.id.ring, it.line)
+    }
     views.setOnClickFillInIntent(R.id.row, NoteTarget.open(item.getString("id")))
     return views
   }
@@ -284,10 +332,12 @@ private class ListRows(context: Context) : Rows(context) {
 
 private class NoteLines(context: Context, private val widget: Int) : Rows(context) {
   private var id = ""
+  private var look: NoteLook? = null
 
   override fun load(): JSONArray? {
     val note = NoteStore.note(context, widget)
     id = note?.optString("id") ?: ""
+    look = NoteLook.of(note)
     return note?.optJSONArray("lines")
   }
 
@@ -299,10 +349,11 @@ private class NoteLines(context: Context, private val widget: Int) : Rows(contex
       "heading" -> style(StyleSpan(Typeface.BOLD))
       "done" -> {
         style(StrikethroughSpan())
-        style(ForegroundColorSpan(context.getColor(R.color.widget_muted)))
+        style(ForegroundColorSpan(look?.muted ?: context.getColor(R.color.widget_muted)))
       }
     }
     views.setTextViewText(R.id.line, text)
+    views.setTextColor(R.id.line, look?.ink ?: context.getColor(R.color.widget_ink))
     views.setOnClickFillInIntent(R.id.line, NoteTarget.open(id))
     return views
   }

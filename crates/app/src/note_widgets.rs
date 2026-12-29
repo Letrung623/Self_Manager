@@ -1,3 +1,4 @@
+use self_manager_core::notes::looks::{self, Look};
 use self_manager_core::notes::{lines_and_code, without_images, Note, NoteItem};
 use serde::Serialize;
 
@@ -11,6 +12,7 @@ pub struct ListRow {
     pub id: String,
     pub title: String,
     pub snippet: String,
+    pub look: Option<&'static Look>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -32,13 +34,18 @@ pub struct NoteWidget {
     pub id: String,
     pub title: String,
     pub lines: Vec<Line>,
+    pub look: Option<&'static Look>,
+}
+
+fn known(color: Option<String>) -> Option<&'static Look> {
+    color.and_then(|id| looks::find(&id))
 }
 
 pub fn list_rows(notes: Vec<NoteItem>) -> Vec<ListRow> {
     notes
         .into_iter()
         .take(LISTED)
-        .map(|n| ListRow { id: n.id, title: n.title, snippet: n.snippet })
+        .map(|n| ListRow { id: n.id, title: n.title, snippet: n.snippet, look: known(n.color) })
         .collect()
 }
 
@@ -79,7 +86,7 @@ pub fn note_widget(note: Note) -> NoteWidget {
             fits
         })
         .collect();
-    NoteWidget { id: note.id, title: note.title, lines }
+    NoteWidget { id: note.id, title: note.title, lines, look: known(note.color) }
 }
 
 #[cfg(test)]
@@ -87,7 +94,7 @@ mod tests {
     use super::*;
 
     fn widget(body: &str) -> Vec<(LineKind, String)> {
-        let note = Note { id: "n".into(), title: "T".into(), body: body.into(), version: "v".into(), updated_at: 0 };
+        let note = Note { id: "n".into(), title: "T".into(), body: body.into(), version: "v".into(), updated_at: 0, color: None };
         note_widget(note).lines.into_iter().map(|l| (l.kind, l.text)).collect()
     }
 
@@ -118,6 +125,19 @@ mod tests {
             [text("# in ra"), text("    print(2**3)"), text("- [ ] x"), heading]
         );
         assert_eq!(widget("a\n```\n# b\n- c"), [text("a"), text("# b"), text("- c")]);
+    }
+
+    #[test]
+    fn a_note_brings_its_colour_and_an_unknown_one_shows_as_none() {
+        let sent = |color: &str| {
+            let note = Note { id: "n".into(), title: "T".into(), body: String::new(), version: "v".into(), updated_at: 0, color: Some(color.into()) };
+            let item = NoteItem { id: "n".into(), title: "T".into(), snippet: String::new(), updated_at: 0, color: note.color.clone() };
+            (note_widget(note).look, list_rows(vec![item])[0].look)
+        };
+        let night = looks::find("night");
+        assert!(night.is_some());
+        assert_eq!(sent("night"), (night, night));
+        assert_eq!(sent("aurora"), (None, None));
     }
 
     #[test]

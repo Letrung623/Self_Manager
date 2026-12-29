@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_note_radius">22dp</dimen>
+    <!-- Keeps a picture inside the round corners, which only newer Android cuts out itself. -->
+    <dimen name="widget_note_inset">7dp</dimen>
+</resources>
