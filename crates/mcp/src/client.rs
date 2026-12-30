@@ -17,7 +17,6 @@ pub enum ConnectError {
     Busy,
     /// The app closed the pipe without answering: the token is out of date.
     Refused,
-    /// The app speaks another wire version.
     Version { app_version: String },
     Io(std::io::Error),
 }

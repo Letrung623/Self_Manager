@@ -24,7 +24,6 @@ pub fn file_in(data_dir: &Path) -> PathBuf {
     data_dir.join(FILE_NAME)
 }
 
-/// `SELF_MANAGER_TEST_DIR` if set (the test copy of the app), else `%APPDATA%\app.selfmanager.desktop`.
 pub fn default_data_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("SELF_MANAGER_TEST_DIR") {
         return Some(dir.into());

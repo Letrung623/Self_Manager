@@ -9,7 +9,6 @@ export type NoteLook = {
   id: string;
   name: string;
   group: 'color' | 'theme';
-  /** The note itself. */
   paper: string;
   /** Code, chips and hovered buttons. */
   shade: string;

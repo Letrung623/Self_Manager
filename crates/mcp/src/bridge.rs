@@ -203,7 +203,6 @@ impl Connector for PipeConnector {
     }
 }
 
-/// `--data-dir <path>` if given, else [`crate::endpoint::default_data_dir`].
 pub fn data_dir_from_args(args: impl IntoIterator<Item = String>) -> Option<PathBuf> {
     let mut args = args.into_iter();
     while let Some(a) = args.next() {

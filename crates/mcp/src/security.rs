@@ -51,7 +51,6 @@ fn last_error(what: &str) -> std::io::Error {
     std::io::Error::other(format!("{what} failed ({code})"))
 }
 
-/// The SID of the account this process runs as, like `S-1-5-21-…`.
 pub fn current_user_sid() -> std::io::Result<String> {
     unsafe {
         let mut token: HANDLE = std::ptr::null_mut();

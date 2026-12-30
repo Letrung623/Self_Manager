@@ -54,7 +54,6 @@ async fn event(svc: &CoreService, timetable_id: &str, name: &str, weekday: i64, 
     .unwrap();
 }
 
-/// An active timetable with "Toán" on Wednesday at 13:00.
 async fn maths(svc: &CoreService) {
     let tt = svc.timetable_create(Some("HK1")).await.unwrap();
     event(svc, &tt.id, "Toán", WEDNESDAY, "13:00", "15:00", Some("Phòng B201")).await;

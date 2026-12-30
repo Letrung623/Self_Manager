@@ -81,7 +81,6 @@ async function call<T>(cmd: string, input?: Record<string, unknown>): Promise<T>
   }
 }
 
-/** `smallTask.setDone` -> `small_task.set_done`, `TypeError` -> `type_error`. */
 function snakeCase(s: string): string {
   return s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 }

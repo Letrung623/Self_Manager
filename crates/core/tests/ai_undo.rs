@@ -142,11 +142,9 @@ async fn an_added_event_and_a_rename_are_taken_back() {
     let rename = svc.ai_undo_capture("Claude", "rename_timetable", UndoTarget::Timetable(tt.id.clone())).await.unwrap();
     svc.timetable_rename(&tt.id, "Đổi tên").await.unwrap();
 
-    // The older undo takes the timetable back past both changes.
     svc.ai_undo_restore(&add).await.unwrap();
     assert_eq!(shape(&svc, &tt.id).await, before);
     assert_eq!(svc.timetable_get(&tt.id).await.unwrap().timetable.name, "HK1");
-    // The newer one is still listed and harmless.
     assert_eq!(svc.ai_undo_list().await.unwrap().len(), 1);
     svc.ai_undo_restore(&rename).await.unwrap();
     assert_eq!(svc.timetable_get(&tt.id).await.unwrap().timetable.name, "HK1");
