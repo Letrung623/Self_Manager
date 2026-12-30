@@ -143,7 +143,7 @@ switch ($Action) {
     # A floating note is a page too and may come first.
     $tabs = Invoke-Native { playwright-cli "-s=$Name" tab-list } | Out-String
     if ($tabs -match '(?m)^- (\d+):.*\(http://localhost:1420/\)') { Invoke-Native { playwright-cli "-s=$Name" tab-select $Matches[1] } | Out-Null }
-    $uiReady = { (Invoke-Native { playwright-cli "-s=$Name" eval "!!document.querySelector('[data-id=thanh-ben]')" } | Out-String) -match 'true' }
+    $uiReady = { (Invoke-Native { playwright-cli "-s=$Name" eval "!!document.querySelector('[data-id=thanh-ben],[data-id=thanh-tab]')" } | Out-String) -match 'true' }
     if (-not (Wait-Until $uiReady 30)) { throw 'App UI did not render' }
 
     Write-Host "READY instance=$Name pid=$($app.Id) port=$Port session=$Name"

@@ -66,6 +66,7 @@ Preconditions:
 
 ## Gotchas
 
+- After adding a small task, wait for its row before typing the next one. The box is emptied when the save returns, so text typed in between is lost (a product gap seen on 2026-12-30; the quick add box works the same way).
 - `check '[data-id=che-do-ngat-quang]'` times out: the radio input itself is hidden. Click its label instead.
 - A click on a number in a timer box edits it and does not switch the timer. Click the label, or any other place in the box.
 - Prep at `0` minutes cannot be picked: toast `Hãy đặt thời gian chuẩn bị ít nhất 1 phút`. Setting it to `0` while it is picked and unstarted puts the timer back to `idle`.

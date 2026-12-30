@@ -48,7 +48,7 @@ two instances run side by side and real data is never touched. Release builds ig
 
 Ready means the script printed `READY instance=a pid=… port=9222 session=a`.
 By then the page titled `Self Manager` has rendered its sidebar
-(`[data-id=thanh-ben]`). A fresh data folder always opens the welcome dialog first.
+(`[data-id=thanh-ben]`), or its bottom tabs (`thanh-tab`) when the data was left in the phone layout. A fresh data folder always opens the welcome dialog first.
 
 `-Data` takes the folder an earlier `start` printed as `data:`; it refuses any other folder. `-Hidden`
 passes `--hidden`, the mark of a start by Windows: the main window opens maximized, or stays in the tray
