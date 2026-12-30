@@ -41,7 +41,7 @@ Preconditions:
   Result: the card sits in `region "Quan trọng"` showing `⏰ 15/01 21:00`, and the quadrant counter reads `1`.
   The DB row has `quadrant: "important"` and `due_at` equal to 2027-01-15 14:00 UTC (`1800021600000`).
 - **Cancel instead.** Add a second task, drag it, then `playwright-cli -s=a click '[data-id=o-chon-han-huy]'`. The task stays in the inbox and its row keeps `quadrant: "inbox"`, `due_at: null`.
-- **Move without a date.** Run `playwright-cli -s=a drag '[data-id=cot-nhap-nhanh] [role=group]' '[data-id=o-nho]'`. No dialog opens and the row has `quadrant: "delegated"`. `[data-id=o-deadline]` works the same way.
+- **Move without a date.** Run `playwright-cli -s=a drag '[data-id=cot-nhap-nhanh] [role=group]' '[data-id=o-nho]'`. No dialog opens and the row has `quadrant: "delegated"`. `[data-id=o-deadline]` works the same way, with another inbox task added first.
 - **Reorder.** With two or more inbox tasks, focus the title of the last one (click it, then Escape) and `press Alt+ArrowUp`. It moves up one place.
 - **Detail.** Run `playwright-cli -s=a click 'role=button[name="Viết báo cáo verify"]'`.
   Result: `dialog "Chi tiết việc"` with `Tên việc` and `Hạn chót` filled. Escape closes it.
@@ -61,7 +61,7 @@ Preconditions:
 
 - `[title="Chuyển sang Quan trọng"]` buttons are hidden at desktop width unless focus is inside the card. A plain click times out with "element is not visible". Use drag.
 - The date input is `type=date`, so `fill` needs `yyyy-mm-dd`. A `dd/mm/yyyy` value leaves the date empty: the dialog stays open with `Vui lòng chọn ngày và giờ hạn chót` and nothing is saved.
-- A due date 72 hours away or less sends the task to Deadline instead of Quan trọng, with the toast `Còn dưới 3 ngày nên việc vào thẳng ô Deadline`. Pick a date further out. `2027-01-15` stops working on 2027-01-12.
+- A due date 72 hours away or less sends the task to Deadline instead of Quan trọng, with the toast `Còn dưới 3 ngày nên việc vào thẳng ô Deadline`. Only the phone's toast has the `Hủy` that keeps it in the board ([phone-shell.md](./phone-shell.md), `ph-keep`). Pick a date further out. `2027-01-15` stops working on 2027-01-12.
 - The note tooltip is shown by CSS `:hover` through `visibility`; its `display` is always `block`, so do not judge by that. An ARIA snapshot taken after `hover` does not include it; read it with `eval` as above. Inbox cards have no tooltip and no `Đánh dấu xong` checkbox.
 - A card's title is also part of its delete button's name. The CLI's `role=button[name="…"]` matches the whole name; `getByRole` in `run-code` matches part of it and finds both, so use `page.locator('role=…')` there.
 - Due dates are stored as UTC milliseconds. The machine is UTC+7, so 21:00 local is 14:00 UTC.

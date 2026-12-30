@@ -14,7 +14,7 @@ the week. File import reads the file on the machine with no network.
 ## How to get to it (user POV)
 
 - Choose `Thời khóa biểu` in the sidebar (`[data-id=menu-thoi-khoa-bieu]`). With no active timetable it opens on `Nhập thời khóa biểu`. With one, it opens on the week view; to import again choose `[data-id=nut-chinh-sua-tkb]` (opens `Rà soát & chỉnh sửa`), then `⟲ Nhập lại lịch` (`[data-id=nut-nhap-lai-lich]`, which exists only on that edit screen and opens the `Các lịch đã tạo` dialog `[data-id=o-cac-lich-da-tao]`), then `+ Tạo lịch mới` (no `data-id`; use role + name).
-- Phone shell: `[data-id=tab-lich]`, then `nut-nhap-tkb` or `nut-quan-ly-tkb`; `nut-ve-lich` goes back.
+- Phone shell: `[data-id=tab-lich]`. With no active timetable `nut-nhap-tkb` opens the import step. With one, `nut-quan-ly-tkb` opens the desktop page on its week view, and the way to import is the same as above. `nut-ve-lich` goes back.
 - Drag a file onto `Kéo file vào đây` (`aria-label="Thả file lịch vào đây"`), or choose `Chọn file` (`[data-id=nut-chon-file]`).
 - Photos go through the `Nhập từ ảnh (AI)` card, which needs [AI picture reading setup](./ai-reading.md).
 

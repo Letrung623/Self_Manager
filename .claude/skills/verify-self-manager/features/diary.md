@@ -26,7 +26,7 @@ background for about a minute, and whenever the user leaves the Diary page.
 Preconditions:
 
 - A **fresh** instance `a` (`verify.ps1 start`), doctor all `ok`, welcome dialog closed, Diary page open.
-- Run every diary step within 60 seconds of `start`, or bring the window in front with `verify.ps1 focus` and leave it there (see Gotchas). The whole recipe below takes about 35 seconds.
+- Run every diary step within 60 seconds of `start`, or bring the window in front with `verify.ps1 focus` and leave it there (see Gotchas). The recipe up to **Recover** fits in that time only when its clicks are batched in one `run-code` call.
 - `[data-id=man-thiet-lap-pin]` shows the heading `Đặt mã PIN Nhật ký`.
 
 - **Set the PIN.** Press 1 2 3 4 5 6 twice with `playwright-cli -s=a click '[data-id=man-thiet-lap-pin] >> role=button[name="1"]'` (one call per digit).
@@ -43,7 +43,7 @@ Preconditions:
   Result: `Sai mã PIN` shows; `verify.ps1 db "select kind, failures from pin_attempt"` returns `pin` with `failures: 1` (and `recovery` with `0`).
 - **Unlock.** Click `[data-id=phim-1]` through `[data-id=phim-6]`, then `[data-id=nut-mo-khoa]`.
   Result: `eval "document.querySelector('[data-id=o-viet-nhat-ky]').value"` returns `Hôm nay test verify`, and `pin_attempt` is back to `failures: 0`.
-- **Past page.** While the diary is unlocked, seed the precondition with the app's own command: `playwright-cli -s=a eval "window.__TAURI_INTERNALS__.invoke('diary_save',{input:{date:'<an earlier yyyy-mm-dd>',text:'Trang cũ'}})"`. The list is read when the diary opens, so lock and unlock once.
+- **Past page.** While the diary is unlocked, seed the precondition with the app's own command: `playwright-cli -s=a eval "window.__TAURI_INTERNALS__.invoke('diary_save',{input:{date:'<an earlier yyyy-mm-dd>',text:'Trang cũ'}})"`. This is a precondition only, the one exception to the proof standards in SKILL.md. The list is read when the diary opens, so lock and unlock once.
   Result: `[data-id=xem-lai-nay]` lists `dd/mm/yyyy · <thứ> Trang cũ`. Click that button, then `[data-id=nut-chinh-sua-ngay-cu]`, fill `[data-id=o-sua-ngay-cu]`, and click `[data-id=nut-luu-sua-cu]`.
   The page and the list `[data-id=xem-lai-cu]` show the new text, and `diary_entry` has two rows, both with `plain: 0`. `[data-id=trang-nhat-ky-cu-ve-hom-nay]` goes back to today.
 - **Leave locks.** Click `[data-id=menu-pomodoro]`, then `[data-id=menu-nhat-ky]`.
