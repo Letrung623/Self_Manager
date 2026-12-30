@@ -84,7 +84,8 @@ Vỏ **không** đổi theo độ rộng cửa sổ. Cửa sổ desktop hẹp (�
   (`#nut-ve-them`). Vì nhúng, các trang này phải chạy tốt ở bề rộng điện thoại (luật ≤ 900px).
 - Màn riêng của điện thoại dùng `BottomSheet` thay hộp thoại; trang desktop nhúng vẫn dùng
   `.o-bat-len` (z 60).
-- Toast điện thoại nằm trên thanh tab; khi nút tròn "Ghi chú mới" đang hiện thì nằm trên nút đó.
+- Toast điện thoại nằm trên thanh tab; khi nút tròn "Ghi chú mới" đang hiện thì nằm trên nút đó. Nó
+  không chặn chạm, trừ nút của nó: `showToast(msg, ms, { label, run })` thêm một nút (chỉ điện thoại vẽ), toast sau thay toast trước.
 
 **Khi thêm màn mới cho điện thoại:** nếu dùng thường xuyên → cân nhắc màn riêng trong `ui/src/mobile/`;
 nếu ít dùng → thêm vào `MORE_PAGES` (trang desktop nhúng) với `data-id="di-<tên>"`.
@@ -97,17 +98,22 @@ Kéo thả **luôn có đường thay thế** bằng chạm và bàn phím. Bả
 |---|---|---|
 | Ma trận desktop | HTML5 `draggable` trên `.the-viec`, `.manh-nhap`, `.dong-xong`; thả vào `.o-ma-tran` | Nút màu `.chuyen-o` (4 ô, có `title` "Chuyển sang …"): hiện khi ≤ 900px **hoặc** khi thẻ có focus bên trong (`:focus-within`) |
 | Thứ tự việc trong ô (và cột nhập nhanh) desktop | Kéo thẻ lên nửa trên / dưới thẻ cùng ô, vạch `.chen-tren` / `.chen-duoi` | `Alt+↑` / `Alt+↓` trên tên việc |
-| Thứ tự việc trong ô điện thoại | Giữ việc 0,4 giây rồi kéo, vạch `.chen-tren` / `.chen-duoi` | `Alt+↑` / `Alt+↓` trên tên việc |
+| Thứ tự việc trong ô điện thoại | Giữ việc 0,4 giây rồi kéo, các việc khác trượt ra chừa chỗ | `Alt+↑` / `Alt+↓` trên tên việc |
 | Thả vào Quan trọng / Không QT | — | Hỏi hạn chót qua hộp `#o-chon-han` ("Đưa vào ô") |
 | Khu đã xong desktop | Kéo lên ô | Nút "↩ Hoàn lại", bỏ tick |
 | Việc nhỏ Pomodoro | Kéo dòng `.dong-viec-nho` để sắp thứ tự | Nút ↑ ↓ `.len-xuong`: **chỉ hiện khi ≤ 900px** |
-| Ma trận điện thoại | Pointer events: giữ việc hoặc chip "chờ xếp" 0,4 giây rồi kéo; thả lên bảng đang mở hoặc lên tab ô (`data-drop-board`). Tới mép trái / phải thì sang bảng bên cạnh, gần mép trên / dưới thì trang tự cuộn. Bóng kéo `.bong-keo` theo ngón tay | Chạm chip → sheet "Xếp vào ô nào?"; nút ⋯ trên việc → sheet "Chuyển sang ô nào?" |
+| Ma trận điện thoại | Pointer events: giữ việc 0,4 giây rồi kéo, chip "chờ xếp" kéo được ngay; thả vào chỗ trống trong bảng đang mở, hoặc lên tab ô. Tới mép trái / phải hoặc dừng trên tab khác thì bảng đó mở ra, gần mép trên / dưới thì trang tự cuộn. Bóng kéo `.bong-keo` theo ngón tay | Chạm chip → sheet "Xếp vào ô nào?"; nút ⋯ trên việc → sheet "Chuyển sang ô nào?" |
 | Nhập TKB | Thả file/ảnh vào `.vung-tha-file` | Nút "Chọn file" / "Chọn ảnh" |
 
 Quy tắc khi làm kéo thả mới:
 - Desktop dùng HTML5 drag & drop như ma trận; điện thoại dùng pointer events + `setPointerCapture`
   như `TodayScreen` (HTML5 drag không chạy trên cảm ứng).
-- Điện thoại: giữ `HOLD_MS` rồi mới kéo, không dùng tay nắm; nhúc nhích quá `HOLD_SLOP_PX` là cuộn. Sau khi kéo/vuốt thì nuốt cú click kế tiếp trong 400ms
+- Điện thoại: giữ `HOLD_MS` rồi mới kéo, không dùng tay nắm; nhúc nhích quá `HOLD_SLOP_PX` là cuộn. Danh sách ngắn, cuộn được
+  ở chỗ khác (chip chờ xếp) thì kéo ngay, với `touch-action: none`.
+- Chỗ trống là chính dòng đang kéo, nằm trong danh sách ở vị trí sẽ thả (`withDragged`), nên `animate:flip` tự đẩy các dòng khác.
+  Vị trí tính từ chiều cao dòng (`slotAt` trong [`moveTask.ts`](../../ui/src/mobile/moveTask.ts)), không dò dòng dưới ngón tay:
+  dòng đang trượt sẽ làm thứ tự nhảy qua nhảy lại.
+- Sau khi kéo/vuốt thì nuốt cú click kế tiếp trong 400ms
   để không mở nhầm việc.
 - Phải có nút/lệnh làm cùng việc, đến được bằng Tab và bằng chạm. Ẩn tay nắm ⋮⋮ trên màn hẹp.
 - Vùng thả đang được nhắm: viền/khung nét đứt theo màu đích (mẫu `.tha-vao` trong `TodayScreen`).
@@ -146,6 +152,7 @@ Chuyển động ngắn, để chỉ hướng hoặc phản hồi. Nhịp chung 
 | Mở / đóng ghi chú trên điện thoại | Trang soạn vào từ phải; danh sách trở lại từ trái |
 | `BottomSheet` | Trượt lên; khi đóng trượt xuống tiếp từ chỗ ngón tay thả |
 | Giữ một việc trên điện thoại | Lắc nhẹ một lần (`.nhac-len`) và máy rung; viền đậm vẫn hiện khi tắt chuyển động |
+| Kéo một việc trên điện thoại | Các dòng trượt ra chừa chỗ (`animate:flip`); thả thì bóng kéo trượt vào chỗ trống (`out:glideTo`) |
 | Tick `.o-tick`, `.hop` | Dấu ✓ vẽ từ trái sang (`clip-path`) |
 | Chữ của việc đã xong | Gạch ngang chạy từ trái sang (`.gach-xong`). Việc ở ma trận đứng lại 0.28s (`seen`) rồi mới rời danh sách |
 | Thêm, xoá, đổi thứ tự (ma trận, nhập nhanh, việc nhỏ, ghi chú) | `animate:flip` + `rowIn` / `rowOut`; danh sách trên 40 dòng đổi ngay |

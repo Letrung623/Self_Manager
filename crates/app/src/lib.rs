@@ -371,6 +371,7 @@ pub fn run() {
             commands::task_create,
             commands::task_update,
             commands::task_move,
+            commands::task_keepInBoard,
             commands::task_reorder,
             commands::task_complete,
             commands::task_restore,

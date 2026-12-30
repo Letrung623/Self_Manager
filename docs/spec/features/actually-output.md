@@ -73,13 +73,23 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
   `tab-o-khong-qt`, `tab-o-nho`, nhãn ngắn "Không QT", "Nhờ người"). Vuốt ngang ≥ 50 px (và |dx| ≥ 1,5·|dy|)
   sang ô kế; ở ô cuối vuốt tiếp thì sang tab Pomodoro. Ô trống: "Ô này trống. Thêm việc ở Nhập nhanh nhé."
 - Nhập nhanh `[data-id=khoi-nhap-nhanh]` → toast "Đã thêm vào chờ xếp"; việc chờ hiện dạng chip
-  `cho-xep-<id>`. Chạm chip → sheet "Xếp vào ô nào?"; giữ chip rồi kéo thả lên ô/tab.
-- **Giữ để kéo** (việc trong ô và chip chờ xếp): giữ yên 0,4 giây → việc lắc nhẹ, máy rung nhẹ, từ đó kéo được. Nhúc nhích
-  ≥ 8 px trước lúc đó là cuộn hoặc vuốt như thường. Giữ rồi thả tại chỗ thì không mở gì.
+  `cho-xep-<id>`. Chạm chip → sheet "Xếp vào ô nào?"; kéo chip lên ô/tab.
+- **Kéo.** Chip chờ xếp: chạm và kéo là đi ngay (từ 8 px, mọi hướng), nên muốn cuộn trang thì vuốt ở chỗ khác. Việc trong ô:
+  giữ yên 0,4 giây → việc lắc nhẹ, máy rung nhẹ, từ đó kéo được; nhúc nhích ≥ 8 px trước lúc đó là cuộn hoặc vuốt như thường,
+  giữ rồi thả tại chỗ thì không mở gì.
+  - Việc đang kéo hiện ngay trong ô đang mở, ở đúng chỗ nó sẽ nằm (mờ, viền đứt), các việc khác trượt ra nhường chỗ. Kéo lên
+    xuống để chọn chỗ, với việc từ ô nào cũng vậy. Ngón tay ở trên tab hoặc phía trên danh sách = đầu ô.
   - Kéo sang mép trái / phải của ô đang mở → 0,25 giây sau chuyển sang ô bên cạnh; giữ ở mép thì cứ 0,7 giây qua thêm một ô.
+    Dừng trên tab của ô khác 0,25 giây cũng mở ô đó.
   - Kéo gần mép trên / dưới màn hình → trang tự cuộn, càng sát mép càng nhanh, nên danh sách chờ xếp dài vẫn kéo lên được.
-  - Thả trong ô cũ → đổi thứ tự. Thả ở ô khác → chuyển ô, xếp cuối. Quan trọng/Không QT chỉ mở sheet hỏi hạn khi việc
-    chưa có hạn, hoặc hạn còn ≤ 3 ngày. Thả ngoài các ô → không đổi gì, màn trở về ô cũ.
+  - Thả trong ô cũ → đổi thứ tự. Thả ở ô khác → chuyển ô, nằm đúng chỗ đã thả. Quan trọng/Không QT chỉ mở sheet hỏi hạn khi
+    việc chưa có hạn, hoặc hạn còn ≤ 3 ngày; trong lúc đó việc vẫn hiện ở chỗ đã thả, đóng sheet thì nó về chỗ cũ.
+    Thả ngoài các ô → không đổi gì, màn trở về ô cũ.
+  - Đang kéo thì thay đổi từ nơi khác (đồng bộ, AI) đợi thả xong mới hiện.
+- **Hủy đẩy sang Deadline.** Thả, lưu sheet chuyển ô hoặc đổi hạn trong chi tiết mà việc bị đẩy sang Deadline (≤ 3 ngày) →
+  toast "Còn dưới 3 ngày nên việc vào thẳng ô Deadline" có nút "Hủy" `[data-id=nut-thong-bao]` trong đúng 5 giây. Bấm → việc
+  ở lại ô đã chọn, giữ hạn và chỗ đã thả (BR-AO-14), toast "Đã giữ việc ở ô <tên>". Việc tự bị đẩy vì tới gần hạn thì không có
+  nút; desktop cũng không có.
 - Sheet chuyển ô `sheet-chuyen-o`: sửa được tên (`s-ten`), chọn ô (`s-o-<id>`), ngày `s-ngay`, giờ `s-gio`
   (mặc định 21:00). Kiểm bằng [`checkMove`](../../../ui/src/mobile/moveTask.ts): "Hãy nhập tên việc",
   "Ngày hoặc giờ không hợp lệ", "Ô này bắt buộc có hạn chót", "Hạn chót phải ở tương lai" (hạn cũ của
@@ -95,10 +105,10 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
 
 - **BR-AO-01 (gốc BR-01) Tự đẩy 3 ngày.** Việc chưa xong ở `important`/`minor` có `due_at − now ≤ 72 giờ`
   (`THREE_DAYS_MS`) chuyển sang `deadline`, ghi `auto_pushed_from` = ô cũ, xếp cuối ô Deadline.
-  `inbox`, `delegated` không bao giờ bị đẩy. Ví dụ hạn 22/12 21:00: 19/12 20:59 còn ở ô cũ, 19/12 21:00 bị đẩy.
+  `inbox`, `delegated` không bao giờ bị đẩy. Trừ việc người dùng đã giữ lại (BR-AO-14). Ví dụ hạn 22/12 21:00: 19/12 20:59 còn ở ô cũ, 19/12 21:00 bị đẩy.
 - **BR-AO-02 (gốc BR-02) Hạn chót bắt buộc.** Vào `important`/`minor` cần `due_at` (truyền vào, hoặc
   hạn cũ của việc) và `due_at > now`. Nếu lúc vào đã thoả BR-AO-01 thì việc vào thẳng `deadline`
-  (`auto_pushed_from` = ô đích). `deadline`/`delegated` không bắt buộc hạn; hạn cũ được giữ.
+  (`auto_pushed_from` = ô đích), kể cả khi trước đó việc đã được giữ lại. `deadline`/`delegated` không bắt buộc hạn; hạn cũ được giữ.
 - **BR-AO-03 (gốc BR-03) Quá hạn.** `overdue` = ô `deadline` ∧ chưa xong ∧ có hạn ∧ `now > due_at`
   (tính khi đọc, không lưu). Đúng lúc hạn thì chưa quá hạn, sau 1 ms là quá hạn. Việc ở
   `inbox`/`delegated`/`important`/`minor` không bao giờ quá hạn.
@@ -107,9 +117,11 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
   Việc đã xong không di chuyển được bằng `task_move` (phải dùng Hoàn lại).
 - **BR-AO-06 Hoàn lại.** Không chọn ô: về `completed_from`; nếu ô gốc là `important`/`minor` và hạn
   còn ≤ 72 giờ (kể cả đã qua) thì vào `deadline` với chip tự đẩy — nên có thể vào thẳng trạng thái Quá hạn.
+  Việc đang được giữ lại (BR-AO-14) mà hạn chưa qua thì về đúng ô cũ và vẫn được giữ.
   Chọn ô: kiểm như BR-AO-02 rồi chuyển như `task_move`.
 - **BR-AO-07 Sửa chi tiết.** Việc chưa xong ở `important`/`minor` không được xoá hạn; nếu **đổi** hạn
-  thì hạn mới phải ở tương lai. Sau khi lưu, luật tự đẩy và quá hạn chạy lại ngay.
+  thì hạn mới phải ở tương lai. Sau khi lưu, luật tự đẩy và quá hạn chạy lại ngay. Đổi hạn thì hết giữ lại (BR-AO-14);
+  sửa trường khác thì không.
 - **BR-AO-08 Xoá.** Xoá mềm (`deleted_at`). Hình phạt đã tạo vẫn giữ nguyên trạng thái.
 - **BR-AO-09 Mở link.** Chỉ mở link bắt đầu bằng `http://` hoặc `https://` (không phân biệt hoa thường),
   mở bằng trình duyệt hệ thống.
@@ -117,11 +129,17 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
   thưởng, phạt ≤ 300; người nhận ≤ 100. Trường tuỳ chọn để trống được lưu là `null`.
 - **BR-AO-11 Lúc chạy luật.** [`evaluate_rules`](../../../crates/core/src/tasks/mod.rs) chạy: khi mở core,
   mỗi 60 giây (vòng nền trong [lib.rs](../../../crates/app/src/lib.rs)), mỗi lần `task_list`,
-  `task_update`, `task_move`, `task_restore`, và sau mỗi lần merge sync / khôi phục sao lưu.
+  `task_update`, `task_move`, `task_keepInBoard`, `task_restore`, và sau mỗi lần merge sync / khôi phục sao lưu.
 - **BR-AO-12 Thứ tự.** Trong ô: theo `position` (chuỗi fractional index), mới thêm/chuyển vào thì xuống
   cuối. `task_reorder` đổi thứ tự trong cùng cột (cả cột nhập nhanh) và chỉ ghi `position`, nên không đụng hạn chót,
   ô hay chip tự đẩy, kể cả khi máy khác vừa sửa chúng. Hai việc trùng `position` (hai máy cùng thêm) thì cả cột được
   đánh số lại.
+- **BR-AO-14 Giữ lại ở ô.** `task_keepInBoard` đưa việc vừa bị đẩy từ `deadline` về ô nó bị đẩy đi (`auto_pushed_from`),
+  giữ nguyên hạn, và BR-AO-01 không đẩy nó nữa cho tới khi qua hạn; qua hạn thì vào `deadline`, quá hạn và phạt như thường.
+  Lưu bằng `auto_pushed_from` = chính ô đang đứng, nên đồng bộ được mà không thêm cột; `Task` trả về `auto_pushed_from: null`,
+  không có chip "tự đẩy". Chuyển ô hoặc đổi hạn thì hết giữ. App bản cũ trong nhóm máy không biết nghĩa này và sẽ đẩy việc
+  đi như trước. Chỉ nhận việc chưa xong, đang ở `deadline`, có `auto_pushed_from`, hạn ở tương lai. `after_id` vắng = cuối ô,
+  `null` = đầu ô; việc đứng trước không còn trong ô thì xếp cuối.
 - **BR-AO-13 (gốc UC-03) Danh sách xong** giữ vô thời hạn, phân trang 50, cursor là offset dạng chuỗi.
 
 ## Trạng thái & lỗi
@@ -136,6 +154,7 @@ Trạng thái suy ra từ cột: `inbox` → (ô) → xong (`completed_at`) → 
 | `invalid_target_quadrant` | VALIDATION | "Không thể chuyển việc về cột nhập nhanh" |
 | `task_already_completed` (move) | CONFLICT | "Việc đã xong, hãy dùng Hoàn lại để đưa về bảng" |
 | `task_already_completed` (complete) | CONFLICT | "Việc này đã được đánh dấu xong" |
+| `task_not_pushed` | CONFLICT | "Việc này không phải vừa bị đẩy sang ô Deadline" |
 | `cannot_complete_inbox` | CONFLICT | "Hãy xếp việc vào một ô trước khi đánh dấu xong" |
 | `after_task_not_found` | NOT_FOUND | "Không tìm thấy vị trí đích" |
 | `task_not_completed` | CONFLICT | "Việc này chưa hoàn thành" |
@@ -162,6 +181,7 @@ Bảng `task` (đồng bộ, có `versions` theo trường): `title`, `quadrant`
 | `task_create` | `{ title }` | `Task` ở `inbox` |
 | `task_update` | `{ id, patch: TaskPatch }` | `Task` |
 | `task_move` | `{ id, quadrant, due_at?, after_id? }` | `Task` (ô thực tế có thể là `deadline`) |
+| `task_keepInBoard` | `{ id, after_id? }` (vắng = cuối ô, null = đầu ô) | `Task` ở ô nó bị đẩy đi |
 | `task_reorder` | `{ id, after_id? }` (null = lên đầu) | `Task` |
 | `task_complete` | `{ id }` | `Task` |
 | `task_restore` | `{ id, quadrant?, due_at? }` | `Task` |
@@ -186,7 +206,8 @@ Event phát ra: `data_changed { areas: ["tasks"] }`, `penalty_created { penaltie
   `ac_04_auto_push_at_exactly_72h`, `ac_05_delegated_never_pushed_or_overdue`,
   `ac_06_overdue_one_second_after_due`, `ac_11_mandatory_due_and_details_persist`,
   `ac_12_delete_task_keeps_penalty`, `ac_13_complete_and_restore`, `ac_14_restore_after_due_is_overdue`,
-  `p_01_p_02_p_03` (link `javascript:` bị chặn). Sync: `ac_50_field_level_merge` trong
+  `a_kept_task_stays_in_its_board_until_it_is_due`, `a_new_due_date_ends_the_keep`, `only_an_open_pushed_task_can_be_kept`,
+  `p_01_p_02_p_03` (link `javascript:` bị chặn). Sync: `ac_50_field_level_merge`, `a_kept_task_stays_kept_on_the_other_device` trong
   [sync.rs](../../../crates/core/tests/sync.rs).
 - UI: [mobile.test.ts](../../../ui/src/tests/mobile.test.ts) — "Move sheet", "Swipe and drag on Actually
   Output"; [pages.test.ts](../../../ui/src/tests/pages.test.ts) — "Actually Output" (gồm xoá nhanh `nut-xoa-<id>`).

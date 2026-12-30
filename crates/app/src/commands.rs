@@ -12,7 +12,7 @@ use self_manager_core::penalties::Penalty;
 use self_manager_core::pomodoro::{SmallTaskList, SmallTaskPatch, Timer, TimerPart};
 use self_manager_core::roadmap::{Placement, RoadmapListResponse, RoadmapSaveResponse};
 use self_manager_core::service::CoreService;
-use self_manager_core::settings::{AppState, Settings, SettingsPatch, SyncStatus};
+use self_manager_core::settings::{deserialize_double_option, AppState, Settings, SettingsPatch, SyncStatus};
 use self_manager_core::theme::Device;
 use self_manager_core::tasks::{Quadrant, Task, TaskListResponse, TaskPatch};
 use self_manager_core::timetable::{
@@ -55,6 +55,14 @@ pub struct TaskMoveInput {
     pub due_at: Option<i64>,
     #[serde(default)]
     pub after_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskKeepInput {
+    pub id: String,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub after_id: Option<Option<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -252,6 +260,15 @@ pub async fn task_move(
         .svc
         .task_move(&input.id, input.quadrant, input.due_at, input.after_id.as_deref())
         .await
+}
+
+#[tauri::command]
+pub async fn task_keepInBoard(
+    state: State<'_, AppCoreState>,
+    input: TaskKeepInput,
+) -> Result<Task, AppError> {
+    let after = input.after_id.as_ref().map(Option::as_deref);
+    state.svc.task_keep_in_board(&input.id, after).await
 }
 
 #[tauri::command]
@@ -1378,6 +1395,13 @@ pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> 
             let inp: TaskMoveInput = parse_input(input, "quadrant")?;
             to_val(serde_json::to_value(
                 svc.task_move(&inp.id, inp.quadrant, inp.due_at, inp.after_id.as_deref())
+                    .await?,
+            ))
+        }
+        "task.keepInBoard" => {
+            let inp: TaskKeepInput = parse_input(input, "id")?;
+            to_val(serde_json::to_value(
+                svc.task_keep_in_board(&inp.id, inp.after_id.as_ref().map(Option::as_deref))
                     .await?,
             ))
         }

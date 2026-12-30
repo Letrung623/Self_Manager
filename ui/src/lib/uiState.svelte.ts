@@ -1,17 +1,29 @@
-export const toastState = $state({
+export type ToastAction = { label: string; run: () => void };
+
+/** Only the phone layout shows the action. */
+export const toastState = $state<{ visible: boolean; message: string; action: ToastAction | null }>({
   visible: false,
-  message: ''
+  message: '',
+  action: null
 });
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-export function showToast(msg: string, ms = 2600) {
+export function showToast(msg: string, ms = 2600, action: ToastAction | null = null) {
   toastState.message = msg;
+  toastState.action = action;
   toastState.visible = true;
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     toastState.visible = false;
   }, ms);
+}
+
+export function runToastAction() {
+  const { action } = toastState;
+  toastState.visible = false;
+  toastState.action = null;
+  action?.run();
 }
 
 export const confirmState = $state<{

@@ -11,10 +11,11 @@ driven without a phone.
 - `ph-add` quick-adds a task on Actually Output; it waits in the `chờ xếp` chip row.
 - `ph-move` taps a waiting chip, picks a board and a due date in the sheet `Xếp vào ô nào?`.
 - `ph-swipe` swipes the board left or right to the next or previous board; a left swipe on the last board opens Pomodoro.
-- `ph-drag` drags a waiting chip onto a board tab or the open board; Quan trọng and Không QT ask for a due date, Deadline and Nhờ người move at once.
+- `ph-drag` drags a waiting chip as soon as the finger moves (no hold) onto the open board or a tab. A tab under the finger opens its board after 0.25 s with the task already in the list, and moving up or down picks its place in the same drag. Quan trọng and Không QT ask for a due date when the task has none or one 3 days away or less; Deadline and Nhờ người move at once.
 - `ph-task` opens `Chi tiết việc` from a row (`mo-viec-<id>`), moves it with `⋯` (`nut-chuyen-<id>`), and restores a done one (`nut-da-xong`, `nut-hoan-<id>`).
-- `ph-hold` holds a task or a chip for 0.4 s (it gets `.nhac-len`), then drags it; the left or right side opens the next board, the top or bottom scrolls.
-- `ph-order` holds a row (`viec-<id>`) and drags it to reorder a board; `ph-delete` uses `s-xoa` in the move sheet or `nut-xoa-<id>` in the done list.
+- `ph-hold` holds a task in the matrix for 0.4 s (it gets `.nhac-len`), then drags it like a chip. The left or right side of the board opens the next board; near the top or bottom the page scrolls. Let go outside the board, the task goes back.
+- `ph-keep` offers `Hủy` (`[data-id=nut-thong-bao]`) for 5 s in the toast that says a task went to Deadline because it is due within 3 days. It keeps the task in the board the user chose. It appears after a drop, the move sheet and `Chi tiết việc`, not when a date just comes near.
+- `ph-order` holds a row (`viec-<id>`) and drags it to reorder a board; the other rows slide aside and the gap is the task's own dashed row (`.viec.dang-keo`); `ph-delete` uses `s-xoa` in the move sheet or `nut-xoa-<id>` in the done list.
 - `ph-swipe-tabs` swipes outside the board to change tab (the mouse works); `ph-pull` pulls a sheet down to close it and needs real touches: CDP `Input.dispatchTouchEvent`, not the mouse.
 - `ph-tabs` switches to Lịch, Ghi chú, Thêm and Pomodoro; `chip-dem-pomo` in the header opens Pomodoro, and `nut-ve-them` leaves a page opened from Thêm.
 - `ph-diary-auto` unlocks the diary on the sixth PIN digit, with no `Mở khóa` press.
@@ -49,9 +50,12 @@ Preconditions:
 - **Swipe.** With the mouse: `mouse.down` near the right edge of `[data-id=khu-ma-tran]`, move 250 px left in steps, `mouse.up` (in `playwright-cli run-code`). On a phone: `adb shell input swipe <x1> <y> <x2> <y> 250` in screen pixels (CSS px × `devicePixelRatio`).
   Read the area's box again before each swipe: its height changes with the board.
   Result: the selected `[data-id^=tab-o-]` moves one board to the right; a right swipe moves it back. No task opens.
-- **Drag.** Press, wait 550 ms without moving, then the same pointer moves from the centre of a `cho-xep-<id>` chip to the centre of `[data-id=tab-o-nho]` (phone: `input draganddrop … 1500`).
-  Result: during the move `[data-id=bong-keo]` shows the title; after the drop the task is `delegated` and the board shows Nhờ người.
-  Dropped on `tab-o-quan-trong` or `tab-o-khong-qt` instead, the sheet `Xếp vào ô nào?` opens with that board pressed and `21:00`; nothing moves until `s-luu`.
+- **Drag.** With real touches (CDP `Input.dispatchTouchEvent`), press a `cho-xep-<id>` chip and move it at once to the centre of `[data-id=tab-o-nho]` (phone: `input draganddrop … 1500`). For a row in the matrix, wait 550 ms before moving.
+  Result: during the move `[data-id=bong-keo]` shows the title. After a rest on the tab, `[data-id=ds-viec]` shows that board with the task in it. After the drop the task is `delegated`, with the toast `Đã xếp vào ô Nhờ người khác`.
+  Move down the list before letting go: the rows make room, and the place shown is the one stored (`select title from task where quadrant='…' order by position`). A drop on the tab itself lands first.
+  In Quan trọng or Không QT the sheet `Xếp vào ô nào?` opens with that board pressed and `21:00`; nothing is saved until `s-luu`. `s-huy` puts the task back where it was.
+- **Keep.** Drop a chip in Quan trọng, fill `[data-id=s-ngay]` with tomorrow, click `s-luu`, then `[data-id=nut-thong-bao]`, all in one `run-code`: the button is gone after 5 s.
+  Result: toast `Đã giữ việc ở ô Quan trọng`; the row has `quadrant` and `auto_pushed_from` both `important`, and shows no `↪ tự đẩy từ`. Without the click it is `deadline` with `auto_pushed_from: important`.
 - **Task row.** Under `tab-o-nho`, click `[data-id=mo-viec-<id>]`: `[data-id=sheet-chi-tiet-viec]` opens and Escape closes it. Click `[data-id=nut-chuyen-<id>]`, then `s-o-deadline` and `s-luu` (no date needed). Under `tab-o-deadline`, click `[data-id=nut-xong-<id>]`, `[data-id=nut-da-xong]`, then `[data-id=nut-hoan-<id>]`.
   Result: the row has `quadrant: "deadline"` and `completed_at: null` again.
 - **Edit.** Click `[data-id=mo-viec-<id>]`, fill `[data-id=ct-ghi-chu]` and click `[data-id=ct-luu]`. The sheet closes and the row has the note.
@@ -62,21 +66,21 @@ Preconditions:
 
 ## Gotchas
 
-- Gesture targets are found with `elementFromPoint`, so drive drags with real pointer moves (playwright mouse or adb), not `dispatchEvent`.
+- Drags are tracked by the pointer's position over the board and its tabs (`data-board`), so drive them with real pointer moves (touch, playwright mouse or adb), not `dispatchEvent`.
 - Read the phone database with `adb exec-out run-as … cat selfmanager.db` and the `-wal` file too; `adb shell` mangles binary output.
 - On a fresh phone shell the welcome is a sheet, `[data-id=sheet-chao-mung]`; close it with `[data-id=nut-bo-qua-chao]`.
 - The phone has its own look at Thêm → Cài đặt → `[data-id=cd-giao-dien-phone]` ([theme.md](./theme.md)).
 - `sm-mobile` stays in that instance's `localStorage`. Start a fresh instance for desktop checks afterwards.
 - Board tabs are `tab-o-deadline`, `tab-o-quan-trong`, `tab-o-khong-qt`, `tab-o-nho`. Unlike the bottom tabs they are `role=tab` inside a `role=tablist`, and "selected" means `aria-selected=true`. The sheet's board buttons are `s-o-…` with `aria-pressed`.
 - When picking a `cho-xep-<id>` chip by selector, scope it by its text: tasks left in the inbox from desktop steps also appear as chips, and the first `[data-id^=cho-xep-]` may be one of them.
-- A due date 3 days away or less goes to Deadline with a toast, as on the desktop. `s-loi` shows `Ô này bắt buộc có hạn chót` when Quan trọng or Không QT has no date.
+- A due date 3 days away or less goes to Deadline with a toast, as on the desktop; here the toast also offers `Hủy` (`ph-keep`). `s-loi` shows `Ô này bắt buộc có hạn chót` when Quan trọng or Không QT has no date.
 - After pairing, the other device's diary syncs in, so Thêm → Nhật ký can open on the lock screen even on a fresh instance.
 - Android-only parts are not reachable on the desktop: the native QR scanner (`[data-id=qr-quet-lai]` to scan again), scheduled Pomodoro notifications and the Keystore secret store. Prove them on the emulator or a phone.
 - Self-update (`ph-update`) on the emulator: serve a folder holding `android-latest.json` (`{version, apk_url, sha256}`) and a higher-version debug APK with `python -I -m http.server 8765 --bind 127.0.0.1`, run `adb reverse tcp:8765 tcp:8765`, and build the older APK with `$env:SM_UPDATE_MANIFEST_URL='http://127.0.0.1:8765/android-latest.json'; ./scripts/android.ps1 build -Version 0.1.0`. Use `127.0.0.1`, not `10.0.2.2`: Android 17 blocks apps from local-network addresses and the fetch times out. Only debug builds accept these http hosts.
 - Auto-update is off on a fresh install and asks nothing at first launch. Turning `cd-cong-tac-cap-nhat` on opens "Install unknown apps": Back without allowing → stays `off` with `cd-cap-nhat-loi`; allow → `app_meta.auto_update = on` and a check runs at once, but only on an unmetered network (Wi-Fi); otherwise `auto_update_last` stays unwritten. The result is in `app_meta.auto_update_last` (`installing 0.1.1`, `up to date (…)` or `error: …`); later checks run at app start and on return to the app, at most once per 24h (`auto_update_checked_at`); a check that could not fetch the manifest does not count.
 - Google Play Protect shows "App scan recommended" before installing a sideloaded update. Open "More details" → "Install without scanning"; do not send the APK to Google. Then `dumpsys package app.selfmanager.android | grep versionName` shows the new version.
 - The Move step's date `2027-01-15` lands in Deadline (with a toast) from 2027-01-12 on, because 3 days or less goes to Deadline. Pick a date at least 4 days ahead. `due_at` is in UTC; `1800021600000` is 15/01 21:00 in UTC+7.
-- A swipe needs at least 50 px, mostly sideways (horizontal ≥ 1.5 × vertical). A drag starts after a still hold of 0.4 s; moving 8 px earlier makes it a scroll. Held and let go opens nothing. Drive holds with CDP `Input.dispatchTouchEvent`, because only real touches can scroll the page.
+- A swipe needs at least 50 px, mostly sideways (horizontal ≥ 1.5 × vertical). In the matrix a drag starts after a still hold of 0.4 s; moving 8 px earlier makes it a scroll, and held and let go opens nothing. On a waiting chip 8 px starts the drag, so the page cannot be scrolled from a chip. Drive holds with CDP `Input.dispatchTouchEvent`, because only real touches can scroll the page.
 
 ## Widgets and background sync (Android)
 

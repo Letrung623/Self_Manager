@@ -3,7 +3,7 @@ use sqlx::{Sqlite, Transaction};
 use ts_rs::TS;
 
 use crate::db::{device_id, make_stamp, next_local_seq, stamp_map, update_stamp_map};
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppResult, ErrorCode};
 use crate::penalties::{self, Penalty, PenaltyKind};
 use crate::platform::Platform;
 use crate::settings::{self, deserialize_double_option};
@@ -133,9 +133,15 @@ fn compute_overdue(quadrant: Quadrant, completed_at: Option<i64>, due_at: Option
         && due_at.is_some_and(|d| now_ms > d)
 }
 
+/// The user refused the push to Deadline: `auto_pushed_from` then names the task's own board.
+fn is_kept(quadrant: &str, auto_pushed_from: Option<&str>) -> bool {
+    auto_pushed_from == Some(quadrant)
+}
+
 fn row_to_task(r: &TaskDbRow, now_ms: i64) -> Task {
     let quadrant = Quadrant::from_str(&r.2).unwrap_or(Quadrant::Inbox);
-    let auto_pushed_from = r.9.as_deref().and_then(Quadrant::from_str);
+    let auto_pushed_from =
+        r.9.as_deref().filter(|from| !is_kept(&r.2, Some(from))).and_then(Quadrant::from_str);
     let completed_from = r.12.as_deref().and_then(Quadrant::from_str);
     let overdue = compute_overdue(quadrant, r.11, r.3, now_ms);
     Task {
@@ -297,6 +303,7 @@ pub async fn update(
     let mut reward = row.6.clone();
     let mut penalty = row.7.clone();
     let mut delegate_name = row.8.clone();
+    let mut auto_pushed_from = row.9.clone();
     let mut changed_fields: Vec<&str> = Vec::new();
     let mut due_changed = false;
 
@@ -307,6 +314,10 @@ pub async fn update(
     if let Some(d) = patch.due_at {
         if d != due_at {
             due_changed = true;
+            if is_kept(&row.2, row.9.as_deref()) {
+                auto_pushed_from = None;
+                changed_fields.push("auto_pushed_from");
+            }
         }
         due_at = d;
         changed_fields.push("due_at");
@@ -358,7 +369,7 @@ pub async fn update(
     let new_versions = update_stamp_map(&row.15, &changed_fields, &stamp);
 
     sqlx::query(
-        "UPDATE task SET title = ?, due_at = ?, link = ?, note = ?, reward = ?, penalty = ?, delegate_name = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
+        "UPDATE task SET title = ?, due_at = ?, link = ?, note = ?, reward = ?, penalty = ?, delegate_name = ?, auto_pushed_from = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
     )
     .bind(&title)
     .bind(due_at)
@@ -367,6 +378,7 @@ pub async fn update(
     .bind(&reward)
     .bind(&penalty)
     .bind(&delegate_name)
+    .bind(&auto_pushed_from)
     .bind(now_ms)
     .bind(&dev_id)
     .bind(&new_versions)
@@ -464,6 +476,71 @@ pub async fn move_task(
     .bind(id)
     .execute(&mut **tx)
     .await?;
+
+    let new_penalties = evaluate_rules(tx, plat).await?;
+    let updated = fetch_task_row(tx, id).await?.unwrap();
+    Ok((row_to_task(&updated, now_ms), new_penalties))
+}
+
+/// Takes a task back out of Deadline, to the board it was pushed from, and holds it there until
+/// it is due. `after_id`: absent for the end of the board, `None` for the first place.
+pub async fn keep_in_board(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+    after_id: Option<Option<&str>>,
+    plat: &Platform,
+) -> AppResult<(Task, Vec<Penalty>)> {
+    let row = fetch_task_row(tx, id)
+        .await?
+        .ok_or_else(|| AppError::not_found("Không tìm thấy việc này", "task_not_found"))?;
+    if row.11.is_some() {
+        return Err(AppError::conflict(
+            "Việc đã xong, hãy dùng Hoàn lại để đưa về bảng",
+            "task_already_completed",
+        ));
+    }
+    let board = match (row.2.as_str(), &row.9) {
+        ("deadline", Some(from)) => from.clone(),
+        _ => {
+            return Err(AppError::conflict(
+                "Việc này không phải vừa bị đẩy sang ô Deadline",
+                "task_not_pushed",
+            ))
+        }
+    };
+    let now_ms = plat.clock.now_ms();
+    if row.3.is_none_or(|due| due <= now_ms) {
+        return Err(AppError::validation("Hạn chót phải ở tương lai", "due_in_past")
+            .with_field("due_at"));
+    }
+
+    let pos = append_position_in_quadrant(tx, &board).await?;
+    let dev_id = device_id(tx).await?;
+    let seq = next_local_seq(tx).await?;
+    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
+    let new_versions =
+        update_stamp_map(&row.15, &["quadrant", "auto_pushed_from", "position"], &stamp);
+    sqlx::query(
+        "UPDATE task SET quadrant = ?, auto_pushed_from = ?, position = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
+    )
+    .bind(&board)
+    .bind(&board)
+    .bind(&pos)
+    .bind(now_ms)
+    .bind(&dev_id)
+    .bind(&new_versions)
+    .bind(seq)
+    .bind(id)
+    .execute(&mut **tx)
+    .await?;
+
+    if let Some(after) = after_id {
+        match reorder(tx, id, after, plat).await {
+            // The task it stood behind has left the board since: the end of the board will do.
+            Err(e) if e.code == ErrorCode::NotFound => {}
+            placed => drop(placed?),
+        }
+    }
 
     let new_penalties = evaluate_rules(tx, plat).await?;
     let updated = fetch_task_row(tx, id).await?.unwrap();
@@ -604,8 +681,12 @@ pub async fn restore(
                 .and_then(Quadrant::from_str)
                 .unwrap_or_else(|| Quadrant::from_str(&row.2).unwrap_or(Quadrant::Deadline));
             let effective_due = due_at_opt.or(row.3);
+            let kept = is_kept(orig_q.as_str(), row.9.as_deref())
+                && effective_due == row.3
+                && effective_due.is_some_and(|d| d > now_ms);
 
             let (final_q, auto_pushed) = match orig_q {
+                _ if kept => (orig_q, Some(orig_q)),
                 Quadrant::Important | Quadrant::Minor => {
                     if let Some(d) = effective_due {
                         if d - now_ms <= THREE_DAYS_MS {
@@ -850,8 +931,8 @@ pub async fn evaluate_rules(
     let now_ms = plat.clock.now_ms();
     let dev_id = device_id(tx).await?;
 
-    let push_rows: Vec<(String, String, i64, String)> = sqlx::query_as(
-        "SELECT id, quadrant, due_at, versions FROM task
+    let push_rows: Vec<(String, String, i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, quadrant, due_at, versions, auto_pushed_from FROM task
          WHERE deleted_at IS NULL AND completed_at IS NULL
            AND quadrant IN ('important', 'minor')
            AND due_at IS NOT NULL",
@@ -859,8 +940,9 @@ pub async fn evaluate_rules(
     .fetch_all(&mut **tx)
     .await?;
 
-    for (tid, old_q, due_at, versions) in push_rows {
-        if due_at - now_ms <= THREE_DAYS_MS {
+    for (tid, old_q, due_at, versions, from) in push_rows {
+        let kept = is_kept(&old_q, from.as_deref()) && due_at > now_ms;
+        if !kept && due_at - now_ms <= THREE_DAYS_MS {
             let pos = append_position_in_quadrant(tx, "deadline").await?;
             let seq = next_local_seq(tx).await?;
             let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;

@@ -3,11 +3,12 @@
 A focus timer of work and rest rounds, four sessions a day, a separate prep timer, and a list
 of small tasks to tick off while it runs. Closing the window while the timer runs
 hides it to the tray and the timer keeps going; closing it while paused or idle does the same,
-or quits the app when `Chạy ngầm và tự mở cùng Windows` is off ([Reminders](./reminders.md)).
+or quits the app when `Chạy ngầm và tự mở cùng Windows` is off and no floating note is open ([Reminders](./reminders.md)).
 
 ## Sub-features
 
-- `pomo-add-small` adds a small task to the list.
+- `pomo-add-small` adds a small task to the list, with Enter or `[data-id=nut-them-viec-nho]`.
+- `pomo-delete-small` deletes one: `…` on its row, `[data-id=vn-xoa]`, then `Xóa` in `[data-id=o-xac-nhan]`.
 - `pomo-run` starts the timer, and the ring counts down.
 - `pomo-part` picks which timer `Chạy` runs: `Chuẩn bị` or `Làm + Nghỉ`; it asks first when a phase is in progress.
 - `pomo-pause` pauses the timer; `Chạy` resumes it.

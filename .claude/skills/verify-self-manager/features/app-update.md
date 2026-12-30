@@ -44,7 +44,7 @@ Preconditions:
 - **Later.** `playwright-cli -s=u reload` brings the notice back, as a new start does. Click `[data-id=nut-de-sau]`; it is gone at once.
 - **Settings.** Section `cd-cap-nhat` reads `Đang dùng bản 0.0.1.` and `Đã có bản <x.y.z>`, with `[data-id=cd-cai-ban-moi]`.
 - **Take the installer away.** Delete `<data folder>/updates/update-<x.y.z>.exe` and check that the folder is empty. From here `Cập nhật` cannot install anything. Do not turn the switch on again: that downloads it again. `Kiểm tra ngay` is not shown while a version is ready.
-- **Hold.** Start Pomodoro (`[data-id=nut-chay]`) and reload: no notice. In Settings click `[data-id=cd-cai-ban-moi]`.
+- **Hold.** Open `[data-id=menu-pomodoro]`, start the timer (`[data-id=nut-chay]`) and reload: no notice. In Settings click `[data-id=cd-cai-ban-moi]`.
   Result: toast `Pomodoro đang chạy. Bạn đợi hết giờ hoặc tạm dừng rồi cập nhật nhé.` Pause the timer and the notice shows.
 - **Missing file.** With the timer paused, click `[data-id=cd-cai-ban-moi]`.
   Result: toast `Không mở được bản cập nhật đã tải: …`, and the app stays open.

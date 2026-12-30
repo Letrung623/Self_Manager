@@ -3,7 +3,7 @@ use std::sync::Arc;
 use chrono::{FixedOffset, TimeZone};
 use serde_json::{json, Value};
 use self_manager_app_lib::commands::dispatch_json;
-use self_manager_core::platform::{FakeClock, Platform};
+use self_manager_core::platform::{Clock, FakeClock, Platform};
 use self_manager_core::service::CoreService;
 
 fn local_ms(y: i32, m: u32, d: u32, hh: u32, mm: u32, ss: u32) -> i64 {
@@ -857,4 +857,26 @@ async fn every_contract_command_is_dispatched() {
         let err = serde_json::to_value(&err).unwrap();
         assert_eq!(err["code"], "VALIDATION", "{name}: {err}");
     }
+}
+
+#[tokio::test]
+async fn keep_in_board_tells_an_absent_after_id_from_null() {
+    let (svc, clock, _c) = setup().await;
+    let call = async |name: &str, input: Value| dispatch_json(&svc, name, input).await.unwrap();
+    let mut ids = Vec::new();
+    for (title, days) in [("A", 10), ("X", 1)] {
+        let id = call("task.create", json!({ "title": title })).await["id"].clone();
+        let due = clock.now_ms() + days * 86_400_000;
+        call("task.move", json!({ "id": id, "quadrant": "important", "due_at": due })).await;
+        ids.push(id);
+    }
+    let order = async || {
+        let list = call("task.list", json!({})).await;
+        list["important"].as_array().unwrap().iter().map(|t| t["id"].clone()).collect::<Vec<_>>()
+    };
+    call("task.keepInBoard", json!({ "id": ids[1] })).await;
+    assert_eq!(order().await, [ids[0].clone(), ids[1].clone()]);
+    call("task.move", json!({ "id": ids[1], "quadrant": "important" })).await;
+    call("task.keepInBoard", json!({ "id": ids[1], "after_id": null })).await;
+    assert_eq!(order().await, [ids[1].clone(), ids[0].clone()]);
 }

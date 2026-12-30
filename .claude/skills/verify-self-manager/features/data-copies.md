@@ -1,6 +1,6 @@
 # Data copies (Windows)
 
-The app saves a copy of its data every hour and keeps the last three days. When it opens with
+The app saves a copy of its data every hour and keeps the three newest daily copies. When it opens with
 nothing in it although a copy exists, it offers that copy. A new user has no copy and is asked nothing.
 
 ## Sub-features
@@ -18,9 +18,9 @@ nothing in it although a copy exists, it offers that copy. A new user has no cop
 
 Preconditions: a fresh instance, welcome closed, three tasks added.
 
-- **Copy.** Stop the app by its pid and start the same exe with the same `SELF_MANAGER_TEST_DIR` and `WEBVIEW2_*` variables that `verify.ps1 start` sets.
+- **Copy.** `verify.ps1 stop`, then `verify.ps1 start -Data <data folder>` with the folder the first start printed as `data:`. It attaches the session again.
   Result: `<data folder>/.self-manager/data/selfmanager-<today>.db` exists.
-- **Offer.** Stop the app, delete `<data folder>/selfmanager.db*`, start it the same way and attach again.
+- **Offer.** `stop`, delete `selfmanager.db`, `-wal` and `-shm` in the data folder, then `start -Data <data folder>`.
   Result: the dialog names the time of the copy and `3 việc`. `Hủy` shows the welcome. Start again: the dialog is back.
 - **Restore.** Choose `Khôi phục`: the pid changes and `task` has three rows.
 - **Proof.** The dialog text and the `task` counts in `target/verify-evidence/data-copies/`.
@@ -28,7 +28,6 @@ Preconditions: a fresh instance, welcome closed, three tasks added.
 ## Gotchas
 
 - A fresh instance has no copy: an empty database is not copied, and the next look is an hour later or at the next start.
-- A restore starts a new process, so `verify.ps1 stop` and `doctor` no longer know its pid. Attach again with `playwright-cli attach --cdp=http://127.0.0.1:9222 --session=a`, and stop the new pid yourself.
-- An app started by hand is unknown to `verify.ps1 stop` as well: note each pid and stop it yourself before `stop`.
+- A restore starts a new process, so `verify.ps1 stop` and `doctor` no longer know its pid. Attach again with `playwright-cli attach --cdp=http://127.0.0.1:9222 --session=a`, and stop the new pid yourself (check that its path is this repo's debug exe) before `verify.ps1 stop`.
 - `✕` and Escape decline the offer like `Hủy`.
 - The click on `Khôi phục` may not return, because the page goes away.

@@ -192,6 +192,20 @@ impl CoreService {
         Ok(res)
     }
 
+    pub async fn task_keep_in_board(
+        &self,
+        id: &str,
+        after_id: Option<Option<&str>>,
+    ) -> AppResult<Task> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let (res, new_penalties) = tasks::keep_in_board(&mut tx, id, after_id, &self.plat).await?;
+        tx.commit().await?;
+        self.emit_penalties(&new_penalties);
+        self.emit_data_changed(&["tasks"]);
+        Ok(res)
+    }
+
     pub async fn task_reorder(&self, id: &str, after_id: Option<&str>) -> AppResult<Task> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
