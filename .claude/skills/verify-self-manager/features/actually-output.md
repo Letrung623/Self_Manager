@@ -13,7 +13,7 @@ tasks. Tasks moved into Quan trọng or Không quan trọng lắm must get a due
 - `ao-detail` opens a task's detail dialog `Chi tiết việc` by clicking its title.
 - `ao-note-hover` shows a matrix task's note in a tooltip while the pointer rests on its card.
 - `ao-restore` returns a done task to the quadrant it came from with `↩ Hoàn lại`; one from Quan trọng or Không quan trọng lắm that is due within 72 hours goes to Deadline.
-- `ao-order` reorders the inbox or a quadrant by drag, or with Alt+↑ / Alt+↓ on a focused title.
+- `ao-order` reorders the inbox or a quadrant by drag (rows slide aside, also with Windows animations off; a drop in another quadrant lands in the gap shown; Escape cancels), or with Alt+↑ / Alt+↓ on a focused title.
 - `ao-move-direct` drags into Deadline or Nhờ người khác, which move at once with no due-date dialog.
 - `ao-delete` deletes a task from its card, its done row or its detail dialog, after a confirm.
 

@@ -5,7 +5,10 @@
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Settings, SmallTask, SmallTaskList, Timer, TimerPart } from '../lib/types';
   import { flip } from 'svelte/animate';
-  import { fadeOut, rowIn, rowMs, rowOut } from '../lib/motion';
+  import { fadeOut, rowIn, rowOut } from '../lib/motion';
+  import { placeAt } from '../lib/reorder';
+  import { RowDrag, type Spot } from '../lib/rowDrag.svelte';
+  import DragCard from '../components/DragCard.svelte';
 
   let {
     onTimerUpdated
@@ -63,7 +66,8 @@
 
   let newSmallTitle = $state('');
   let displayRemainingMs = $state(25 * 60_000);
-  let dragItemId = $state<string | null>(null);
+  const drag = new RowDrag<SmallTask>({ drop: onDrop });
+  const rows = $derived(drag.rows('small', list.items));
 
   let optOpen = $state(false);
   let optTask = $state<SmallTask | null>(null);
@@ -81,7 +85,7 @@
         api.timerGet(),
         api.settingsGet()
       ]);
-      list = stList;
+      if (!drag.holdsBack(reload)) list = stList;
       timer = tm;
       settings = s;
       // A change from another device must not overwrite what is being typed.
@@ -277,15 +281,9 @@
     }
   }
 
-  async function onDropRow(targetIdx: number) {
-    if (!dragItemId) return;
-    const item = list.items.find((x) => x.id === dragItemId);
-    dragItemId = null;
-    if (!item) return;
-    const oldIdx = list.items.findIndex((x) => x.id === item.id);
-    if (oldIdx === targetIdx) return;
-    const remaining = list.items.filter((x) => x.id !== item.id);
-    const afterId = targetIdx === 0 ? null : remaining[targetIdx - 1].id;
+  async function onDrop(item: SmallTask, at: Spot) {
+    const afterId = placeAt(list.items.map((x) => x.id), item.id, at.slot);
+    if (afterId === undefined) return;
     try {
       list = await api.smallTaskReorder(item.id, afterId);
     } catch (e) {
@@ -347,7 +345,7 @@
   const allDoneToday = $derived(list.total > 0 && list.done === list.total);
 </script>
 
-<section data-page data-id="trang-pomodoro" data-feature="pomodoro">
+<section data-page data-id="trang-pomodoro" data-feature="pomodoro" use:drag.root>
   <div class="trang">
     <div class="tieu-de-trang" data-id="pomo-tieu-de" data-feature="pomodoro">
       <div>
@@ -542,7 +540,7 @@
       </div>
     </section>
 
-    <section class="the" data-id="danh-sach-viec-nho" data-feature="pomodoro">
+    <section class="the" data-id="danh-sach-viec-nho" data-feature="pomodoro" data-drop="small">
       <div class="the-tieu-de">
         <h2>Việc nhỏ hôm nay</h2>
         <button
@@ -564,18 +562,18 @@
       </div>
       <p class="nho an-dt" style="margin-bottom:4px">Kéo ⋮⋮ để sắp thứ tự. Chế độ Liền mạch chạy từ trên xuống.</p>
 
-      {#each list.items as st, idx (st.id)}
+      <div class="cac-dong" data-rows>
+      {#each rows as st, idx (st.id)}
         <div
           class="dong-viec-nho"
           class:da-xong={st.done}
           class:dang-lam={st.id === list.current_id}
           role="group"
-          draggable="true"
+          class:dang-keo={drag.lifted(st.id)}
           data-id={st.id}
-          ondragstart={() => (dragItemId = st.id)}
-          ondragover={(e) => e.preventDefault()}
-          ondrop={() => onDropRow(idx)}
-          animate:flip={{ duration: rowMs(list.items.length) }}
+          data-row={st.id}
+          use:drag.row={{ item: st, from: 'small' }}
+          animate:flip={{ duration: drag.slideMs(rows.length) }}
           in:rowIn={list.items.length}
           out:rowOut={list.items.length}
         >
@@ -607,6 +605,7 @@
           <button class="nut-icon" onclick={() => openOptions(st)}>…</button>
         </div>
       {/each}
+      </div>
 
       {#if list.items.length === 0}
         <p class="nho o-rong" style="padding:12px 0">Chưa có việc nhỏ nào hôm nay. Hãy thêm việc đầu tiên ở trên.</p>
@@ -614,6 +613,8 @@
     </section>
   </div>
 </section>
+
+<DragCard {drag} />
 
 {#if optOpen && optTask}
   <div class="o-bat-len" out:fadeOut data-id="o-viec-nho">

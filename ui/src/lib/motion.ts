@@ -13,6 +13,9 @@ const ROWS_MAX = 40;
 
 export const still = () => prefersReducedMotion.current;
 
+/** For a list moved by the user's own drag: it slides even where animations are turned off, or the gap would just jump. */
+export const dragMs = (rows: number) => (rows > ROWS_MAX ? 0 : NORMAL_MS);
+
 export const rowMs = (rows: number) => (still() || rows > ROWS_MAX ? 0 : NORMAL_MS);
 
 const shift = (ms: number, css: (t: number, u: number) => string): TransitionConfig => ({
@@ -43,13 +46,16 @@ export const rowOut = (_: Element, rows: number): TransitionConfig => ({
   duration: rowMs(rows) && FAST_MS
 });
 
-/** Carries what was lifted into the place it was dropped in. `target` is asked once the page has settled. */
-export const glideTo = (node: HTMLElement, target: (node: HTMLElement) => { x: number; y: number } | null) => () => {
+type Landing = { to: (node: HTMLElement) => { x: number; y: number } | null; always?: boolean };
+
+/** Carries what was lifted into the place it was dropped in. `to` is asked once the page has settled. */
+export const glideTo = (node: HTMLElement, { to, always = false }: Landing) => () => {
   const from = node.getBoundingClientRect();
-  const to = target(node);
-  const dx = to ? to.x - from.left - from.width / 2 : 0;
-  const dy = to ? to.y - from.top - from.height / 2 : 0;
-  return shift(NORMAL_MS, (t, u) => `opacity: ${Math.min(1, t * 2)}; translate: ${u * dx}px ${u * dy}px`);
+  const end = to(node);
+  const dx = end ? end.x - from.left - from.width / 2 : 0;
+  const dy = end ? end.y - from.top - from.height / 2 : 0;
+  const glide = shift(NORMAL_MS, (t, u) => `opacity: ${Math.min(1, t * 2)}; translate: ${u * dx}px ${u * dy}px`);
+  return always ? { ...glide, duration: NORMAL_MS } : glide;
 };
 
 /** Moves the mark behind the chosen item (its `::after`) over from the item chosen before. */

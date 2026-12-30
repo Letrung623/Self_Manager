@@ -15,10 +15,12 @@
     toLocalInputTime
   } from '../lib/format';
   import { closeOrAsk, dismissOutside } from '../lib/dismiss';
-  import { isBelowMiddle, placeAfter, placeStep } from '../lib/reorder';
+  import { placeAt, placeStep } from '../lib/reorder';
+  import { RowDrag, type Spot } from '../lib/rowDrag.svelte';
+  import DragCard from '../components/DragCard.svelte';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Penalty, Quadrant, Task, TaskListResponse } from '../lib/types';
-  import { fadeOut, rowIn, rowMs, rowOut, seen } from '../lib/motion';
+  import { fadeOut, rowIn, rowOut, seen } from '../lib/motion';
 
   let {
     onPenaltyChange
@@ -41,9 +43,6 @@
   let quickTitle = $state('');
   let doneExpanded = $state(false);
   let nowMs = $state(Date.now());
-  let draggingTaskId = $state<string | null>(null);
-  let draggingFromDone = $state(false);
-  let dropAt = $state<{ id: string; below: boolean } | null>(null);
   let finishing = $state<string | null>(null);
 
   let dueDialogOpen = $state(false);
@@ -53,6 +52,9 @@
   let dueDialogDate = $state('');
   let dueDialogTime = $state('21:00');
   let dueDialogError = $state('');
+  let dueDialogAfter: string | null | undefined;
+  /** Lets go of a dropped task, which waits in its new place until the dialog is answered. */
+  let dueDone = () => {};
 
   let detailOpen = $state(false);
   let detailTask = $state<Task | null>(null);
@@ -69,7 +71,22 @@
   let penaltyModalOpen = $state(false);
   let penaltyModalItems = $state<Penalty[]>([]);
 
+  type Board = Exclude<Quadrant, 'inbox'>;
+  const BOARDS: { key: Board; id: string; cls: string; title: string; hint: string }[] = [
+    { key: 'deadline', id: 'o-deadline', cls: 'mt-deadline', title: 'Deadline', hint: 'Kéo việc vào đây' },
+    { key: 'important', id: 'o-quan-trong', cls: 'mt-quan-trong', title: 'Quan trọng', hint: 'Kéo vào đây · sẽ hỏi hạn chót' },
+    { key: 'minor', id: 'o-khong-qt', cls: 'mt-khong-qt', title: 'Không quan trọng lắm', hint: 'Kéo vào đây · sẽ hỏi hạn chót' },
+    { key: 'delegated', id: 'o-nho', cls: 'mt-nho', title: 'Nhờ người khác', hint: 'Kéo việc vào đây' }
+  ];
+
+  const drag = new RowDrag<Task>({
+    accepts: (list, from) => list !== 'inbox' || from === 'inbox',
+    drop: onDrop
+  });
+  const inbox = $derived(drag.rows('inbox', data.inbox));
+
   export async function reload() {
+    if (drag.holdsBack(reload)) return;
     try {
       const res = await api.taskList();
       data = res;
@@ -135,8 +152,9 @@
 
   async function moveTaskTo(
     task: Task,
-    target: Exclude<Quadrant, 'inbox'>,
-    fromDone = false
+    target: Board,
+    fromDone = false,
+    after?: string | null
   ) {
     if (target === 'important' || target === 'minor') {
       dueDialogTask = task;
@@ -146,7 +164,9 @@
       dueDialogTime = toLocalInputTime(task.due_at) || '21:00';
       dueDialogError = '';
       dueOpened = dueForm();
+      dueDialogAfter = after;
       dueDialogOpen = true;
+      await new Promise<void>((done) => (dueDone = done));
       return;
     }
     try {
@@ -157,6 +177,7 @@
         showToast('Còn dưới 3 ngày nên việc vào thẳng ô Deadline');
       } else {
         showToast(`Đã chuyển sang ô ${quadrantLabel(target)}`);
+        await putAfter(task, after);
       }
       await reload();
     } catch (e) {
@@ -168,7 +189,11 @@
   const detailForm = () => JSON.stringify([dtTitle, dtDate, dtTime, dtLink, dtNote, dtReward, dtPenalty, dtDelegate]);
   let dueOpened = '';
   let detailOpened = '';
-  const closeDue = () => closeOrAsk(dueForm() !== dueOpened, () => (dueDialogOpen = false));
+  const closeDue = () => closeOrAsk(dueForm() !== dueOpened, cancelDue);
+  function cancelDue() {
+    dueDialogOpen = false;
+    dueDone();
+  }
   const closeDetail = () => closeOrAsk(detailForm() !== detailOpened, () => (detailOpen = false));
 
   async function confirmDueDialog() {
@@ -191,8 +216,10 @@
         showToast('Còn dưới 3 ngày nên việc vào thẳng ô Deadline');
       } else {
         showToast(`Đã chuyển sang ô ${quadrantLabel(res.quadrant)}`);
+        await putAfter(dueDialogTask, dueDialogAfter);
       }
       await reload();
+      dueDone();
     } catch (e) {
       dueDialogError = errorMessage(e);
     }
@@ -302,74 +329,26 @@
     }
   }
 
-  function onDragStart(e: DragEvent, task: Task, fromDone = false) {
-    draggingTaskId = task.id;
-    draggingFromDone = fromDone;
-    e.dataTransfer?.setData('text/plain', task.id);
+  async function onDrop(task: Task, at: Spot, from: string) {
+    const target = at.list as Quadrant;
+    const ids = data[target].map((t) => t.id);
+    if (from === target) await reorder(task, placeAt(ids, task.id, at.slot));
+    else await moveTaskTo(task, target as Board, from === 'done', at.slot < ids.length ? placeAt(ids, task.id, at.slot) : undefined);
   }
 
-  async function onDropQuadrant(e: DragEvent, target: Exclude<Quadrant, 'inbox'>) {
-    e.preventDefault();
-    const id = draggingTaskId || e.dataTransfer?.getData('text/plain');
-    if (!id) return;
-    const all = [
-      ...data.inbox,
-      ...data.deadline,
-      ...data.important,
-      ...data.minor,
-      ...data.delegated,
-      ...data.done
-    ];
-    const task = all.find((t) => t.id === id);
-    const fromDone = draggingFromDone;
-    draggingTaskId = null;
-    draggingFromDone = false;
-    const at = dropAt;
-    dropAt = null;
-    if (!task) return;
-    if (!fromDone && task.quadrant === target) {
-      await dropInOrder(data[target], task, at);
-      return;
+  /** A moved task joins the end of its board; this takes it to the place it was dropped in. */
+  async function putAfter(task: Task, after: string | null | undefined) {
+    if (after === undefined) return;
+    try {
+      await api.taskReorder(task.id, after);
+    } catch (e) {
+      showToast(errorMessage(e));
     }
-    await moveTaskTo(task, target, fromDone);
-  }
-
-  function onDragEnd() {
-    draggingTaskId = null;
-    draggingFromDone = false;
-    dropAt = null;
-  }
-
-  function onDragOverRow(e: DragEvent, rows: Task[], over: Task) {
-    e.preventDefault();
-    const sameColumn = !draggingFromDone && rows.some((t) => t.id === draggingTaskId);
-    if (!sameColumn || over.id === draggingTaskId) {
-      dropAt = null;
-      return;
-    }
-    const below = isBelowMiddle(e.currentTarget as Element, e.clientY);
-    if (dropAt?.id !== over.id || dropAt.below !== below) dropAt = { id: over.id, below };
-  }
-
-  async function onDropInbox(e: DragEvent) {
-    e.preventDefault();
-    const task = draggingFromDone ? undefined : data.inbox.find((t) => t.id === draggingTaskId);
-    const at = dropAt;
-    onDragEnd();
-    if (task) await dropInOrder(data.inbox, task, at);
-  }
-
-  async function dropInOrder(rows: Task[], task: Task, at: { id: string; below: boolean } | null) {
-    if (at) await reorder(task, placeAfter(rows.map((t) => t.id), task.id, at.id, at.below));
   }
 
   async function reorder(task: Task, afterId: string | null | undefined) {
     if (afterId === undefined) return;
-    try {
-      await api.taskReorder(task.id, afterId);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    await putAfter(task, afterId);
     await reload();
   }
 
@@ -391,7 +370,7 @@
   const extraPenaltyCount = $derived(Math.max(0, data.pending_penalties.length - 1));
 </script>
 
-<section data-page data-id="trang-actually-output" data-feature="actually-output">
+<section data-page data-id="trang-actually-output" data-feature="actually-output" use:drag.root>
   <div class="trang">
     <div class="tieu-de-trang" data-id="ao-tieu-de" data-feature="actually-output">
       <div>
@@ -428,45 +407,38 @@
 
     <div class="ao-bo-cuc">
       <div class="ma-tran" data-id="ma-tran" data-feature="actually-output">
-        {#each [
-          { key: 'deadline', id: 'o-deadline', cls: 'mt-deadline', title: 'Deadline', hint: 'Kéo việc vào đây', tasks: data.deadline },
-          { key: 'important', id: 'o-quan-trong', cls: 'mt-quan-trong', title: 'Quan trọng', hint: 'Kéo vào đây · sẽ hỏi hạn chót', tasks: data.important },
-          { key: 'minor', id: 'o-khong-qt', cls: 'mt-khong-qt', title: 'Không quan trọng lắm', hint: 'Kéo vào đây · sẽ hỏi hạn chót', tasks: data.minor },
-          { key: 'delegated', id: 'o-nho', cls: 'mt-nho', title: 'Nhờ người khác', hint: 'Kéo việc vào đây', tasks: data.delegated }
-        ] as quad}
+        {#each BOARDS as quad (quad.key)}
+          {@const tasks = drag.rows(quad.key, data[quad.key])}
           <div
             class="o-ma-tran {quad.cls}"
             role="region"
             aria-label={quad.title}
             data-id={quad.id}
             data-feature="actually-output"
-            ondragover={(e) => e.preventDefault()}
-            ondrop={(e) => onDropQuadrant(e, quad.key as Exclude<Quadrant, 'inbox'>)}
+            data-drop={quad.key}
+            class:tha-vao={drag.over(quad.key)}
           >
             <div class="o-ma-tran-dau">
               <span class="vach"></span>
               <h3>{quad.title}</h3>
-              <span class="dem">{quad.tasks.length}</span>
+              <span class="dem">{tasks.length}</span>
             </div>
 
-            {#each quad.tasks as task (task.id)}
+            <div class="cac-viec" data-rows>
+            {#each tasks as task (task.id)}
               <div
                 class="the-viec"
                 class:qua-han={task.overdue}
                 class:vua-xong={finishing === task.id}
-                class:dang-keo={draggingTaskId === task.id}
-                class:chen-tren={dropAt?.id === task.id && !dropAt.below}
-                class:chen-duoi={dropAt?.id === task.id && dropAt.below}
-                draggable="true"
+                class:dang-keo={drag.lifted(task.id)}
+                data-row={task.id}
+                use:drag.row={{ item: task, from: quad.key }}
                 role="group"
                 data-id={task.id}
                 aria-describedby={task.note ? `ghi-chu-${task.id}` : undefined}
-                ondragstart={(e) => onDragStart(e, task, false)}
-                ondragend={onDragEnd}
-                ondragover={(e) => onDragOverRow(e, quad.tasks, task)}
-                animate:flip={{ duration: rowMs(quad.tasks.length) }}
-                in:rowIn={quad.tasks.length}
-                out:rowOut={quad.tasks.length}
+                animate:flip={{ duration: drag.slideMs(tasks.length) }}
+                in:rowIn={tasks.length}
+                out:rowOut={tasks.length}
               >
                 <span class="tay-nam" title="Kéo để đổi thứ tự hoặc đổi ô">⋮⋮</span>
                 <input
@@ -479,7 +451,7 @@
                   <button
                     class="ten-viec"
                     aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                    onkeydown={(e) => onTitleKey(e, quad.tasks, task)}
+                    onkeydown={(e) => onTitleKey(e, tasks, task)}
                     onclick={() => openDetail(task)}
                   ><span class="gach-xong">{task.title}</span></button>
                   <div class="phu">
@@ -530,6 +502,7 @@
                 {/if}
               </div>
             {/each}
+            </div>
 
             <div class="goi-y-tha">{quad.hint}</div>
           </div>
@@ -537,7 +510,7 @@
       </div>
 
       <aside class="cot-nhap" data-id="cot-nhap-nhanh" data-feature="actually-output">
-        <div class="the">
+        <div class="the" data-drop="inbox">
           <h3>Nhập nhanh</h3>
           <p class="nho" style="margin:2px 0 12px">Gõ tên việc, rồi kéo vào ô phù hợp.</p>
           <div class="hang" style="flex-wrap:nowrap">
@@ -561,24 +534,19 @@
             class="danh-sach-manh"
             role="list"
             aria-label="Việc chờ xếp ô"
-            ondragover={(e) => e.preventDefault()}
-            ondrop={onDropInbox}
+            data-rows
           >
-            {#each data.inbox as item (item.id)}
+            {#each inbox as item (item.id)}
               <div
                 class="manh-nhap"
-                class:dang-keo={draggingTaskId === item.id}
-                class:chen-tren={dropAt?.id === item.id && !dropAt.below}
-                class:chen-duoi={dropAt?.id === item.id && dropAt.below}
-                draggable="true"
+                class:dang-keo={drag.lifted(item.id)}
+                data-row={item.id}
+                use:drag.row={{ item: item, from: 'inbox' }}
                 role="group"
                 data-id={item.id}
-                ondragstart={(e) => onDragStart(e, item, false)}
-                ondragend={onDragEnd}
-                ondragover={(e) => onDragOverRow(e, data.inbox, item)}
-                animate:flip={{ duration: rowMs(data.inbox.length) }}
-                in:rowIn={data.inbox.length}
-                out:rowOut={data.inbox.length}
+                animate:flip={{ duration: drag.slideMs(inbox.length) }}
+                in:rowIn={inbox.length}
+                out:rowOut={inbox.length}
               >
                 <span class="tay-nam" title="Kéo để đổi thứ tự hoặc đổi ô">⋮⋮</span>
                 <div style="flex:1;min-width:0">
@@ -625,11 +593,11 @@
           {#each data.done as task (task.id)}
             <div
               class="dong-xong"
-              draggable="true"
+              class:dang-keo={drag.lifted(task.id)}
               role="group"
               data-id={task.id}
-              ondragstart={(e) => onDragStart(e, task, true)}
-              ondragend={onDragEnd}
+              data-row={task.id}
+              use:drag.row={{ item: task, from: 'done' }}
             >
               <input
                 type="checkbox"
@@ -662,6 +630,8 @@
   </div>
 </section>
 
+<DragCard {drag} />
+
 {#if dueDialogOpen}
   <div class="o-bat-len" out:fadeOut data-id="o-chon-han" role="presentation" use:dismissOutside={closeDue}>
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chon-han-tieu-de">
@@ -688,7 +658,7 @@
         {/if}
       </div>
       <div class="o-bat-len-cuoi">
-        <button class="nut-phu" data-id="o-chon-han-huy" onclick={() => (dueDialogOpen = false)}>Hủy</button>
+        <button class="nut-phu" data-id="o-chon-han-huy" onclick={cancelDue}>Hủy</button>
         <button class="nut" data-id="o-chon-han-xong" onclick={confirmDueDialog}>Đưa vào ô</button>
       </div>
     </div>
@@ -830,25 +800,17 @@
   .manh-nhap {
     position: relative;
   }
-  .dang-keo {
-    opacity: 0.4;
+  .cac-viec {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
   }
-  .chen-tren::before,
-  .chen-duoi::after {
-    content: '';
-    position: absolute;
-    left: 4px;
-    right: 4px;
-    height: 3px;
-    border-radius: 99px;
-    background: var(--chu);
-    pointer-events: none;
+  .cac-viec:empty {
+    display: none;
   }
-  .chen-tren::before {
-    top: -7px;
-  }
-  .chen-duoi::after {
-    bottom: -7px;
+  .o-ma-tran.tha-vao {
+    outline: 3px solid var(--chu);
+    outline-offset: 2px;
   }
   .ghi-chu-noi {
     position: absolute;

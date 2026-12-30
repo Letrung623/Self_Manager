@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { placeAfter, placeStep } from '../lib/reorder';
+import { placeAt, placeStep } from '../lib/reorder';
 import { swipeRoute } from '../mobile/route';
 
 describe('Place of a dragged row', () => {
   const ids = ['a', 'b', 'c'];
-  it('follows the half of the row it is dropped on', () => {
-    expect(placeAfter(ids, 'a', 'b', true)).toBe('b');
-    expect(placeAfter(ids, 'a', 'c', false)).toBe('b');
-    expect(placeAfter(ids, 'c', 'a', false)).toBeNull();
-    expect(placeAfter(ids, 'c', 'a', true)).toBe('a');
+  it('is the row above the slot, or null at the top', () => {
+    expect(placeAt(ids, 'a', 1)).toBe('b');
+    expect(placeAt(ids, 'a', 2)).toBe('c');
+    expect(placeAt(ids, 'c', 0)).toBeNull();
+    expect(placeAt(ids, 'c', 1)).toBe('a');
+    expect(placeAt(ids, 'new', 3)).toBe('c');
   });
   it('is undefined when nothing changes', () => {
-    expect(placeAfter(ids, 'a', 'b', false)).toBeUndefined();
-    expect(placeAfter(ids, 'b', 'a', true)).toBeUndefined();
-    expect(placeAfter(ids, 'b', 'b', true)).toBeUndefined();
+    expect(placeAt(ids, 'b', 1)).toBeUndefined();
     expect(placeStep(ids, 'a', -1)).toBeUndefined();
     expect(placeStep(ids, 'c', 1)).toBeUndefined();
   });

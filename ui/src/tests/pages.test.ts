@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../App.svelte';
 import AiSettings from '../components/AiSettings.svelte';
 import LocalAiSettings from '../components/LocalAiSettings.svelte';
@@ -16,6 +16,7 @@ import { appError, fakeCore } from './fakeCore';
 afterEach(() => {
   cleanup();
   setApiTransport(null);
+  vi.restoreAllMocks();
 });
 
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
@@ -197,6 +198,39 @@ describe('Typing the next task while one is being saved', () => {
   }
 });
 
+const ROW_PX = 40;
+const page = () => document.querySelector<HTMLElement>('[data-page]')!;
+const targets = () => [...document.querySelectorAll<HTMLElement>('[data-drop]')];
+const rowsOf = (list: string) =>
+  [...document.querySelectorAll<HTMLElement>(`[data-drop="${list}"] [data-row]`)].map((r) => r.dataset.row);
+
+/** jsdom does no layout: the lists stand side by side, 300 px apart, each with rows of 40 px from its top. */
+function layOut() {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(ROW_PX);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const target = this.closest<HTMLElement>('[data-drop]');
+    if (!target) return new DOMRect();
+    const left = targets().indexOf(target) * 300;
+    const row = this.closest('[data-row]');
+    if (!row) return new DOMRect(left, 0, 200, 400);
+    return new DOMRect(left, [...row.parentElement!.children].indexOf(row) * ROW_PX, 200, ROW_PX);
+  });
+}
+
+const pointer = (type: string, on: Element, x: number, y: number) =>
+  fireEvent(on, Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 1 }), { pointerId: 1, pointerType: 'mouse' }));
+async function grab(id: string) {
+  const row = document.querySelector(`[data-row="${id}"]`)!;
+  const box = row.getBoundingClientRect();
+  await pointer('pointerdown', row, box.x + 10, box.y + ROW_PX / 2);
+}
+const moveOver = (list: string, slot: number) =>
+  pointer('pointermove', page(), targets().findIndex((t) => t.dataset.drop === list) * 300 + 20, slot * ROW_PX + ROW_PX / 2);
+async function release() {
+  await pointer('pointerup', page(), 0, 0);
+  await new Promise((r) => setTimeout(r));
+}
+
 describe('Ordering and closing on Actually Output', () => {
   const task = (id: string, quadrant: Task['quadrant']): Task => ({
     id, title: id, quadrant, due_at: null, link: null, note: null, reward: null, penalty: null,
@@ -211,16 +245,77 @@ describe('Ordering and closing on Actually Output', () => {
     });
     render(ActuallyOutputPage);
     await waitFor(() => expect(byId('a')).toBeTruthy());
-    for (const [from, to] of [['b', 'a'], ['d', 'c']]) {
-      await fireEvent.dragStart(byId(from));
-      await fireEvent(byId(to), new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: -1 }));
-      await fireEvent.drop(byId(to));
+    layOut();
+    for (const [id, list] of [['b', 'important'], ['d', 'inbox']]) {
+      await grab(id);
+      await moveOver(list, 0);
+      expect(rowsOf(list)).toEqual(id === 'b' ? ['b', 'a'] : ['d', 'c']);
+      await release();
     }
     expect(byId('o-chon-han')).toBeNull();
     expect(core.inputsOf('task.reorder')).toEqual([
       { id: 'b', after_id: null },
       { id: 'd', after_id: null }
     ]);
+  });
+
+  it('opens a gap in the board under the pointer and saves the place it was dropped in', async () => {
+    const core = fakeCore({
+      'task.list': () => ({ ...empty, deadline: [task('a', 'deadline'), task('b', 'deadline')], delegated: [task('c', 'delegated')] }),
+      'task.move': () => task('c', 'deadline'),
+      'task.reorder': () => task('c', 'deadline')
+    });
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('a')).toBeTruthy());
+    layOut();
+    await grab('c');
+    await moveOver('deadline', 1);
+    expect(rowsOf('deadline')).toEqual(['a', 'c', 'b']);
+    expect(document.querySelector('[data-drop="deadline"]')!.classList.contains('tha-vao')).toBe(true);
+    await release();
+    await waitFor(() => expect(core.inputsOf('task.reorder')).toEqual([{ id: 'c', after_id: 'a' }]));
+    expect(core.inputsOf('task.move')).toEqual([{ id: 'c', quadrant: 'deadline' }]);
+  });
+
+  it('keeps a task where it was dropped while its due date is asked, and takes it home on cancel', async () => {
+    const core = fakeCore({ 'task.list': () => ({ ...empty, inbox: [task('a', 'inbox')], minor: [task('b', 'minor')] }) });
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('a')).toBeTruthy());
+    layOut();
+    await grab('a');
+    await moveOver('minor', 0);
+    await release();
+    await waitFor(() => expect(byId('o-chon-han')).toBeTruthy());
+    expect(rowsOf('minor')).toEqual(['a', 'b']);
+    await fireEvent.click(byId('o-chon-han-huy'));
+    await waitFor(() => expect(rowsOf('inbox')).toEqual(['a']));
+    expect(core.inputsOf('task.move')).toEqual([]);
+  });
+
+  it('changes nothing on Escape or on a drop outside, and a plain click still opens the task', async () => {
+    const core = fakeCore({ 'task.list': () => ({ ...empty, deadline: [task('a', 'deadline'), task('b', 'deadline')] }) });
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('a')).toBeTruthy());
+    layOut();
+    await grab('a');
+    await moveOver('minor', 0);
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(rowsOf('deadline')).toEqual(['a', 'b']);
+    await release();
+
+    await grab('a');
+    await moveOver('minor', 0);
+    await pointer('pointermove', page(), 5000, 5000);
+    expect(rowsOf('deadline')).toEqual(['a', 'b']);
+    await release();
+    expect(core.inputsOf('task.move')).toEqual([]);
+    expect(byId('o-chon-han')).toBeNull();
+
+    await new Promise((r) => setTimeout(r, 120));
+    await pointer('pointerdown', byId('a'), 0, 0);
+    await release();
+    await fireEvent.click(screen.getByRole('button', { name: 'a' }));
+    expect(byId('o-chi-tiet-viec')).toBeTruthy();
   });
 
   it('closes the detail window from its backdrop only', async () => {
@@ -279,9 +374,11 @@ describe('Pomodoro', () => {
     });
     render(PomodoroPage);
     await waitFor(() => expect(byId('a')).toBeTruthy());
-    for (const [from, to] of [['a', 'b'], ['a', 'c'], ['c', 'a']]) {
-      await fireEvent.dragStart(byId(from));
-      await fireEvent.drop(byId(to));
+    layOut();
+    for (const [id, slot] of [['a', 1], ['a', 2], ['c', 0]] as const) {
+      await grab(id);
+      await moveOver('small', slot);
+      await release();
     }
     expect(core.inputsOf('smallTask.reorder')).toEqual([
       { id: 'a', after_id: 'b' },

@@ -119,7 +119,7 @@ Per-feature recipes are in [features/README.md](features/README.md).
 
 Motion follows the Windows setting for animations, which is off on the owner's laptop, so nothing moves there by
 default. To see it, call `page.emulateMedia({ reducedMotion: 'no-preference' })` first in `run-code`, act, then read
-`document.getAnimations()`. Without that call the list must stay empty. Do not change the Windows setting.
+`document.getAnimations()`. Without that call the list must stay empty, except for rows sliding during a desktop drag. Do not change the Windows setting.
 
 Read stored state (read-only; only SELECT, WITH or PRAGMA is accepted):
 
