@@ -186,6 +186,9 @@ export const api = {
       ...(due_at !== undefined ? { due_at } : {}),
       ...(after_id !== undefined ? { after_id } : {})
     }),
+  /** Refuses the push to Deadline. No `after_id`: last in the board; null: first. */
+  taskKeepInBoard: (id: string, after_id?: string | null) =>
+    call<Task>('task.keepInBoard', { id, ...(after_id !== undefined ? { after_id } : {}) }),
   taskReorder: (id: string, after_id: string | null) => call<Task>('task.reorder', { id, after_id }),
   taskComplete: (id: string) => call<Task>('task.complete', { id }),
   taskRestore: (id: string, quadrant?: Exclude<Quadrant, 'inbox'>, due_at?: number) =>

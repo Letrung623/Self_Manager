@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { api, errorMessage } from '../lib/api';
   import { HEADER_WEEKDAYS } from '../lib/format';
-  import { askConfirm, showToast, toastState } from '../lib/uiState.svelte';
+  import { askConfirm, runToastAction, showToast, toastState } from '../lib/uiState.svelte';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from '../lib/types';
   import { slideChosen, toastMove } from '../lib/motion';
   import { areaIcon, themeState } from '../lib/theme.svelte';
@@ -326,7 +326,12 @@
   {/if}
 
   {#if toastState.visible}
-    <div class="thong-bao" transition:toastMove role="status">{toastState.message}</div>
+    <div class="thong-bao" transition:toastMove role="status">
+      <span>{toastState.message}</span>
+      {#if toastState.action}
+        <button data-id="nut-thong-bao" onclick={runToastAction}>{toastState.action.label}</button>
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -486,6 +491,29 @@
     padding: 12px 14px;
     font-size: calc(14px * var(--ti-chu));
     font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    /* Waiting tasks often lie under it, ready for the next drag. */
+    pointer-events: none;
+  }
+  .thong-bao span {
+    flex: 1;
+  }
+  .thong-bao button {
+    pointer-events: auto;
+    flex: none;
+    min-width: 64px;
+    min-height: 44px;
+    margin: -6px -6px -6px 0;
+    padding: 0 12px;
+    border: 2px solid currentColor;
+    border-radius: calc(10px * var(--ti-bo));
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
   }
   .dt-app:has(> :global(.them-moi:not(.an))) .thong-bao {
     bottom: calc(168px + env(safe-area-inset-bottom));

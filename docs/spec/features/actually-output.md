@@ -73,13 +73,23 @@ Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
   `tab-o-khong-qt`, `tab-o-nho`, nhãn ngắn "Không QT", "Nhờ người"). Vuốt ngang ≥ 50 px (và |dx| ≥ 1,5·|dy|)
   sang ô kế; ở ô cuối vuốt tiếp thì sang tab Pomodoro. Ô trống: "Ô này trống. Thêm việc ở Nhập nhanh nhé."
 - Nhập nhanh `[data-id=khoi-nhap-nhanh]` → toast "Đã thêm vào chờ xếp"; việc chờ hiện dạng chip
-  `cho-xep-<id>`. Chạm chip → sheet "Xếp vào ô nào?"; giữ chip rồi kéo thả lên ô/tab.
-- **Giữ để kéo** (việc trong ô và chip chờ xếp): giữ yên 0,4 giây → việc lắc nhẹ, máy rung nhẹ, từ đó kéo được. Nhúc nhích
-  ≥ 8 px trước lúc đó là cuộn hoặc vuốt như thường. Giữ rồi thả tại chỗ thì không mở gì.
+  `cho-xep-<id>`. Chạm chip → sheet "Xếp vào ô nào?"; kéo chip lên ô/tab.
+- **Kéo.** Chip chờ xếp: chạm và kéo là đi ngay (từ 8 px, mọi hướng), nên muốn cuộn trang thì vuốt ở chỗ khác. Việc trong ô:
+  giữ yên 0,4 giây → việc lắc nhẹ, máy rung nhẹ, từ đó kéo được; nhúc nhích ≥ 8 px trước lúc đó là cuộn hoặc vuốt như thường,
+  giữ rồi thả tại chỗ thì không mở gì.
+  - Việc đang kéo hiện ngay trong ô đang mở, ở đúng chỗ nó sẽ nằm (mờ, viền đứt), các việc khác trượt ra nhường chỗ. Kéo lên
+    xuống để chọn chỗ, với việc từ ô nào cũng vậy. Ngón tay ở trên tab hoặc phía trên danh sách = đầu ô.
   - Kéo sang mép trái / phải của ô đang mở → 0,25 giây sau chuyển sang ô bên cạnh; giữ ở mép thì cứ 0,7 giây qua thêm một ô.
+    Dừng trên tab của ô khác 0,25 giây cũng mở ô đó.
   - Kéo gần mép trên / dưới màn hình → trang tự cuộn, càng sát mép càng nhanh, nên danh sách chờ xếp dài vẫn kéo lên được.
-  - Thả trong ô cũ → đổi thứ tự. Thả ở ô khác → chuyển ô, xếp cuối. Quan trọng/Không QT chỉ mở sheet hỏi hạn khi việc
-    chưa có hạn, hoặc hạn còn ≤ 3 ngày. Thả ngoài các ô → không đổi gì, màn trở về ô cũ.
+  - Thả trong ô cũ → đổi thứ tự. Thả ở ô khác → chuyển ô, nằm đúng chỗ đã thả. Quan trọng/Không QT chỉ mở sheet hỏi hạn khi
+    việc chưa có hạn, hoặc hạn còn ≤ 3 ngày; trong lúc đó việc vẫn hiện ở chỗ đã thả, đóng sheet thì nó về chỗ cũ.
+    Thả ngoài các ô → không đổi gì, màn trở về ô cũ.
+  - Đang kéo thì thay đổi từ nơi khác (đồng bộ, AI) đợi thả xong mới hiện.
+- **Hủy đẩy sang Deadline.** Thả, lưu sheet chuyển ô hoặc đổi hạn trong chi tiết mà việc bị đẩy sang Deadline (≤ 3 ngày) →
+  toast "Còn dưới 3 ngày nên việc vào thẳng ô Deadline" có nút "Hủy" `[data-id=nut-thong-bao]` trong đúng 5 giây. Bấm → việc
+  ở lại ô đã chọn, giữ hạn và chỗ đã thả (BR-AO-14), toast "Đã giữ việc ở ô <tên>". Việc tự bị đẩy vì tới gần hạn thì không có
+  nút; desktop cũng không có.
 - Sheet chuyển ô `sheet-chuyen-o`: sửa được tên (`s-ten`), chọn ô (`s-o-<id>`), ngày `s-ngay`, giờ `s-gio`
   (mặc định 21:00). Kiểm bằng [`checkMove`](../../../ui/src/mobile/moveTask.ts): "Hãy nhập tên việc",
   "Ngày hoặc giờ không hợp lệ", "Ô này bắt buộc có hạn chót", "Hạn chót phải ở tương lai" (hạn cũ của

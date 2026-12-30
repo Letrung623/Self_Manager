@@ -43,6 +43,15 @@ export const rowOut = (_: Element, rows: number): TransitionConfig => ({
   duration: rowMs(rows) && FAST_MS
 });
 
+/** Carries what was lifted into the place it was dropped in. `target` is asked once the page has settled. */
+export const glideTo = (node: HTMLElement, target: (node: HTMLElement) => { x: number; y: number } | null) => () => {
+  const from = node.getBoundingClientRect();
+  const to = target(node);
+  const dx = to ? to.x - from.left - from.width / 2 : 0;
+  const dy = to ? to.y - from.top - from.height / 2 : 0;
+  return shift(NORMAL_MS, (t, u) => `opacity: ${Math.min(1, t * 2)}; translate: ${u * dx}px ${u * dy}px`);
+};
+
 /** Moves the mark behind the chosen item (its `::after`) over from the item chosen before. */
 export function slideChosen(node: HTMLElement, options: { key: unknown; chosen: string }) {
   const find = () => node.querySelector<HTMLElement>(options.chosen);
