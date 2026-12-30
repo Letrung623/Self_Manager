@@ -16,7 +16,7 @@
   import { copyImage, forgetImages, imageMenu, onAndroid, pastedImage, storeImage } from '../lib/noteImages';
   import { noteStyle } from '../lib/noteLooks';
   import { fadeOut, rowIn, rowMs, rowOut } from '../lib/motion';
-  import { setWindowTitle, type FloatingNote } from '../lib/noteWindow';
+  import { dragsWindow, setWindowTitle, type FloatingNote } from '../lib/noteWindow';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Note, NoteFolderStatus, NoteItem } from '../lib/types';
 
@@ -396,6 +396,12 @@
     }
   }
 
+  function onTitleKey(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    editor?.view.focus();
+  }
+
   function pickImages() {
     const files = [...(picker?.files ?? [])];
     if (picker) picker.value = '';
@@ -503,7 +509,20 @@
   <div class="trang" class:dang-mo={current} class:vua-ve={returned} class:noi={floating} style={floating ? noteStyle(color) : ''}>
     {#if floating}
       <div class="thanh-noi" data-tauri-drag-region data-id="gc-thanh-noi">
-        <span class="nho" class:loi={status === 'failed'} role="status" data-id="gc-trang-thai" data-tauri-drag-region>{adding ? 'Đang thêm ảnh…' : STATUS[status]}</span>
+        {#if current}
+          <input
+            class="ten"
+            placeholder="Tên ghi chú"
+            aria-label="Tên ghi chú"
+            data-id="gc-ten"
+            maxlength="200"
+            use:dragsWindow
+            bind:value={title}
+            oninput={edited}
+            onkeydown={onTitleKey}
+          />
+        {/if}
+        <span class="nho" class:loi={status === 'failed'} role="status" data-id="gc-trang-thai" data-tauri-drag-region>{adding ? 'Đang thêm ảnh…' : status === 'failed' ? STATUS.failed : ''}</span>
         <button
           class="nut-icon"
           class:dang-ghim={onTop}
@@ -586,6 +605,7 @@
             ><svg class="dac" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" /></svg></button>
           </div>
           {/if}
+          {#if !floating}
           <input
             class="ten"
             placeholder="Tên ghi chú"
@@ -595,11 +615,7 @@
             bind:this={titleBox}
             bind:value={title}
             oninput={edited}
-            onkeydown={(e) => {
-              if (e.key !== 'Enter' || e.isComposing) return;
-              e.preventDefault();
-              editor?.view.focus();
-            }}
+            onkeydown={onTitleKey}
           />
           <div class="thanh-cong-cu" role="toolbar" aria-label="Định dạng">
             {#each TOOLS as t (t.id)}
@@ -630,6 +646,7 @@
               onchange={pickImages}
             />
           </div>
+          {/if}
           {#key current.key}
             <div class="than" use:mountEditor={current.start}></div>
           {/key}
@@ -864,7 +881,8 @@
     user-select: none;
   }
   .thanh-noi .nho {
-    margin-right: auto;
+    flex: none;
+    margin-left: auto;
   }
   .dang-ghim {
     background: var(--chinh);
@@ -892,10 +910,13 @@
     background: none;
   }
   .noi .ten {
-    font-size: calc(18px * var(--ti-chu));
+    flex: 1;
+    min-width: 0;
+    font-size: calc(16px * var(--ti-chu));
+    text-overflow: ellipsis;
   }
-  .noi .thanh-cong-cu {
-    top: 0;
+  .noi .ten:not(:focus) {
+    cursor: default;
   }
   .than {
     flex: 1;
