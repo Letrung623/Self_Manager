@@ -375,9 +375,15 @@
   async function addCategory() {
     const trimmed = newCatName.trim();
     if (!trimmed) return;
+    newCatName = '';
     try {
       await api.categorySave({ name: trimmed, color: newCatColor });
-      newCatName = '';
+    } catch (e) {
+      newCatName ||= trimmed;
+      showToast(errorMessage(e));
+      return;
+    }
+    try {
       if (editTimetable) await loadEditTimetable(editTimetable.id);
       else categories = (await api.categoryList()).categories;
       showToast('Đã thêm đầu việc');

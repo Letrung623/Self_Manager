@@ -234,10 +234,11 @@
   async function addSmallTask() {
     const trimmed = newSmallTitle.trim();
     if (!trimmed) return;
+    newSmallTitle = '';
     try {
       list = await api.smallTaskCreate(trimmed);
-      newSmallTitle = '';
     } catch (e) {
+      newSmallTitle ||= trimmed;
       showToast(errorMessage(e));
     }
   }
