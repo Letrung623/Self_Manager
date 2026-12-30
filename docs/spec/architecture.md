@@ -64,6 +64,7 @@ flowchart LR
 | [`agents.rs`](../../crates/app/src/agents.rs) | `LocalAgents` (chỉ Windows): tìm và chạy chương trình AI đã cài sẵn (PATH, `~/.local/bin`, `%APPDATA%\npm`) trong thư mục tạm rỗng, không cửa sổ |
 | [`phone.rs`](../../crates/app/src/phone.rs) | Ảnh chụp dữ liệu cho widget (`WidgetSnapshot`) và công tắc đồng bộ nền; phần `android` gọi `PhonePlugin` |
 | [`background.rs`](../../crates/app/src/background.rs) | **Chỉ Windows.** Công tắc chạy ngầm: ẩn xuống khay khi đóng, mục tự mở trong registry, `--hidden`. Xem [reminders.md](features/reminders.md) |
+| [`note_desktop.rs`](../../crates/app/src/note_desktop.rs) | **Chỉ Windows.** Ghi chú nổi không có ô ở taskbar và Alt+Tab, vẫn thấy khi bấm Win+D. Xem [notes.md](features/notes.md) (BR-NOTE-31) |
 | [`copies.rs`](../../crates/app/src/copies.rs) | Chỗ lưu và lịch lưu bản sao dữ liệu, khôi phục rồi mở lại app; luật nằm ở `crates/core/src/copies.rs`. Xem [data-copies.md](features/data-copies.md) |
 | [`update.rs`](../../crates/app/src/update.rs) | Tự cập nhật từ GitHub Releases; phần `android` gọi `SelfUpdatePlugin`, [`update/windows.rs`](../../crates/app/src/update/windows.rs) dùng `tauri-plugin-updater` |
 | [`backup_files.rs`](../../crates/app/src/backup_files.rs) | Lưu bản dự phòng vào Downloads, đọc file người dùng chọn (kể cả `content://`) |
@@ -194,7 +195,8 @@ Core phát qua `plat.events.emit(name, payload)`; UI nghe bằng `api.onEvent`. 
 5. Android: xin quyền thông báo nếu chưa hỏi, sau đó bật lại đồng bộ nền nếu đã bật
    (`phone::android::on_start`), rồi kiểm tra cập nhật (`update::android::on_start`); bắt đầu
    theo dõi để vẽ lại widget (`watch_widget`) và hẹn lại nhắc nhở (`watch_reminders`).
-   Windows: cửa sổ được tạo ẩn rồi mới hiện, trừ khi app tự mở cùng máy với `--hidden`.
+   Windows: cửa sổ được tạo ẩn rồi mới hiện; Windows tự mở app (`--hidden`) thì hiện phóng to
+   ([reminders.md](features/reminders.md), BR-REM-09).
 6. Khởi động sync (`sync_start`): chỉ tạo `SyncEngine` khi có ít nhất một máy đã ghép chưa thu hồi.
 7. Windows: tạo biểu tượng khay với menu "Mở Self Manager" và "Thoát".
 8. Bắt đầu vòng lặp nền 1 giây.

@@ -241,7 +241,7 @@ App báo trước 15 phút khi sắp tới một sự kiện trong thời khóa 
 Bật tắt từng loại và đổi số phút ở "Cài đặt" → "Nhắc nhở". Hai máy đã ghép thì cả hai cùng nhắc.
 
 - **Windows:** app cần đang chạy, nên đóng cửa sổ là app xuống khay và tự mở cùng Windows. Không muốn vậy thì tắt
-  "Chạy ngầm và tự mở cùng Windows". Tắt hẳn: chuột phải biểu tượng ở khay → "Thoát". Máy tắt hoặc đang ngủ thì không nhắc được.
+  "Chạy ngầm và tự mở cùng Windows". Mở máy lên thì cửa sổ app hiện phóng to. Tắt hẳn: chuột phải biểu tượng ở khay → "Thoát". Máy tắt hoặc đang ngủ thì không nhắc được.
 - **Android:** vẫn nhắc khi app đã đóng. Quá 14 ngày không mở app thì hết nhắc, mở lại là có tiếp.
 
 ---

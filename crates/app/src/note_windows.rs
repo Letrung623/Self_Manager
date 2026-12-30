@@ -79,6 +79,10 @@ pub fn note_of(label: &str) -> Option<&str> {
     label.strip_prefix(LABEL)
 }
 
+pub fn all_open(app: &AppHandle) -> Vec<WebviewWindow> {
+    app.webview_windows().into_iter().filter(|(label, _)| note_of(label).is_some()).map(|(_, w)| w).collect()
+}
+
 fn window(app: &AppHandle, id: &str) -> Option<WebviewWindow> {
     app.get_webview_window(&label(id))
 }
@@ -101,6 +105,7 @@ fn open(app: &AppHandle, note: &Floating, title: &str, focused: bool) -> tauri::
         .decorations(false)
         .maximizable(false)
         .always_on_top(note.on_top)
+        .skip_taskbar(true)
         .disable_drag_drop_handler()
         .focused(focused)
         .visible(false)
@@ -115,7 +120,8 @@ fn open(app: &AppHandle, note: &Floating, title: &str, focused: bool) -> tauri::
         }
         window.set_size(PhysicalSize::new(place.width, place.height))?;
     }
-    window.show()
+    window.show()?;
+    crate::note_desktop::keep_off_lists(&window)
 }
 
 pub async fn pin(app: &AppHandle, svc: &CoreService, id: &str) -> AppResult<()> {
@@ -123,6 +129,7 @@ pub async fn pin(app: &AppHandle, svc: &CoreService, id: &str) -> AppResult<()> 
     if let Some(window) = window(app, id) {
         let _ = window.unminimize();
         let _ = window.show();
+        let _ = crate::note_desktop::keep_off_lists(&window);
         return window.set_focus().map_err(|_| cannot_open());
     }
     let floating = Floating { id: note.id, on_top: false, place: None };
@@ -140,6 +147,7 @@ pub async fn set_on_top(app: &AppHandle, svc: &CoreService, id: &str, on_top: bo
     let window = window(app, id);
     if let Some(window) = &window {
         window.set_always_on_top(on_top).map_err(|_| cannot_open())?;
+        let _ = crate::note_desktop::keep_off_lists(window);
     }
     let mut was = !on_top;
     let mut done = change(svc, |all| {
@@ -152,6 +160,7 @@ pub async fn set_on_top(app: &AppHandle, svc: &CoreService, id: &str, on_top: bo
     if done.is_err() {
         if let Some(window) = &window {
             let _ = window.set_always_on_top(was);
+            let _ = crate::note_desktop::keep_off_lists(window);
         }
         let _ = change(svc, |all| all.iter_mut().filter(|f| f.id == id).for_each(|f| f.on_top = was)).await;
     }

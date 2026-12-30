@@ -33,6 +33,8 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed.
   Outside the parts of the day, add the event at the start of the next part and set the minutes to the time left minus two (at most 180).
 - **Tray.** Post `WM_CLOSE` to the instance's own window, or let the user press ✕.
   Result: the window is gone, `verify.ps1 doctor` still reports the app pid, and the first time a notification `Self Manager vẫn chạy ở khay` shows. With `[data-id=cd-cong-tac-chay-ngam]` off, the process ends instead, unless Pomodoro is running or a note window is open.
+- **Started by Windows.** `verify.ps1 stop`, then `start -Data <data folder> -Hidden`.
+  Result: `IsZoomed` is true for the main window and it is in front. With `[data-id=cd-cong-tac-chay-ngam]` off it stays hidden. A plain `start` opens it at its normal size.
 - **Proof.** ARIA snapshot of the card, the `setting` rows, `select key, value from app_meta where key in ('reminders_checked_at','run_in_background','background_notice_shown')`, and a screenshot of a notification, in `target/verify-evidence/reminders/`.
 
 ## On Android

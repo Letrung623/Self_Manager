@@ -23,6 +23,8 @@ pub mod windows {
     const META_ENABLED: &str = "run_in_background";
     const META_NOTICE_SHOWN: &str = "background_notice_shown";
     const META_LAST_VERSION: &str = "last_run_version";
+    /// Marks a start made by Windows at sign-in. The name is older than what it does now: installed
+    /// copies have it in their Run value.
     const HIDDEN_ARG: &str = "--hidden";
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     /// The product name: Tauri's uninstaller deletes the Run value of that name.
@@ -30,7 +32,14 @@ pub mod windows {
 
     static SYNCING: Mutex<()> = Mutex::const_new(());
 
-    pub fn asks_hidden(mut args: impl Iterator<Item = String>) -> bool {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum MainWindow {
+        Maximized,
+        Normal,
+        Tray,
+    }
+
+    pub fn started_by_windows(mut args: impl Iterator<Item = String>) -> bool {
         args.any(|a| a == HIDDEN_ARG)
     }
 
@@ -143,12 +152,21 @@ pub mod windows {
         Ok(())
     }
 
-    /// Whether this start stays in the tray. The first start of another version shows the window:
-    /// the updater reopens the app with the arguments it had, `--hidden` included.
-    pub async fn on_start(svc: &CoreService, version: &str, asked_hidden: bool) -> AppResult<bool> {
+    /// How the main window opens. With the switch off, Windows starts the app only for its pinned
+    /// notes, so the window stays away. The first start of another version shows it even then: the
+    /// updater reopens the app with the arguments it had, `--hidden` included.
+    pub async fn on_start(svc: &CoreService, version: &str, by_windows: bool) -> AppResult<MainWindow> {
         try_sync_autostart(svc).await;
         let last = swap_meta(svc, META_LAST_VERSION, version).await?;
-        Ok(asked_hidden && last.as_deref() == Some(version))
+        Ok(if !by_windows {
+            MainWindow::Normal
+        } else if enabled(svc).await? {
+            MainWindow::Maximized
+        } else if last.as_deref() == Some(version) {
+            MainWindow::Tray
+        } else {
+            MainWindow::Normal
+        })
     }
 
     pub async fn explain_once(svc: &CoreService) -> AppResult<()> {
@@ -167,22 +185,31 @@ pub mod windows {
         use super::*;
 
         #[test]
-        fn windows_starts_the_quoted_program_hidden() {
+        fn windows_starts_the_quoted_program_with_its_mark() {
             let command = run_command(Path::new(r"C:\Users\Lan Anh\AppData\Local\Self Manager\self_manager_app.exe"));
             assert_eq!(command, r#""C:\Users\Lan Anh\AppData\Local\Self Manager\self_manager_app.exe" --hidden"#);
-            assert!(asks_hidden(["app.exe".to_string(), "--hidden".to_string()].into_iter()));
-            assert!(!asks_hidden(["app.exe".to_string()].into_iter()));
+            assert!(started_by_windows(["app.exe".to_string(), "--hidden".to_string()].into_iter()));
+            assert!(!started_by_windows(["app.exe".to_string()].into_iter()));
         }
 
         #[tokio::test]
-        async fn the_window_shows_after_an_update_and_the_notice_shows_once() {
+        async fn a_start_with_windows_opens_maximized_unless_the_switch_is_off() {
             let (plat, _clock, alarm, ..) = Platform::fake_windows();
             let svc = CoreService::open_in_memory("Laptop", Arc::new(plat)).await.unwrap();
-            assert!(!on_start(&svc, "0.5.0", false).await.unwrap());
-            assert!(on_start(&svc, "0.5.0", true).await.unwrap());
-            assert!(!on_start(&svc, "0.5.1", true).await.unwrap());
-            assert!(on_start(&svc, "0.5.1", true).await.unwrap());
+            assert_eq!(on_start(&svc, "0.5.0", false).await.unwrap(), MainWindow::Normal);
+            assert_eq!(on_start(&svc, "0.5.0", true).await.unwrap(), MainWindow::Maximized);
+            assert_eq!(on_start(&svc, "0.5.1", true).await.unwrap(), MainWindow::Maximized);
 
+            set(&svc, false).await.unwrap();
+            assert_eq!(on_start(&svc, "0.5.1", true).await.unwrap(), MainWindow::Tray);
+            assert_eq!(on_start(&svc, "0.5.2", true).await.unwrap(), MainWindow::Normal);
+            assert_eq!(on_start(&svc, "0.5.2", true).await.unwrap(), MainWindow::Tray);
+        }
+
+        #[tokio::test]
+        async fn the_tray_notice_shows_once() {
+            let (plat, _clock, alarm, ..) = Platform::fake_windows();
+            let svc = CoreService::open_in_memory("Laptop", Arc::new(plat)).await.unwrap();
             explain_once(&svc).await.unwrap();
             explain_once(&svc).await.unwrap();
             assert_eq!(alarm.notices.lock().unwrap().len(), 1);

@@ -44,6 +44,9 @@ Markdown notes with live formatting, autosave, sync and a kept copy when two dev
 - **Float after a restart.** Float a note, click `gc-ghim` in it, then `uncheck '[data-id=cd-cong-tac-chay-ngam]'` in Cài đặt. `verify.ps1 stop`, then `start -Data <data folder> -Hidden`.
   Result: `tab-list` has the `?note=<id>` page again with `top=1`, its window is visible and on top, and the main window stays hidden.
   Starting with Windows itself needs a release build ([reminders.md](./reminders.md)).
+- **Like paper on the desk.** With one note pinned and one not, press Win+D for real (`keybd_event`), then again.
+  Result: `WindowFromPoint` on each note finds the note while the desktop is shown, and the unpinned one loses `WS_EX_TOPMOST` afterwards. Both have `WS_EX_TOOLWINDOW` and no `WS_EX_APPWINDOW`, also after `gc-ghim` on and off, and Alt+Tab does not list them.
+  This changes what is on the user's screen for a few seconds; end with the windows back.
 - **Folder (desktop).** Use a throwaway folder. Click `[data-id=gc-cai-dat-chung]`, then `[data-id=gc-chon-thu-muc]`. A native folder dialog opens (class `#32770`): set its edit control 1152 to the path and click control 1, only in the window of the verify pid.
   Result: `[data-id=gc-thu-muc]` shows the path and every note is a file. Edit, rename or add a file from the shell and wait 4 s: the open note follows. A folder that already holds `.md` files asks `Thư mục này đã có ghi chú` first; `gc-bo-thu-muc` in the same menu stops using it. Remove a file and wait 7 s: `role=dialog[name="Xóa ghi chú?"]`; `Hủy` writes it back. Rename the folder: `[data-id=gc-loi-thu-muc]` appears and no note is lost.
 - **Widgets (phone).** `[data-id=gc-cai-dat]`, then `[data-id=gc-them-man-hinh]` opens the system sheet; tap its add button with `adb shell input tap`. The list widget comes from holding the home screen > Widgets > Self Manager.
