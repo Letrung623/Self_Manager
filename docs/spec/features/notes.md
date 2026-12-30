@@ -69,8 +69,9 @@ trong widget không có màu riêng như trong app, vì widget chỉ có các d�
 ⚙ (`[data-id=gc-cai-dat]`) trong trang soạn → "Thêm trang này vào màn hình chính" (`[data-id=gc-them-man-hinh]`). Trang trống
 thì toast "Ghi chú này còn trống".
 
-- **Desktop**: mở cửa sổ nhỏ, không viền, chỉ có ghi chú đó; gõ, tick, thêm ảnh như trong app. Kéo thanh trên
-  (`gc-thanh-noi`) để di chuyển, kéo mép để đổi cỡ. `gc-ghim` giữ cửa sổ trên mọi cửa sổ khác và
+- **Desktop**: mở cửa sổ nhỏ, không viền, chỉ có ghi chú đó. Thanh trên (`gc-thanh-noi`) có tiêu đề, ghim, đóng; dưới là nội dung.
+  Không có hàng nút định dạng: gõ Markdown, Ctrl+B, dán ảnh vẫn dùng được. "Đã lưu" không hiện; chỉ báo khi đang thêm ảnh hoặc
+  chưa lưu được. Bấm tiêu đề để sửa, nắm tiêu đề hay thanh trên mà kéo để di chuyển, kéo mép để đổi cỡ. `gc-ghim` giữ cửa sổ trên mọi cửa sổ khác và
   tự hiện lại sau khi tắt bật máy (BR-NOTE-23), `gc-dong` lưu rồi đóng. Chọn lại
   mục trên thì đưa cửa sổ đang có ra trước. App mở lại (kể cả tự mở cùng Windows) thì các cửa sổ mở lại đúng chỗ, đúng cỡ, đúng ghim.
 - **Điện thoại**: hệ thống hỏi thêm widget "Ghi chú · một trang". Launcher không hỗ trợ thì toast "Không thêm được vào màn hình

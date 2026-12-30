@@ -614,6 +614,26 @@ describe('Notes page', () => {
       expect(c.calls.findIndex((x) => x.name === 'note.save')).toBeLessThan(c.calls.findIndex((x) => x.name === 'note.unpin'));
     });
 
+    it('has the title on its bar, no format buttons, and a status only when saving fails', async () => {
+      let refuse = false;
+      const c = core(quiet);
+      const save = api.noteSave;
+      vi.spyOn(api, 'noteSave').mockImplementation((...a) => (refuse ? Promise.reject(appError('IO', 'Đầy ổ')) : save(...a)));
+      float('n1');
+      await waitFor(() => expect(text()).toBe('sữa'));
+      expect(byId('gc-thanh-noi')!.contains(byId('gc-ten'))).toBe(true);
+      expect(document.querySelector('[role=toolbar]')).toBeNull();
+      expect(byId('gc-trang-thai')!.textContent).toBe('');
+      refuse = true;
+      await type('Khác');
+      await fireEvent.blur(window);
+      await waitFor(() => expect(byId('gc-trang-thai')!.textContent).toBe('Chưa lưu được'));
+      vi.restoreAllMocks();
+      await fireEvent.blur(window);
+      await waitFor(() => expect(byId('gc-trang-thai')!.textContent).toBe(''));
+      expect(c.store.n1.title).toBe('Khác');
+    });
+
     it('takes the colour of its note over the whole window, also when it changes elsewhere', async () => {
       const c = core(quiet);
       c.store.n1.color = 'green';

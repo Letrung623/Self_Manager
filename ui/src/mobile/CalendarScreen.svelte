@@ -131,12 +131,13 @@
   async function addCategory() {
     const name = newCatName.trim();
     if (!name) return;
+    newCatName = '';
     try {
       const cat = await api.categorySave({ name, color: (categories.length % COLOR_COUNT) + 1 });
       categories = (await api.categoryList()).categories;
       evCat = cat.id;
-      newCatName = '';
     } catch (e) {
+      newCatName ||= name;
       evError = errorMessage(e);
     }
   }

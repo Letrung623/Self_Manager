@@ -159,6 +159,44 @@ describe('Actually Output', () => {
   });
 });
 
+describe('Typing the next task while one is being saved', () => {
+  const list = { date: '', items: [], total: 0, done: 0, current_id: null, can_undo: false, reward_text: null };
+  const boxes = [
+    { page: ActuallyOutputPage, box: 'o-nhap-nhanh', add: 'nut-them-nhanh', create: 'task.create' },
+    { page: PomodoroPage, box: 'o-them-viec-nho', add: 'nut-them-viec-nho', create: 'smallTask.create' }
+  ];
+
+  for (const { page, box, add, create } of boxes) {
+    it(`keeps what is typed in ${box}, and gives a refused title back`, async () => {
+      let answer: { done: (v: unknown) => void; refuse: (e: unknown) => void };
+      const core = fakeCore({
+        'task.list': () => empty,
+        'smallTask.list': () => list,
+        'settings.get': () => settings,
+        'timer.get': () => ({ status: 'idle', phase: null, mode: 'continuous', cycle: 1, phase_total_ms: 0, remaining_ms: 0, phase_ends_at: null, sessions_today: 0, focus_minutes_today: 0, alarm_ready: true }),
+        [create]: () => new Promise((done, refuse) => (answer = { done, refuse }))
+      });
+      render(page as typeof PomodoroPage);
+      await waitFor(() => expect(byId(box)).toBeTruthy());
+      const input = () => byId(box) as HTMLInputElement;
+      const type = (value: string) => fireEvent.input(input(), { target: { value } });
+
+      await type('Một');
+      await fireEvent.click(byId(add));
+      await type('Hai');
+      answer!.done(list);
+      await new Promise((r) => setTimeout(r));
+      expect(input().value).toBe('Hai');
+
+      await fireEvent.click(byId(add));
+      expect(input().value).toBe('');
+      answer!.refuse(appError('VALIDATION', 'Không được'));
+      await waitFor(() => expect(input().value).toBe('Hai'));
+      expect(core.inputsOf(create).map((i) => i.title)).toEqual(['Một', 'Hai']);
+    });
+  }
+});
+
 describe('Ordering and closing on Actually Output', () => {
   const task = (id: string, quadrant: Task['quadrant']): Task => ({
     id, title: id, quadrant, due_at: null, link: null, note: null, reward: null, penalty: null,

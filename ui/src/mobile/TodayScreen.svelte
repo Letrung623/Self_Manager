@@ -161,12 +161,13 @@
     e.preventDefault();
     const title = quickTitle.trim();
     if (!title) return;
+    quickTitle = '';
     try {
       await api.taskCreate(title);
-      quickTitle = '';
       showToast('Đã thêm vào chờ xếp');
       await reload();
     } catch (err) {
+      quickTitle ||= title;
       showToast(errorMessage(err));
     }
   }

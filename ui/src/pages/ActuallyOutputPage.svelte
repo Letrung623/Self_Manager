@@ -123,11 +123,12 @@
   async function addQuickTask() {
     const trimmed = quickTitle.trim();
     if (!trimmed) return;
+    quickTitle = '';
     try {
       await api.taskCreate(trimmed);
-      quickTitle = '';
       await reload();
     } catch (e) {
+      quickTitle ||= trimmed;
       showToast(errorMessage(e));
     }
   }
