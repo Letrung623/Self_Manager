@@ -25,7 +25,7 @@ phải mở app mới nhớ ra. Mỗi loại có công tắc riêng, mặc đị
 
 1. Đóng cửa sổ thì app ẩn xuống khay. Lần đầu có một thông báo: "Self Manager vẫn chạy ở khay" / "Để nhắc lịch cho bạn.
    Tắt trong Cài đặt nếu không cần.".
-2. Đăng nhập Windows thì app tự mở, ẩn sẵn ở khay.
+2. Đăng nhập Windows thì app tự mở, cửa sổ chính phóng to (vẫn còn thanh taskbar). Tự bạn mở app thì cửa sổ ở cỡ thường.
 3. "Thoát" ở menu khay tắt app thật. "Mở Self Manager" ở khay, hoặc mở app lần nữa, hiện lại cửa sổ.
 
 Công tắc "Chạy ngầm và tự mở cùng Windows" tắt cả hai việc: đóng cửa sổ là thoát (trừ khi còn ghi chú nổi trên màn hình, hoặc đồng hồ Pomodoro đang chạy,
@@ -61,8 +61,10 @@ Hai máy đã ghép thì **cả hai cùng nhắc**.
 - **BR-REM-08 Chạy ngầm (chỉ Windows).** `app_meta.run_in_background` là của riêng từng máy, mặc định bật. Khi bật, registry
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` có giá trị `Self Manager` = `"<đường dẫn app>" --hidden`, được ghi lại mỗi lần
   mở app; khi tắt thì xoá, trừ khi còn ghi chú đang ghim ([notes.md](notes.md), BR-NOTE-23). Bản debug không bao giờ đụng registry. Gỡ app thì trình gỡ của Tauri xoá giá trị này; cập nhật thì giữ.
-- **BR-REM-09 Sau khi cập nhật thì hiện cửa sổ.** Bộ cập nhật mở lại app với đúng tham số cũ, kể cả `--hidden`. Lần chạy đầu của một
-  phiên bản khác (`app_meta.last_run_version`) luôn hiện cửa sổ để bạn biết đã cập nhật xong.
+- **BR-REM-09 Cửa sổ khi Windows mở app.** `--hidden` nghĩa là "Windows mở lúc đăng nhập" (tên cũ, giữ lại vì đã nằm trong registry của
+  các máy đã cài). Công tắc chạy ngầm bật → cửa sổ chính phóng to. Công tắc tắt mà app vẫn được mở vì ghi chú ghim → cửa sổ chính ở
+  khay, chỉ hiện ghi chú; riêng lần chạy đầu của một phiên bản khác (`app_meta.last_run_version`) vẫn hiện cửa sổ để bạn biết đã
+  cập nhật xong, vì bộ cập nhật mở lại app với đúng tham số cũ.
 
 ## Trạng thái & lỗi
 

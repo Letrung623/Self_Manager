@@ -1,6 +1,6 @@
 ---
 summary: Trang Ghi chú viết bằng Markdown (tiêu đề, ô tick, danh sách, chữ đậm, ảnh hiện ngay khi gõ), tự lưu, đồng bộ và sao lưu; sửa ở hai máy thì giữ cả hai bản; laptop lưu được ra một thư mục file .md, đồng bộ hai chiều; mỗi ghi chú có màu hoặc chủ đề riêng.
-code: [crates/core/src/notes/mod.rs, crates/core/src/notes/images.rs, crates/core/src/notes/folder.rs, crates/core/src/notes/folder_text.rs, crates/app/src/note_folder.rs, ui/src/components/MissingNoteFiles.svelte, crates/app/src/note_images.rs, crates/core/src/sync/merge.rs, crates/core/src/service.rs, crates/app/src/commands.rs, migrations/0006_note.sql, migrations/0007_note_image.sql, migrations/0008_note_file.sql, migrations/0009_note_color.sql, crates/core/src/notes/looks.rs, ui/src/lib/noteLooks.ts, ui/src/components/NoteColors.svelte, ui/src/pages/NotesPage.svelte, ui/src/lib/noteEditor.ts, ui/src/lib/noteFolds.ts, ui/src/lib/noteImages.ts, ui/src/lib/noteWindow.ts, ui/src/NoteWindow.svelte, crates/app/src/note_windows.rs, crates/app/src/note_widgets.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/NoteWidgets.kt, ui/src/mobile/route.ts]
+code: [crates/core/src/notes/mod.rs, crates/core/src/notes/images.rs, crates/core/src/notes/folder.rs, crates/core/src/notes/folder_text.rs, crates/app/src/note_folder.rs, crates/app/src/note_desktop.rs, ui/src/components/MissingNoteFiles.svelte, crates/app/src/note_images.rs, crates/core/src/sync/merge.rs, crates/core/src/service.rs, crates/app/src/commands.rs, migrations/0006_note.sql, migrations/0007_note_image.sql, migrations/0008_note_file.sql, migrations/0009_note_color.sql, crates/core/src/notes/looks.rs, ui/src/lib/noteLooks.ts, ui/src/components/NoteColors.svelte, ui/src/pages/NotesPage.svelte, ui/src/lib/noteEditor.ts, ui/src/lib/noteFolds.ts, ui/src/lib/noteImages.ts, ui/src/lib/noteWindow.ts, ui/src/NoteWindow.svelte, crates/app/src/note_windows.rs, crates/app/src/note_widgets.rs, crates/app/gen/android/app/src/main/java/app/selfmanager/android/NoteWidgets.kt, ui/src/mobile/route.ts]
 tables: [note, note_image, note_file]
 related: [sync-pairing.md, sync-protocol.md, backup.md, data-copies.md, mobile-android.md, ../data-model.md, ../commands.md]
 ---
@@ -147,6 +147,8 @@ thì toast "Ghi chú này còn trống".
   khôi phục nó không xoá màu đang có.
 - **BR-NOTE-30** Mỗi màu tự mang đủ màu nền, chữ, viền, link nên trông như nhau dưới mọi giao diện của app. Mọi chữ đạt WCAG AA (4,5:1) trên nền và
   trên từng màu của hình trang trí; viền ô tick đạt 3:1.
+- **BR-NOTE-31** Cửa sổ nổi không có ô ở taskbar và không nằm trong Alt+Tab. Bấm Win+D (hiện desktop) thì mọi ghi chú nổi vẫn thấy, kể cả
+  chưa ghim; mở lại một app thì ghi chú chưa ghim lùi ra sau app đó. Bị app khác che thì gọi lên bằng Win+D, hoặc mở lại từ trang Ghi chú.
 
 Gộp dựa vào cột `seen` (JSON: mỗi máy → stamp mới nhất mà bản này đã thấy). Bản đã thấy bản kia thì thay nó; không bên nào
 thấy bên nào thì là hai lần sửa riêng.

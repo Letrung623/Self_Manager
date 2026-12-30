@@ -4,6 +4,8 @@ pub mod commands;
 pub mod copies;
 pub mod errors;
 #[cfg(windows)]
+pub mod note_desktop;
+#[cfg(windows)]
 pub mod note_folder;
 pub mod note_images;
 pub mod note_widgets;
@@ -92,7 +94,7 @@ pub fn run() {
     #[cfg(windows)]
     if test_data_dir().is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if !background::windows::asks_hidden(args.into_iter()) {
+            if !background::windows::started_by_windows(args.into_iter()) {
                 show_window(app);
             }
         }));
@@ -165,19 +167,27 @@ pub fn run() {
             app.manage(AppCoreState { svc: svc.clone(), errors, db_path });
             tauri::async_runtime::spawn(crate::copies::keep_copying(handle.clone(), svc.clone()));
 
-            // The window is made hidden (tauri.conf.json), so a start with Windows never flashes it.
+            // The window is made hidden (tauri.conf.json), so it never flashes at another size first.
             #[cfg(windows)]
             {
+                use background::windows::MainWindow;
                 let version = app.package_info().version.to_string();
-                let hidden = tauri::async_runtime::block_on(background::windows::on_start(
+                let main_window = tauri::async_runtime::block_on(background::windows::on_start(
                     &svc,
                     &version,
-                    background::windows::asks_hidden(std::env::args()),
-                ));
+                    background::windows::started_by_windows(std::env::args()),
+                ))
+                .unwrap_or(MainWindow::Normal);
+                if main_window == MainWindow::Maximized {
+                    if let Some(w) = handle.get_webview_window("main") {
+                        let _ = w.maximize();
+                    }
+                }
                 // A restore restarts the app with the arguments it had, `--hidden` included.
-                if restored || !hidden.unwrap_or(false) {
+                if restored || main_window != MainWindow::Tray {
                     show_window(&handle);
                 }
+                note_desktop::watch(handle.clone());
                 tauri::async_runtime::spawn(note_windows::keep(handle.clone(), svc.clone()));
                 app.manage(note_folder::start(&handle, svc.clone()));
             }
