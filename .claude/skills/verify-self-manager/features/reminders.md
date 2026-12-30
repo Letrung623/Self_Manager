@@ -27,7 +27,7 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed.
   Result: toast `Đã lưu cài đặt`; `verify.ps1 db "select id, value from setting where id like 'remind%'"` returns `remind_events_minutes`, `30`.
   With `500` the toast reads `Thời gian báo trước phải từ 1 đến 180 phút` and the box goes back to `30`.
 - **Switch.** `uncheck '[data-id=cd-cong-tac-nhac-lich]'`. The minutes box becomes disabled and `remind_events` is `false`. Turn it on again.
-- **Deadline.** Add a task and move it to Deadline with a due time 62 minutes from now ([Actually Output](./actually-output.md)). Wait two to three minutes.
+- **Deadline.** Add a task and drag it to Deadline, which asks no date. Set a due time 61 or 62 minutes from now in its detail dialog (`ct-han-ngay`, `ct-han-gio`; [Actually Output](./actually-output.md)). Wait two to three minutes.
   Result: a Windows notification `Còn 1 giờ: <title>` / `Hạn HH:MM hôm nay` (`ngày mai` past midnight), once.
 - **Event.** A fresh instance has no timetable: make one by hand first ([Timetable import](./timetable-import.md)). In the timetable in use, add an event that starts 17 minutes from now, inside a part of the day. The notification comes 15 minutes before, once.
   Outside the parts of the day, add the event at the start of the next part and set the minutes to the time left minus two (at most 180).
