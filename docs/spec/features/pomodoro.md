@@ -24,7 +24,7 @@ nút "…". Rỗng: "Chưa có việc nhỏ nào hôm nay. Hãy thêm việc đ�
 - **Tick / bỏ tick**: `smallTask_setDone`. Tick việc có thưởng riêng → toast "🎁 Thưởng: <text>".
 - **Undo** "↶ Undo" `[data-id=nut-undo]` (tắt khi `can_undo = false`): hoàn tác lần tick/bỏ tick gần nhất
   **trong hôm nay trên máy này**, bấm lặp lại được tới khi hết; toast "Đã hoàn tác lần tick gần nhất".
-- **Sắp xếp**: kéo thả dòng (desktop) hoặc ↑ ↓; gọi `smallTask_reorder` với `after_id` (null = lên đầu).
+- **Sắp xếp**: kéo dòng, các dòng khác trượt ra nhường chỗ (desktop) hoặc ↑ ↓; gọi `smallTask_reorder` với `after_id` (null = lên đầu).
 - **Tùy chọn** "…" → dialog "Tùy chọn việc nhỏ": "Tên việc" `vn-tuy-chon-ten`, công tắc "🔁 Lặp lại hằng
   ngày" `vn-cong-tac-lap` ("Tự xuất hiện lại mỗi ngày, khỏi gõ lại."), "🎁 Thưởng" `vn-thuong`, "⚡ Phạt"
   `vn-phat`, "Lưu" `vn-luu`, "Xóa" `vn-xoa` → xác nhận "Xóa việc nhỏ" / "Bạn chắc chắn muốn xóa “<tên>”?"

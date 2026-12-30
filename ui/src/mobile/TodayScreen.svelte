@@ -18,7 +18,7 @@
   } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Penalty, Task, TaskListResponse } from '../lib/types';
-  import { placeStep } from '../lib/reorder';
+  import { HOLD_MS, HOLD_SLOP_PX, edgeScroll, placeStep, slotAt, withDragged } from '../lib/reorder';
   import BottomSheet from './BottomSheet.svelte';
   import {
     BOARDS,
@@ -26,17 +26,12 @@
     DEFAULT_DUE_TIME,
     FLIP_AGAIN_MS,
     FLIP_FIRST_MS,
-    HOLD_MS,
-    HOLD_SLOP_PX,
     checkMove,
     dropAsksDue,
-    edgeScroll,
     edgeStep,
     needsDue,
-    slotAt,
     swipeBoard,
     swipeStep,
-    withDragged,
     type Board,
     type Place
   } from './moveTask';
@@ -750,7 +745,7 @@
       data-of={drag.task.id}
       style="left:{drag.x}px;top:{drag.y}px"
       aria-hidden="true"
-      out:glideTo={landing}
+      out:glideTo={{ to: landing }}
     >{drag.task.title}</div>
   {/if}
 

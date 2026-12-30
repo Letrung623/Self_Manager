@@ -96,8 +96,8 @@ Kéo thả **luôn có đường thay thế** bằng chạm và bàn phím. Bả
 
 | Chỗ | Kéo thả | Thay thế |
 |---|---|---|
-| Ma trận desktop | HTML5 `draggable` trên `.the-viec`, `.manh-nhap`, `.dong-xong`; thả vào `.o-ma-tran` | Nút màu `.chuyen-o` (4 ô, có `title` "Chuyển sang …"): hiện khi ≤ 900px **hoặc** khi thẻ có focus bên trong (`:focus-within`) |
-| Thứ tự việc trong ô (và cột nhập nhanh) desktop | Kéo thẻ lên nửa trên / dưới thẻ cùng ô, vạch `.chen-tren` / `.chen-duoi` | `Alt+↑` / `Alt+↓` trên tên việc |
+| Ma trận desktop | Nhấn chuột vào thẻ (`.the-viec`, `.manh-nhap`, `.dong-xong`) và kéo ngay, không phải giữ. Bản sao của thẻ (`DragCard`) theo chuột, ô đang nhắm mở chỗ trống | Nút màu `.chuyen-o` (4 ô, có `title` "Chuyển sang …"): hiện khi ≤ 900px **hoặc** khi thẻ có focus bên trong (`:focus-within`) |
+| Thứ tự việc trong ô (và cột nhập nhanh) desktop | Kéo lên xuống, các việc khác trượt ra chừa chỗ | `Alt+↑` / `Alt+↓` trên tên việc |
 | Thứ tự việc trong ô điện thoại | Giữ việc 0,4 giây rồi kéo, các việc khác trượt ra chừa chỗ | `Alt+↑` / `Alt+↓` trên tên việc |
 | Thả vào Quan trọng / Không QT | — | Hỏi hạn chót qua hộp `#o-chon-han` ("Đưa vào ô") |
 | Khu đã xong desktop | Kéo lên ô | Nút "↩ Hoàn lại", bỏ tick |
@@ -106,12 +106,15 @@ Kéo thả **luôn có đường thay thế** bằng chạm và bàn phím. Bả
 | Nhập TKB | Thả file/ảnh vào `.vung-tha-file` | Nút "Chọn file" / "Chọn ảnh" |
 
 Quy tắc khi làm kéo thả mới:
-- Desktop dùng HTML5 drag & drop như ma trận; điện thoại dùng pointer events + `setPointerCapture`
-  như `TodayScreen` (HTML5 drag không chạy trên cảm ứng).
+- Không dùng HTML5 drag & drop: nó không cho đẩy các dòng khác ra và không chạy trên cảm ứng. Dùng pointer events +
+  `setPointerCapture`: trang desktop qua `RowDrag` ([`rowDrag.svelte.ts`](../../ui/src/lib/rowDrag.svelte.ts)) và
+  `DragCard`, điện thoại như `TodayScreen`.
+- Desktop: chuột đi 4px là kéo; màn cảm ứng thì giữ `HOLD_MS`, còn bố cục ≤ 900px thì chạm là cuộn và dùng nút. Esc hoặc
+  thả ngoài các ô → việc về chỗ cũ.
 - Điện thoại: giữ `HOLD_MS` rồi mới kéo, không dùng tay nắm; nhúc nhích quá `HOLD_SLOP_PX` là cuộn. Danh sách ngắn, cuộn được
   ở chỗ khác (chip chờ xếp) thì kéo ngay, với `touch-action: none`.
 - Chỗ trống là chính dòng đang kéo, nằm trong danh sách ở vị trí sẽ thả (`withDragged`), nên `animate:flip` tự đẩy các dòng khác.
-  Vị trí tính từ chiều cao dòng (`slotAt` trong [`moveTask.ts`](../../ui/src/mobile/moveTask.ts)), không dò dòng dưới ngón tay:
+  Vị trí tính từ chiều cao dòng (`slotAt` trong [`reorder.ts`](../../ui/src/lib/reorder.ts)), không dò dòng dưới ngón tay:
   dòng đang trượt sẽ làm thứ tự nhảy qua nhảy lại.
 - Sau khi kéo/vuốt thì nuốt cú click kế tiếp trong 400ms
   để không mở nhầm việc.
@@ -152,7 +155,7 @@ Chuyển động ngắn, để chỉ hướng hoặc phản hồi. Nhịp chung 
 | Mở / đóng ghi chú trên điện thoại | Trang soạn vào từ phải; danh sách trở lại từ trái |
 | `BottomSheet` | Trượt lên; khi đóng trượt xuống tiếp từ chỗ ngón tay thả |
 | Giữ một việc trên điện thoại | Lắc nhẹ một lần (`.nhac-len`) và máy rung; viền đậm vẫn hiện khi tắt chuyển động |
-| Kéo một việc trên điện thoại | Các dòng trượt ra chừa chỗ (`animate:flip`); thả thì bóng kéo trượt vào chỗ trống (`out:glideTo`) |
+| Kéo một việc (điện thoại, ma trận và việc nhỏ desktop) | Các dòng trượt ra chừa chỗ (`animate:flip`); thả thì bóng kéo trượt vào chỗ trống (`out:glideTo`) |
 | Tick `.o-tick`, `.hop` | Dấu ✓ vẽ từ trái sang (`clip-path`) |
 | Chữ của việc đã xong | Gạch ngang chạy từ trái sang (`.gach-xong`). Việc ở ma trận đứng lại 0.28s (`seen`) rồi mới rời danh sách |
 | Thêm, xoá, đổi thứ tự (ma trận, nhập nhanh, việc nhỏ, ghi chú) | `animate:flip` + `rowIn` / `rowOut`; danh sách trên 40 dòng đổi ngay |
@@ -163,3 +166,5 @@ Chuyển động ngắn, để chỉ hướng hoặc phản hồi. Nhịp chung 
 - Không đặt `translate` cố định lên tổ tiên của phần tử `position: fixed`: nó sẽ bám theo tổ tiên đó.
 - Không dùng animation lặp, nhấp nháy, hay chuyển động khi đang gõ. Dài nhất 0.28s.
 - `prefers-reduced-motion: reduce` tắt hết: CSS mới nằm trong `@media (prefers-reduced-motion: no-preference)`, `motion.ts` trả về 0ms.
+  Ngoại lệ duy nhất, theo yêu cầu của chủ app: khi đang kéo thả trên desktop các dòng vẫn trượt (`dragMs`), vì đó là phản hồi trực tiếp
+  cho tay người dùng.

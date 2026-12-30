@@ -20,20 +20,23 @@ Quá hạn ở Deadline thì kích hoạt hình phạt (xem [penalties.md](penal
 FPT"). 2. Enter hoặc nút "＋" `[data-id=nut-them-nhanh]`. 3. UI `trim()`; chuỗi rỗng thì không gọi
 gì. 4. Gọi `task_create` → việc vào `inbox`, xếp cuối cột. 5. Ô nhập được xoá, danh sách tải lại.
 
-**Xếp vào ô (desktop).** Kéo thẻ (drag & drop HTML5) thả lên ô `role=region` có `aria-label` là tên ô.
+**Xếp vào ô (desktop).** Nhấn chuột vào thẻ và kéo ngay sang ô `role=region` có `aria-label` là tên ô. Thẻ theo chuột; ô
+đang nhắm có viền đậm và mở chỗ trống (thẻ mờ, viền đứt) đúng nơi việc sẽ nằm, các việc khác trượt ra. Thả thì việc nằm đúng
+chỗ đó. Esc hoặc thả ngoài các ô → không đổi gì. Gần mép trên / dưới cửa sổ thì trang tự cuộn. Đang kéo thì thay đổi từ nơi
+khác đợi thả xong mới hiện.
 Các nút màu "Chuyển sang …" trên thẻ có trong DOM nhưng chỉ hiện ở bố cục hẹp (hoặc khi thẻ có focus).
 - Thả vào **Deadline** / **Nhờ người khác**: gọi ngay `task_move` (giữ `due_at` cũ). Toast
   "Đã chuyển sang ô <tên ô>".
 - Thả vào **Quan trọng** / **Không quan trọng lắm**: mở dialog `[data-id=o-chon-han]` "Chọn hạn chót".
   Ngày `[data-id=o-han-ngay]` (type=date) điền sẵn ngày hạn cũ nếu có; giờ `[data-id=o-han-gio]` điền
   giờ cũ hoặc **21:00**. Nút "Đưa vào ô" `[data-id=o-chon-han-xong]`; "Hủy" `[data-id=o-chon-han-huy]`,
-  ✕ hoặc Esc đóng dialog, việc giữ nguyên chỗ cũ.
+  ✕ hoặc Esc đóng dialog, việc về chỗ cũ. Trong lúc hỏi, việc vẫn hiện ở chỗ đã thả.
   - UI kiểm trước: thiếu ngày/giờ → "Vui lòng chọn ngày và giờ hạn chót"; ≤ bây giờ → "Hạn chót phải ở tương lai".
   - Core trả ô thực tế. Nếu là `deadline` (vì còn ≤ 72 giờ) → toast "Còn dưới 3 ngày nên việc vào
     thẳng ô Deadline"; ngược lại "Đã chuyển sang ô <tên ô>". Lỗi core hiện ngay trong dialog.
 
-**Sắp xếp lại.** Desktop: kéo thẻ thả lên nửa trên / nửa dưới một thẻ khác **cùng ô** (hoặc cùng cột nhập nhanh); vạch
-đậm chỉ chỗ sẽ chèn. Không hỏi lại hạn chót. Bàn phím: `Alt+↑` / `Alt+↓` khi tên việc đang có focus. Điện thoại: giữ
+**Sắp xếp lại.** Desktop: kéo thẻ lên xuống trong **cùng ô** (hoặc cùng cột nhập nhanh), các việc khác trượt ra nhường chỗ.
+Không hỏi lại hạn chót. Bàn phím: `Alt+↑` / `Alt+↓` khi tên việc đang có focus. Điện thoại: giữ
 việc rồi kéo (xem dưới), hoặc cùng phím `Alt+↑` / `Alt+↓`. Gọi `task_reorder`.
 
 **Đóng cửa sổ.** Bấm ra ngoài, ✕ hoặc Esc; điện thoại thêm vuốt xuống. Đã sửa mà chưa lưu → hỏi "Bỏ thay đổi?".

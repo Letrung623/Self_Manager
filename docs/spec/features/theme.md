@@ -47,7 +47,7 @@ lần đổi đi qua `theme.check` rồi hiện ở phần xem trước. **Phiê
   thu nhỏ, nén lại (mất hết EXIF: vị trí, máy chụp). Tối đa 12 ảnh. AI chỉ nhận bản thu nhỏ của ảnh được chọn.
 - **BR-THEME-07 Phiên bản.** Mỗi lần áp dụng lưu một phiên bản ở máy đó, giữ 10 bản gần nhất mỗi loại máy. "Dùng lại" kiểm tra lại như file mới.
 - **BR-THEME-08 Không cản thao tác.** Lớp nền và trang trí nằm sau nội dung, `pointer-events: none`, `aria-hidden`. Hiệu ứng tắt khi hệ
-  điều hành bật giảm chuyển động.
+  điều hành bật giảm chuyển động (trừ các dòng trượt ra khi đang kéo thả trên desktop).
 - **BR-THEME-09 File chia sẻ** (JSON, có dấu `self_manager_theme`) kèm ảnh. Nhập vào chỉ **xem trước**; ảnh trong file đi qua BR-THEME-06.
 
 ## Trạng thái & lỗi
