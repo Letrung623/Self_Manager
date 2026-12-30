@@ -1,11 +1,6 @@
 //! Connects AI apps: adds a `self-manager` entry that starts the installed bridge to an AI
 //! app's MCP configuration, for every app found on this computer ([`Connector::connect_new`]).
 //!
-//! - Claude Desktop: `claude_desktop_config.json`, key `mcpServers`, in `%APPDATA%\Claude` or,
-//!   for the Microsoft Store build, `%LOCALAPPDATA%\Claude-Data\claude_*`.
-//! - Cursor: `~/.cursor/mcp.json`, key `mcpServers`.
-//! - Gemini CLI: `~/.gemini/settings.json`, key `mcpServers`.
-//! - Antigravity: `~/.gemini/config/mcp_config.json`, key `mcpServers`.
 //! - The Gemini desktop app takes remote (HTTPS) servers only, so it cannot be connected.
 //! - Claude Code: its own CLI (`claude mcp add-json --scope user`), because Claude Code rewrites
 //!   `~/.claude.json` while it runs and a second writer could lose its changes.

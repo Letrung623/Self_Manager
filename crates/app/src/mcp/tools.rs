@@ -791,8 +791,7 @@ pub fn no_arguments(input: Value) -> AppResult<()> {
     Ok(())
 }
 
-/// Runs a tool from [`TOOLS`] for the AI app named `client`. `name` must come from [`find`].
-/// Timetable changes are snapshotted first so the user can undo them.
+/// `name` must come from [`find`]. Timetable changes are snapshotted first so the user can undo them.
 pub async fn call(svc: &CoreService, client: &str, name: &str, input: Value) -> AppResult<Value> {
     let Some(target) = undo_target(name, &input) else {
         return run(svc, name, input).await;

@@ -659,8 +659,6 @@ impl SyncEngine {
         }
     }
 
-    /// Sends local changes and merges remote ones until the connection ends.
-    ///
     /// `close` is only looked at between steps. Dropping this future halfway would leave a
     /// database transaction open, or skip the rules that follow a merge.
     async fn exchange<S: Stream + 'static>(

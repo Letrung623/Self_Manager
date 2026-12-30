@@ -471,7 +471,6 @@ async fn ac_20_stepwise_stops_after_each_round() {
     assert_eq!(t2.cycle, 2);
 }
 
-/// A run abandoned on one day must not go on where it stopped the next morning.
 #[tokio::test]
 async fn a_new_day_starts_with_a_full_first_work_phase() {
     let (svc, clock, _alarm, _files) = setup().await;

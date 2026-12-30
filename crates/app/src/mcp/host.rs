@@ -206,7 +206,7 @@ async fn serve(
         };
         let line = match line {
             Ok(Ok(Some(line))) => line,
-            _ => return, // closed, too long, not UTF-8 or broken
+            _ => return,
         };
 
         count += 1;

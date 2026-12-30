@@ -208,8 +208,7 @@ impl CoreService {
             .collect())
     }
 
-    /// Brings timetables back to how they were before this AI change. Changes made after it
-    /// to the same timetable are undone too.
+    /// Changes made after this AI change to the same timetable are undone too.
     pub async fn ai_undo_restore(&self, id: &str) -> AppResult<AiUndoResult> {
         let snap: Snapshot = {
             let _guard = self.write_lock.lock().await;

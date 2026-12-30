@@ -125,7 +125,6 @@ fn every_theme_ends_up_readable() {
     }) {
         assert_readable(&look);
     }
-    // A grid of clashing colours, with and without a gradient or a picture behind the text.
     let shades = ["#000000", "#FFFFFF", "#808080", "#FF0000", "#00FF00", "#1A2B7C", "#FFD1E8"];
     let ids = vec!["a".to_string()];
     for bg in shades {

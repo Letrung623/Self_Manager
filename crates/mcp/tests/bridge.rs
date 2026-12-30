@@ -167,7 +167,6 @@ mod real_pipe {
     use self_manager_mcp::security::{self, OwnerOnly};
     use self_manager_mcp::wire::{self, Hello, HelloReply, WIRE_VERSION};
 
-    /// Runs the real `self-manager-mcp.exe` against a pretend app on a real owner-only pipe.
     #[tokio::test]
     async fn the_bridge_program_relays_over_the_pipe() {
         let dir = tempfile::tempdir().unwrap();

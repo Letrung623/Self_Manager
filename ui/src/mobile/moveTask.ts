@@ -72,7 +72,6 @@ export const HOLD_MS = 400;
 export const HOLD_SLOP_PX = 8;
 export const FLIP_FIRST_MS = 250;
 export const FLIP_AGAIN_MS = 700;
-/** Where a dragged task will land: a board and a place among its other tasks. */
 export type Place = { board: Board; slot: number };
 
 /** The list of a board with the dragged task in the place it will land, which is the gap on screen. */

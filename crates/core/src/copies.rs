@@ -189,7 +189,6 @@ pub async fn remove_old_format(pool: &SqlitePool, db_path: &Path) -> AppResult<(
 }
 
 /// The copy to offer: the newest that opens and holds something, and only while the app is empty.
-/// A new user has no copy, so there is nothing to offer.
 pub async fn offer(pool: &SqlitePool, dir: &Path) -> AppResult<Option<DataCopy>> {
     let names = names(dir);
     if names.is_empty() || content(&mut *pool.acquire().await?).await?.rows > 0 {

@@ -107,7 +107,6 @@ function codeBlockAt(state: EditorState, pos: number) {
   return node;
 }
 
-/** Wraps the selected lines in a code block, or takes the block around the cursor apart. */
 export const toggleCode: StateCommand = ({ state, dispatch }) => {
   const { from, to: head } = state.selection.main;
   const to = head > from && head === state.doc.lineAt(head).from ? head - 1 : head;
