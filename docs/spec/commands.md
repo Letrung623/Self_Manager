@@ -32,6 +32,7 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 | `task.update` | | `id`, `patch: TaskPatch` | `Task` | Sửa các trường của việc | [actually-output](features/actually-output.md) |
 | `task.reorder` | | `id`, `after_id` (null = lên đầu) | `Task` | Đổi thứ tự trong cùng cột, chỉ ghi `position` | [actually-output](features/actually-output.md) |
 | `task.move` | | `id`, `quadrant`, `due_at?`, `after_id?` | `Task` | Chuyển ô / đổi thứ tự / đặt hạn | [actually-output](features/actually-output.md) |
+| `task.keepInBoard` | | `id`, `after_id?` (vắng = cuối ô, null = đầu ô) | `Task` | Đưa việc vừa bị đẩy sang Deadline về lại ô cũ và giữ ở đó tới hạn. Không có trong MCP | [actually-output](features/actually-output.md) |
 | `task.complete` | | `id` | `Task` | Đánh dấu xong | [actually-output](features/actually-output.md) |
 | `task.restore` | | `id`, `quadrant?`, `due_at?` | `Task` | Đưa việc đã xong trở lại | [actually-output](features/actually-output.md) |
 | `task.delete` | | `id` | `{}` | Xoá mềm | [actually-output](features/actually-output.md) |

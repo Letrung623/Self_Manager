@@ -245,6 +245,24 @@ async fn late_sync_voids_penalty() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_kept_task_stays_kept_on_the_other_device() {
+    let (a, b) = (node("Điện thoại").await, node("Laptop").await);
+    let t = a.svc.task_create("Nộp bài").await.unwrap();
+    let due = a.clock.now_ms() + 3_600_000;
+    a.svc.task_move(&t.id, Quadrant::Important, Some(due), None).await.unwrap();
+    exchange(&a, &b).await;
+    a.svc.task_keep_in_board(&t.id, None).await.unwrap();
+    exchange(&a, &b).await;
+    for n in [&a, &b] {
+        n.svc.run_scheduler().await.unwrap();
+        assert_eq!(n.svc.task_list(None).await.unwrap().important.len(), 1);
+    }
+    b.clock.advance_ms(3_600_001);
+    b.svc.run_scheduler().await.unwrap();
+    assert!(b.svc.task_list(None).await.unwrap().deadline[0].overdue);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn ac_53_and_p_11_untrusted_peers_refused() {
     let (a, b, c) = (node("A").await, node("B").await, node("C").await);
     a.svc.task_create("Bí mật").await.unwrap();

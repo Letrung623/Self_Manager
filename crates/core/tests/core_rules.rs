@@ -1080,3 +1080,84 @@ async fn small_tasks_keep_their_order_after_many_moves_to_the_top() {
         assert_eq!(list.items[0].id, last);
     }
 }
+
+#[tokio::test]
+async fn a_kept_task_stays_in_its_board_until_it_is_due() {
+    let (svc, clock, _alarm, _files) = setup().await;
+    let titles = |l: &[self_manager_core::tasks::Task]| {
+        l.iter().map(|t| t.title.clone()).collect::<Vec<_>>().join("")
+    };
+    svc.settings_update(SettingsPatch {
+        default_penalty_overdue: Some(Some("Phạt".into())),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let far = local_ms(2026, 12, 30, 21, 0, 0);
+    let due = local_ms(2026, 12, 18, 21, 0, 0);
+    let mut ids = Vec::new();
+    for name in ["A", "B"] {
+        let t = svc.task_create(name).await.unwrap();
+        svc.task_move(&t.id, Quadrant::Important, Some(far), None).await.unwrap();
+        ids.push(t.id);
+    }
+    let x = svc.task_create("X").await.unwrap().id;
+    let push = || svc.task_move(&x, Quadrant::Important, Some(due), None);
+
+    for (after, order) in [(None, "ABX"), (Some(None), "XAB"), (Some(Some(ids[0].as_str())), "AXB")] {
+        assert_eq!(push().await.unwrap().quadrant, Quadrant::Deadline);
+        let kept = svc.task_keep_in_board(&x, after).await.unwrap();
+        assert_eq!((kept.quadrant, kept.due_at), (Quadrant::Important, Some(due)));
+        assert_eq!(kept.auto_pushed_from, None);
+        svc.run_scheduler().await.unwrap();
+        svc.task_update(&x, TaskPatch { note: Some(Some("n".into())), ..Default::default() }).await.unwrap();
+        svc.task_reorder(&ids[0], None).await.unwrap();
+        svc.task_reorder(&ids[1], Some(&ids[0])).await.unwrap();
+        svc.task_keep_in_board(&x, None).await.unwrap_err();
+        assert!(svc.task_list(None).await.unwrap().deadline.is_empty());
+        push().await.unwrap();
+        svc.task_keep_in_board(&x, after).await.unwrap();
+        assert_eq!(titles(&svc.task_list(None).await.unwrap().important), order);
+    }
+
+    svc.task_complete(&x).await.unwrap();
+    assert_eq!(svc.task_restore(&x, None, None).await.unwrap().quadrant, Quadrant::Important);
+
+    clock.set_local(2026, 12, 18, 21, 0, 1);
+    svc.run_scheduler().await.unwrap();
+    let list = svc.task_list(None).await.unwrap();
+    assert_eq!(titles(&list.deadline), "X");
+    assert!(list.deadline[0].overdue);
+    assert_eq!(list.deadline[0].auto_pushed_from, Some(Quadrant::Important));
+    assert_eq!(list.pending_penalties.len(), 1);
+    let late = svc.task_keep_in_board(&x, None).await.unwrap_err();
+    assert_eq!(late.details.reason, "due_in_past");
+}
+
+#[tokio::test]
+async fn a_new_due_date_ends_the_keep() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let t = svc.task_create("X").await.unwrap();
+    let due = local_ms(2026, 12, 18, 21, 0, 0);
+    svc.task_move(&t.id, Quadrant::Minor, Some(due), None).await.unwrap();
+    svc.task_keep_in_board(&t.id, None).await.unwrap();
+    let set_due = |d: i64| svc.task_update(&t.id, TaskPatch { due_at: Some(Some(d)), ..Default::default() });
+    assert_eq!(set_due(due).await.unwrap().quadrant, Quadrant::Minor);
+    let pushed = set_due(due + 60_000).await.unwrap();
+    assert_eq!(pushed.quadrant, Quadrant::Deadline);
+    assert_eq!(pushed.auto_pushed_from, Some(Quadrant::Minor));
+}
+
+#[tokio::test]
+async fn only_an_open_pushed_task_can_be_kept() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let due = local_ms(2026, 12, 18, 21, 0, 0);
+    let t = svc.task_create("X").await.unwrap();
+    let reason = async || svc.task_keep_in_board(&t.id, None).await.unwrap_err().details.reason;
+    assert_eq!(reason().await, "task_not_pushed");
+    svc.task_move(&t.id, Quadrant::Deadline, Some(due), None).await.unwrap();
+    assert_eq!(reason().await, "task_not_pushed");
+    svc.task_move(&t.id, Quadrant::Important, Some(due), None).await.unwrap();
+    svc.task_complete(&t.id).await.unwrap();
+    assert_eq!(reason().await, "task_already_completed");
+}

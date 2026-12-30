@@ -58,6 +58,7 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 
 | Tính năng | Khác spec gốc | File |
 |---|---|---|
+| Actually Output | Điện thoại cho từ chối việc bị đẩy sang Deadline khi còn ≤ 3 ngày: nút "Hủy" trong 5 giây, việc ở lại ô đã chọn tới hạn (gốc: BR-01 luôn đẩy) | [actually-output.md](features/actually-output.md) |
 | Phạt | Popup hiện từng phạt một kèm "Còn N hình phạt nữa", chỉ khi trang Actually Output mở | [penalties.md](features/penalties.md) |
 | Phạt | Huỷ phạt chạy sau mọi lần gộp dữ liệu, kể cả khôi phục sao lưu | [penalties.md](features/penalties.md) |
 | Pomodoro | Chuẩn bị là đồng hồ riêng, người dùng tự chọn; Chạy luôn bắt đầu bằng pha làm (gốc: mỗi lượt mở đầu bằng 10 phút chuẩn bị) | [pomodoro.md](features/pomodoro.md) |
