@@ -3,4 +3,7 @@
     <dimen name="widget_note_radius">22dp</dimen>
     <!-- Keeps a picture inside the round corners, which only newer Android cuts out itself. -->
     <dimen name="widget_note_inset">7dp</dimen>
+    <dimen name="widget_note_title_text">20sp</dimen>
+    <dimen name="widget_note_text">18sp</dimen>
+    <dimen name="widget_note_snippet_text">16sp</dimen>
 </resources>

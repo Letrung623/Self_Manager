@@ -3,6 +3,7 @@
     android:id="@+id/line"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingVertical="1dp"
+    android:lineSpacingMultiplier="1.15"
+    android:paddingVertical="4dp"
     android:textColor="@color/widget_ink"
-    android:textSize="13sp" />
+    android:textSize="@dimen/widget_note_text" />
