@@ -1,4 +1,4 @@
-import type { Quadrant, SyncLogEntry, SyncStatus } from './types';
+import type { Quadrant, Slot, SyncLogEntry, SyncStatus } from './types';
 
 export const WEEKDAY_NAMES = [
   'Thứ 2',
@@ -20,15 +20,19 @@ export const HEADER_WEEKDAYS = [
   'Chủ Nhật'
 ];
 
+const twoDigits = (n: number) => String(n).padStart(2, '0');
+
 export function weekdayLabel(wd: number | null): string {
-  if (!wd || wd < 1 || wd > 7) return '—';
-  return WEEKDAY_NAMES[wd - 1];
+  return WEEKDAY_NAMES[(wd ?? 0) - 1] ?? '—';
+}
+
+export function slotsText(slots: Slot[]): string {
+  return slots.map((s) => `${weekdayLabel(s.weekday)} ${s.start}–${s.end}`).join(', ');
 }
 
 export function formatHeaderDate(dateStr: string, weekday: number): string {
-  const [y, m, d] = dateStr.split('-');
   const wname = HEADER_WEEKDAYS[(weekday - 1 + 7) % 7] || '';
-  return `${wname}, ${d}/${m}/${y}`;
+  return `${wname}, ${formatDdMmYyyy(dateStr)}`;
 }
 
 export function formatDdMmYyyy(dateStr: string): string {
@@ -38,28 +42,17 @@ export function formatDdMmYyyy(dateStr: string): string {
 
 export function formatDueShort(utcMs: number): string {
   const dt = new Date(utcMs);
-  const d = String(dt.getDate()).padStart(2, '0');
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${d}/${m} ${hh}:${mm}`;
+  return `${twoDigits(dt.getDate())}/${twoDigits(dt.getMonth() + 1)} ${formatHhMmUtc(utcMs)}`;
 }
 
 export function toLocalInputDate(utcMs: number | null): string {
   if (utcMs === null) return '';
   const dt = new Date(utcMs);
-  const y = dt.getFullYear();
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const d = String(dt.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return `${dt.getFullYear()}-${twoDigits(dt.getMonth() + 1)}-${twoDigits(dt.getDate())}`;
 }
 
 export function toLocalInputTime(utcMs: number | null): string {
-  if (utcMs === null) return '';
-  const dt = new Date(utcMs);
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
+  return utcMs === null ? '' : formatHhMmUtc(utcMs);
 }
 
 export function fromLocalDateAndTime(dateStr: string, timeStr: string): number | null {
@@ -83,21 +76,16 @@ export function formatTimeLeftChip(dueAt: number, nowMs: number): string | null 
   return `còn ${days} ngày`;
 }
 
+const QUADRANT_LABELS: Record<Quadrant, string> = {
+  inbox: 'Nhập nhanh',
+  deadline: 'Deadline',
+  important: 'Quan trọng',
+  minor: 'Không quan trọng lắm',
+  delegated: 'Nhờ người khác'
+};
+
 export function quadrantLabel(q: Quadrant | null): string {
-  switch (q) {
-    case 'deadline':
-      return 'Deadline';
-    case 'important':
-      return 'Quan trọng';
-    case 'minor':
-      return 'Không quan trọng lắm';
-    case 'delegated':
-      return 'Nhờ người khác';
-    case 'inbox':
-      return 'Nhập nhanh';
-    default:
-      return '';
-  }
+  return (q && QUADRANT_LABELS[q]) ?? '';
 }
 
 export function formatSyncedAt(utcMs: number | null, nowMs: number): string {
@@ -112,25 +100,18 @@ export function formatRecoveryCode(raw: string): string {
   return clean.match(/.{1,4}/g)?.join('-') ?? '';
 }
 
+const SYNC_PROBLEMS: Partial<Record<SyncStatus['problem'], string>> = {
+  no_network: 'Máy này chưa có mạng nội bộ. Hãy kết nối Wi-Fi.',
+  peer_unreachable: 'Hai máy phải chung Wi-Fi và cùng mở app. Nếu đã đủ cả hai mà vẫn không nối được, router có thể đang chặn các máy thấy nhau: hãy tắt “AP isolation” (hoặc “mạng khách”) trong cài đặt router.',
+  version_mismatch: 'Hãy cập nhật app trên máy kia.',
+  clock_skew: 'Đồng hồ hai máy lệch nhau quá 1 giờ. Hãy chỉnh lại giờ rồi đồng bộ sẽ tự chạy tiếp.',
+  permission_needed: 'Điện thoại đang chặn app dùng mạng nội bộ. Bấm “Đồng bộ ngay” rồi chọn Cho phép. Nếu không thấy hỏi, hãy bật quyền “Thiết bị ở gần” cho Self Manager trong cài đặt điện thoại.',
+  not_paired: 'Máy kia đã gỡ ghép đôi với máy này. Hãy bấm Gỡ ở đây rồi quét lại mã QR.',
+  bad_data: 'Hai máy không đọc được dữ liệu của nhau. Hãy cập nhật app trên cả hai máy lên bản mới nhất.'
+};
+
 export function syncProblemText(problem: SyncStatus['problem']): string {
-  switch (problem) {
-    case 'no_network':
-      return 'Máy này chưa có mạng nội bộ. Hãy kết nối Wi-Fi.';
-    case 'peer_unreachable':
-      return 'Hai máy phải chung Wi-Fi và cùng mở app. Nếu đã đủ cả hai mà vẫn không nối được, router có thể đang chặn các máy thấy nhau: hãy tắt “AP isolation” (hoặc “mạng khách”) trong cài đặt router.';
-    case 'version_mismatch':
-      return 'Hãy cập nhật app trên máy kia.';
-    case 'clock_skew':
-      return 'Đồng hồ hai máy lệch nhau quá 1 giờ. Hãy chỉnh lại giờ rồi đồng bộ sẽ tự chạy tiếp.';
-    case 'permission_needed':
-      return 'Điện thoại đang chặn app dùng mạng nội bộ. Bấm “Đồng bộ ngay” rồi chọn Cho phép. Nếu không thấy hỏi, hãy bật quyền “Thiết bị ở gần” cho Self Manager trong cài đặt điện thoại.';
-    case 'not_paired':
-      return 'Máy kia đã gỡ ghép đôi với máy này. Hãy bấm Gỡ ở đây rồi quét lại mã QR.';
-    case 'bad_data':
-      return 'Hai máy không đọc được dữ liệu của nhau. Hãy cập nhật app trên cả hai máy lên bản mới nhất.';
-    default:
-      return '';
-  }
+  return SYNC_PROBLEMS[problem] ?? '';
 }
 
 export function syncLogText(entry: SyncLogEntry): string {
@@ -161,10 +142,10 @@ export function formatMmSs(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${twoDigits(m)}:${twoDigits(s)}`;
 }
 
 export function formatHhMmUtc(utcMs: number): string {
   const dt = new Date(utcMs);
-  return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+  return `${twoDigits(dt.getHours())}:${twoDigits(dt.getMinutes())}`;
 }

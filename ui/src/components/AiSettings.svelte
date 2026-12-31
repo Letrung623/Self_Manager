@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
+  import { api, errorMessage, onEvents } from '../lib/api';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { AiProvider, AiStatus } from '../lib/types';
-  import { fadeOut } from '../lib/motion';
+  import TextField from '../lib/TextField.svelte';
+  import Dialog from './Dialog.svelte';
 
   let status = $state<AiStatus | null>(null);
 
@@ -29,11 +30,15 @@
   let current = $derived(info(status?.provider ?? null));
   let chosen = $derived(info(newProvider));
 
+  function show(next: AiStatus) {
+    status = next;
+    model = next.model ?? '';
+    region = next.region ?? '';
+  }
+
   async function reload() {
     try {
-      status = await api.aiStatus();
-      model = status.model ?? '';
-      region = status.region ?? '';
+      show(await api.aiStatus());
     } catch (e) {
       showToast(errorMessage(e));
     }
@@ -41,17 +46,12 @@
 
   onMount(() => {
     reload();
-    let unlisten: (() => void) | null = null;
-    api.onEvent('data_changed', () => reload()).then((u) => (unlisten = u));
-    return () => unlisten?.();
+    return onEvents({ data_changed: reload });
   });
 
   function openKeyDialog() {
-    newProvider = status?.provider ?? 'groq';
-    pickProvider(newProvider);
-    apiKey = '';
-    pin1 = '';
-    pin2 = '';
+    pickProvider(status?.provider ?? 'groq');
+    clearSecrets();
     keyErr = '';
     keyOpen = true;
   }
@@ -63,10 +63,14 @@
     newRegion = i?.regions[0]?.id ?? '';
   }
 
-  function closeKeyDialog() {
+  function clearSecrets() {
     apiKey = '';
     pin1 = '';
     pin2 = '';
+  }
+
+  function closeKeyDialog() {
+    clearSecrets();
     keyOpen = false;
   }
 
@@ -87,19 +91,17 @@
     saving = true;
     const key = apiKey.trim();
     const pin = pin1;
-    apiKey = '';
-    pin1 = '';
-    pin2 = '';
+    clearSecrets();
     try {
-      status = await api.aiSave({
-        provider: newProvider,
-        ...(newRegion ? { region: newRegion } : {}),
-        model: newModel.trim(),
-        api_key: key,
-        pin
-      });
-      model = status.model ?? '';
-      region = status.region ?? '';
+      show(
+        await api.aiSave({
+          provider: newProvider,
+          ...(newRegion ? { region: newRegion } : {}),
+          model: newModel.trim(),
+          api_key: key,
+          pin
+        })
+      );
       keyOpen = false;
       showToast('Đã lưu khóa API, đã khóa bằng mã PIN AI');
     } catch (e) {
@@ -192,78 +194,50 @@
 {/if}
 
 {#if keyOpen && status}
-  <div class="o-bat-len" out:fadeOut data-id="o-khoa-ai">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-khoa-ai-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-khoa-ai-tieu-de">Nhập khóa API cho AI</h2>
-        <button class="nut-icon" aria-label="Đóng" onclick={closeKeyDialog}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <div class="nhom-o">
-          <label class="nhan-o" for="ai-nha-cung-cap">Nhà cung cấp</label>
-          <select id="ai-nha-cung-cap" class="o-dien" data-id="ai-nha-cung-cap" value={newProvider} onchange={(e) => pickProvider(e.currentTarget.value as AiProvider)}>
-            {#each status.providers as p (p.id)}
-              <option value={p.id}>{p.label}</option>
-            {/each}
-          </select>
-        </div>
-        {#if chosen && chosen.regions.length > 0}
-          <div class="nhom-o">
-            <label class="nhan-o" for="ai-khu-vuc">Khu vực máy chủ</label>
-            <select id="ai-khu-vuc" class="o-dien" data-id="ai-khu-vuc" bind:value={newRegion}>
-              {#each chosen.regions as r (r.id)}
-                <option value={r.id}>{r.label}</option>
-              {/each}
-            </select>
-          </div>
-        {/if}
-        <div class="nhom-o">
-          <label class="nhan-o" for="ai-model">Model (cần đọc được ảnh)</label>
-          <input id="ai-model" class="o-dien" data-id="ai-model" bind:value={newModel} />
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="ai-khoa">Khóa API</label>
-          <input id="ai-khoa" type="password" autocomplete="off" spellcheck="false" class="o-dien" data-id="ai-khoa" bind:value={apiKey} />
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="ai-pin">Mã PIN AI (6 số, khác PIN nhật ký cũng được)</label>
-          <input id="ai-pin" type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="ai-pin" bind:value={pin1} />
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="ai-pin-2">Nhập lại mã PIN AI</label>
-          <input id="ai-pin-2" type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="ai-pin-2" bind:value={pin2} />
-        </div>
-        <p class="nho">Khóa được mã hóa ngay trên máy, chỉ hiện lại 4 ký tự cuối, và không nằm trong file sao lưu. Quên PIN thì phải xóa khóa và nhập lại.</p>
-        {#if keyErr}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{keyErr}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" onclick={closeKeyDialog}>Hủy</button>
-        <button class="nut" data-id="ai-luu-khoa" disabled={saving} onclick={saveKey}>{saving ? 'Đang khóa...' : 'Lưu khóa'}</button>
-      </div>
+  <Dialog id="o-khoa-ai" title="Nhập khóa API cho AI" onClose={closeKeyDialog} closeLabel="Đóng">
+    <div class="nhom-o">
+      <label class="nhan-o" for="ai-nha-cung-cap">Nhà cung cấp</label>
+      <select id="ai-nha-cung-cap" class="o-dien" data-id="ai-nha-cung-cap" value={newProvider} onchange={(e) => pickProvider(e.currentTarget.value as AiProvider)}>
+        {#each status.providers as p (p.id)}
+          <option value={p.id}>{p.label}</option>
+        {/each}
+      </select>
     </div>
-  </div>
+    {#if chosen && chosen.regions.length > 0}
+      <div class="nhom-o">
+        <label class="nhan-o" for="ai-khu-vuc">Khu vực máy chủ</label>
+        <select id="ai-khu-vuc" class="o-dien" data-id="ai-khu-vuc" bind:value={newRegion}>
+          {#each chosen.regions as r (r.id)}
+            <option value={r.id}>{r.label}</option>
+          {/each}
+        </select>
+      </div>
+    {/if}
+    <TextField id="ai-model" label="Model (cần đọc được ảnh)" bind:value={newModel} />
+    <TextField id="ai-khoa" label="Khóa API" type="password" autocomplete="off" spellcheck="false" bind:value={apiKey} />
+    <TextField id="ai-pin" label="Mã PIN AI (6 số, khác PIN nhật ký cũng được)" type="password" inputmode="numeric" maxlength={6} bind:value={pin1} />
+    <TextField id="ai-pin-2" label="Nhập lại mã PIN AI" type="password" inputmode="numeric" maxlength={6} bind:value={pin2} />
+    <p class="nho">Khóa được mã hóa ngay trên máy, chỉ hiện lại 4 ký tự cuối, và không nằm trong file sao lưu. Quên PIN thì phải xóa khóa và nhập lại.</p>
+    {#if keyErr}
+      <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{keyErr}</p>
+    {/if}
+    {#snippet footer()}
+      <button class="nut-phu" onclick={closeKeyDialog}>Hủy</button>
+      <button class="nut" data-id="ai-luu-khoa" disabled={saving} onclick={saveKey}>{saving ? 'Đang khóa...' : 'Lưu khóa'}</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if testOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-thu-ai">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-thu-ai-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-thu-ai-tieu-de">Kiểm tra kết nối AI</h2>
-        <button class="nut-icon" aria-label="Đóng" onclick={() => (testOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <p class="mo-ta">Nhập mã PIN AI. App gửi một câu hỏi rất ngắn (không kèm ảnh) để thử khóa và model.</p>
-        <input type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="o-thu-ai-pin" aria-label="Mã PIN AI" bind:value={testPin} />
-        {#if testErr}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{testErr}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" onclick={() => (testOpen = false)}>Hủy</button>
-        <button class="nut" data-id="o-thu-ai-gui" disabled={testing} onclick={runTest}>{testing ? 'Đang thử...' : 'Thử'}</button>
-      </div>
-    </div>
-  </div>
+  <Dialog id="o-thu-ai" title="Kiểm tra kết nối AI" onClose={() => (testOpen = false)} closeLabel="Đóng">
+    <p class="mo-ta">Nhập mã PIN AI. App gửi một câu hỏi rất ngắn (không kèm ảnh) để thử khóa và model.</p>
+    <input type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="o-thu-ai-pin" aria-label="Mã PIN AI" bind:value={testPin} />
+    {#if testErr}
+      <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{testErr}</p>
+    {/if}
+    {#snippet footer()}
+      <button class="nut-phu" onclick={() => (testOpen = false)}>Hủy</button>
+      <button class="nut" data-id="o-thu-ai-gui" disabled={testing} onclick={runTest}>{testing ? 'Đang thử...' : 'Thử'}</button>
+    {/snippet}
+  </Dialog>
 {/if}

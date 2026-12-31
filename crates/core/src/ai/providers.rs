@@ -172,6 +172,17 @@ pub struct Request {
     pub body: Vec<u8>,
 }
 
+/// What Anthropic's API and Claude Code both take as the content of a user message.
+pub(crate) fn claude_content(text: &str, jpeg: Option<&[u8]>) -> Vec<Value> {
+    let image = jpeg.map(|b| {
+        json!({
+            "type": "image",
+            "source": { "type": "base64", "media_type": "image/jpeg", "data": BASE64_STANDARD.encode(b) }
+        })
+    });
+    image.into_iter().chain([json!({ "type": "text", "text": text })]).collect()
+}
+
 pub fn build(
     provider: AiProvider,
     region: Option<&str>,
@@ -183,21 +194,12 @@ pub fn build(
 ) -> Request {
     let url = provider.url(region);
     let plain = |s: &str| Zeroizing::new(s.to_string());
-    let picture = jpeg.map(|b| BASE64_STANDARD.encode(b));
-    let (headers, body) = if provider == AiProvider::Claude {
-        let mut content = Vec::new();
-        if let Some(data) = &picture {
-            content.push(json!({
-                "type": "image",
-                "source": { "type": "base64", "media_type": "image/jpeg", "data": data }
-            }));
-        }
-        content.push(json!({ "type": "text", "text": text }));
+    let (mut headers, body) = if provider == AiProvider::Claude {
         let mut body = json!({
             "model": model,
             "max_tokens": 16000,
             "system": system,
-            "messages": [{ "role": "user", "content": content }],
+            "messages": [{ "role": "user", "content": claude_content(text, jpeg) }],
         });
         let mut headers = vec![
             ("x-api-key", plain(api_key)),
@@ -211,10 +213,10 @@ pub fn build(
         (headers, body)
     } else {
         let mut content = vec![json!({ "type": "text", "text": text })];
-        if let Some(data) = &picture {
+        if let Some(b) = jpeg {
             content.push(json!({
                 "type": "image_url",
-                "image_url": { "url": format!("data:image/jpeg;base64,{data}") }
+                "image_url": { "url": format!("data:image/jpeg;base64,{}", BASE64_STANDARD.encode(b)) }
             }));
         }
         let body = json!({
@@ -226,7 +228,6 @@ pub fn build(
         });
         (vec![("authorization", Zeroizing::new(format!("Bearer {api_key}")))], body)
     };
-    let mut headers = headers;
     headers.push(("content-type", plain("application/json")));
     Request { url, headers, body: serde_json::to_vec(&body).unwrap_or_default() }
 }

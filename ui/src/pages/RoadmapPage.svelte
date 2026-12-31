@@ -1,16 +1,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
-  import { formatMinutesText, weekdayLabel } from '../lib/format';
-  import { askConfirm, showToast } from '../lib/uiState.svelte';
-  import type { Category, RoadmapItem, Settings, TimeFigures } from '../lib/types';
-  import { fadeOut } from '../lib/motion';
+  import { api, errorMessage, onEvents } from '../lib/api';
+  import Dialog from '../components/Dialog.svelte';
+  import TextField from '../lib/TextField.svelte';
+  import { formatMinutesText, slotsText, weekdayLabel } from '../lib/format';
+  import { askConfirm, orToast, showToast } from '../lib/uiState.svelte';
+  import type { Category, Placement, RoadmapItem, Settings, TimeFigures } from '../lib/types';
 
   let {
     onNavigateSettings
   }: {
     onNavigateSettings?: () => void;
   } = $props();
+
+  const PRIORITIES = [
+    { value: 1, label: 'Ít quan trọng', color: 'chu-dm-9' },
+    { value: 2, label: 'Quan trọng', color: 'chu-dm-6' },
+    { value: 3, label: 'Rất quan trọng', color: 'chu-dm-5' }
+  ];
 
   let items = $state<RoadmapItem[]>([]);
   let figures = $state<TimeFigures>({
@@ -30,7 +37,7 @@
   let fError = $state('');
 
   export async function reload() {
-    try {
+    await orToast(async () => {
       const [rm, catRes, s] = await Promise.all([
         api.roadmapList(),
         api.categoryList(),
@@ -40,9 +47,7 @@
       figures = rm.figures;
       categories = catRes.categories;
       settings = s;
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   export function openNewWithTitle(title = '') {
@@ -65,63 +70,40 @@
 
   onMount(() => {
     reload();
-    let unlisten: (() => void) | null = null;
-    api.onEvent('data_changed', () => reload()).then((u) => (unlisten = u));
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dialogOpen = false;
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      unlisten?.();
-      window.removeEventListener('keydown', onKey);
-    };
+    return onEvents({ data_changed: reload });
   });
 
   async function saveItem() {
     fError = '';
     try {
       const res = await api.roadmapSave({
-        ...(editId ? { id: editId } : {}),
+        id: editId ?? undefined,
         title: fTitle,
         priority: Number(fPriority),
         session_minutes: Number(fMinutes)
       });
       dialogOpen = false;
-      const p = res.placement;
-      if (p.placed.length === 0 && p.missing > 0) {
-        showToast('Lịch của bạn đã full');
-      } else if (p.placed.length > 0 && p.missing > 0) {
-        const slotsStr = p.placed.map((s) => `${weekdayLabel(s.weekday)} ${s.start}–${s.end}`).join(', ');
-        showToast(`Đã thêm: ${slotsStr}. Còn thiếu ${p.missing} buổi vì lịch đã full`, 4000);
-      } else if (p.placed.length > 0) {
-        const slotsStr = p.placed.map((s) => `${weekdayLabel(s.weekday)} ${s.start}–${s.end}`).join(', ');
-        showToast(`Đã thêm: ${slotsStr}`);
-      } else {
-        showToast('Đã cập nhật lộ trình');
-      }
+      if (!showPlacement(res.placement)) showToast('Đã cập nhật lộ trình');
       await reload();
     } catch (e) {
       fError = errorMessage(e);
     }
   }
 
-  async function placeAgain(item: RoadmapItem) {
-    try {
-      const p = await api.roadmapPlace(item.id);
-      if (p.placed.length === 0 && p.missing > 0) {
-        showToast('Lịch của bạn đã full');
-      } else if (p.placed.length > 0 && p.missing > 0) {
-        const slotsStr = p.placed.map((s) => `${weekdayLabel(s.weekday)} ${s.start}–${s.end}`).join(', ');
-        showToast(`Đã thêm: ${slotsStr}. Còn thiếu ${p.missing} buổi vì lịch đã full`, 4000);
-      } else if (p.placed.length > 0) {
-        const slotsStr = p.placed.map((s) => `${weekdayLabel(s.weekday)} ${s.start}–${s.end}`).join(', ');
-        showToast(`Đã thêm: ${slotsStr}`);
-      }
-      await reload();
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+  function showPlacement({ placed, missing }: Placement): boolean {
+    if (placed.length) {
+      const added = `Đã thêm: ${slotsText(placed)}`;
+      if (missing > 0) showToast(`${added}. Còn thiếu ${missing} buổi vì lịch đã full`, 4000);
+      else showToast(added);
+    } else if (missing > 0) showToast('Lịch của bạn đã full');
+    return placed.length > 0 || missing > 0;
   }
+
+  const placeAgain = (item: RoadmapItem) =>
+    orToast(async () => {
+      showPlacement(await api.roadmapPlace(item.id));
+      await reload();
+    });
 
   function deleteItem() {
     if (!editId) return;
@@ -139,27 +121,18 @@
     });
   }
 
-  function twoLetters(title: string): string {
-    const clean = title.trim();
-    return clean.slice(0, 2) || '🧭';
-  }
-
-  function priorityLabel(p: number): string {
-    if (p === 1) return 'Ít quan trọng';
-    if (p === 2) return 'Quan trọng';
-    return 'Rất quan trọng';
-  }
-
-  function priorityColorClass(p: number): string {
-    if (p === 1) return 'chu-dm-9';
-    if (p === 2) return 'chu-dm-6';
-    return 'chu-dm-5';
-  }
-
-  const fixedPct = $derived(figures.total_min > 0 ? (figures.fixed_min / figures.total_min) * 100 : 0);
-  const roadmapPct = $derived(figures.total_min > 0 ? (figures.roadmap_min / figures.total_min) * 100 : 0);
+  const widthOfWeek = (minutes: number) =>
+    `width:${(figures.total_min > 0 ? (minutes / figures.total_min) * 100 : 0).toFixed(1)}%`;
   const anyMissing = $derived(items.some((i) => i.missing > 0));
 </script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (dialogOpen = false)} />
+
+{#snippet bars(priority: number)}
+  <span class="muc-uu-tien">
+    {#each PRIORITIES as { value }}<i class:bat={priority >= value}></i>{/each}
+  </span>
+{/snippet}
 
 <section data-page data-id="trang-lo-trinh" data-feature="lo-trinh">
   <div class="trang">
@@ -179,18 +152,17 @@
       <div class="luoi" data-id="danh-sach-lo-trinh" data-feature="lo-trinh">
         {#each items as item (item.id)}
           {@const cat = categories.find((c) => c.id === item.category_id)}
+          {@const { label, color } = PRIORITIES[item.priority - 1]}
           <div class="the the-lo-trinh" data-id={item.id}>
-            <div class="bieu-lon dm-{cat?.color ?? 6}">{twoLetters(item.title)}</div>
+            <div class="bieu-lon dm-{cat?.color ?? 6}">{item.title.trim().slice(0, 2) || '🧭'}</div>
             <div class="noi">
               <div class="hang-gian">
                 <h2>{item.title}</h2>
                 <button class="nut-icon" onclick={() => openEdit(item)}>✎</button>
               </div>
               <div class="hang nho">
-                <span class="muc-uu-tien">
-                  {#each [1, 2, 3] as b}<i class:bat={item.priority >= b}></i>{/each}
-                </span>
-                <b class={priorityColorClass(item.priority)}>{priorityLabel(item.priority)}</b>
+                {@render bars(item.priority)}
+                <b class={color}>{label}</b>
                 · {item.priority} buổi/tuần · {item.session_minutes} phút/buổi
               </div>
               <div class="cac-buoi-xep">
@@ -216,8 +188,8 @@
           {settings?.night_enabled ? 'Tính trên buổi Sáng, Chiều, Tối, Khuya.' : 'Tính trên buổi Sáng, Chiều, Tối.'}
         </p>
         <div class="thanh-quy-gio">
-          <span class="dm-1" style="width:{fixedPct.toFixed(1)}%"></span>
-          <span class="dm-6" style="width:{roadmapPct.toFixed(1)}%"></span>
+          <span class="dm-1" style={widthOfWeek(figures.fixed_min)}></span>
+          <span class="dm-6" style={widthOfWeek(figures.roadmap_min)}></span>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;font-size:calc(13.5px * var(--ti-chu))">
           <div class="hang-gian"><span class="hang" style="gap:7px"><span class="cham dm-1"></span>Lịch cố định</span><b>{formatMinutesText(figures.fixed_min)}</b></div>
@@ -238,9 +210,9 @@
         <hr style="border:0;border-top:1px solid var(--vien);margin:16px 0">
         <h3 style="margin-bottom:8px">Mức ưu tiên</h3>
         <div class="nho" style="display:flex;flex-direction:column;gap:6px">
-          <span class="hang"><span class="muc-uu-tien"><i class="bat"></i><i></i><i></i></span> Ít quan trọng · 1 buổi/tuần</span>
-          <span class="hang"><span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i></i></span> Quan trọng · 2 buổi/tuần</span>
-          <span class="hang"><span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i class="bat"></i></span> Rất quan trọng · 3 buổi/tuần</span>
+          {#each PRIORITIES as { value, label }}
+            <span class="hang">{@render bars(value)} {label} · {value} buổi/tuần</span>
+          {/each}
         </div>
       </aside>
     </div>
@@ -248,56 +220,32 @@
 </section>
 
 {#if dialogOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-them-lo-trinh">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-them-lo-trinh-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-them-lo-trinh-tieu-de">{editId ? 'Sửa việc dài hạn' : 'Thêm việc dài hạn'}</h2>
-        <button class="nut-icon" data-id="o-them-lo-trinh-dong" onclick={() => (dialogOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <div class="nhom-o">
-          <label class="nhan-o" for="lt-o-ten">Tên việc</label>
-          <input id="lt-o-ten" class="o-dien" placeholder="Ví dụ: Học Docker cho DevOps" data-id="lt-o-ten" bind:value={fTitle} />
-        </div>
-        <div class="nhom-o">
-          <span class="nhan-o">Mức ưu tiên</span>
-          <div class="chon-uu-tien" data-id="lt-o-uu-tien">
-            <label>
-              <input type="radio" name="ut" checked={fPriority === 1} onchange={() => (fPriority = 1)} data-id="lt-ut-1" />
-              <span class="muc-uu-tien"><i class="bat"></i><i></i><i></i></span>
-              <b>Ít quan trọng</b>
-              <span class="nho">1 buổi/tuần</span>
-            </label>
-            <label>
-              <input type="radio" name="ut" checked={fPriority === 2} onchange={() => (fPriority = 2)} data-id="lt-ut-2" />
-              <span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i></i></span>
-              <b>Quan trọng</b>
-              <span class="nho">2 buổi/tuần</span>
-            </label>
-            <label>
-              <input type="radio" name="ut" checked={fPriority === 3} onchange={() => (fPriority = 3)} data-id="lt-ut-3" />
-              <span class="muc-uu-tien"><i class="bat"></i><i class="bat"></i><i class="bat"></i></span>
-              <b>Rất quan trọng</b>
-              <span class="nho">3 buổi/tuần</span>
-            </label>
-          </div>
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="lt-o-thoi-luong">Thời lượng mỗi buổi (phút)</label>
-          <input id="lt-o-thoi-luong" type="number" class="o-dien" min="30" max="240" step="15" data-id="lt-o-thoi-luong" bind:value={fMinutes} />
-        </div>
-        <p class="nho">App chọn ngẫu nhiên ô trống trong thời khóa biểu. Xếp xong bạn vẫn đổi giờ được ở bước Chỉnh sửa.</p>
-        {#if fError}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{fError}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        {#if editId}
-          <button class="nut-phu nut-nguy" style="margin-right:auto" onclick={deleteItem}>Xóa</button>
-        {/if}
-        <button class="nut-phu" data-id="lt-o-huy" onclick={() => (dialogOpen = false)}>Hủy</button>
-        <button class="nut" data-id="lt-o-xep-lich" onclick={saveItem}>🧭 Xếp lịch</button>
+  <Dialog id="o-them-lo-trinh" title={editId ? 'Sửa việc dài hạn' : 'Thêm việc dài hạn'} closeId="o-them-lo-trinh-dong" onClose={() => (dialogOpen = false)}>
+    <TextField id="lt-o-ten" label="Tên việc" placeholder="Ví dụ: Học Docker cho DevOps" bind:value={fTitle} />
+    <div class="nhom-o">
+      <span class="nhan-o">Mức ưu tiên</span>
+      <div class="chon-uu-tien" data-id="lt-o-uu-tien">
+        {#each PRIORITIES as { value, label }}
+          <label>
+            <input type="radio" name="ut" checked={fPriority === value} onchange={() => (fPriority = value)} data-id="lt-ut-{value}" />
+            {@render bars(value)}
+            <b>{label}</b>
+            <span class="nho">{value} buổi/tuần</span>
+          </label>
+        {/each}
       </div>
     </div>
-  </div>
+    <TextField id="lt-o-thoi-luong" label="Thời lượng mỗi buổi (phút)" type="number" min="30" max="240" step="15" bind:value={fMinutes} />
+    <p class="nho">App chọn ngẫu nhiên ô trống trong thời khóa biểu. Xếp xong bạn vẫn đổi giờ được ở bước Chỉnh sửa.</p>
+    {#if fError}
+      <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{fError}</p>
+    {/if}
+    {#snippet footer()}
+      {#if editId}
+        <button class="nut-phu nut-nguy" style="margin-right:auto" onclick={deleteItem}>Xóa</button>
+      {/if}
+      <button class="nut-phu" data-id="lt-o-huy" onclick={() => (dialogOpen = false)}>Hủy</button>
+      <button class="nut" data-id="lt-o-xep-lich" onclick={saveItem}>🧭 Xếp lịch</button>
+    {/snippet}
+  </Dialog>
 {/if}

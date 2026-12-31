@@ -62,28 +62,27 @@ impl SyncEngine {
 
 impl CoreService {
     async fn sync_log_add(&self, device_id: &str, kind: SyncLogKind, reason: Option<&str>) -> AppResult<()> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let name: Option<String> = sqlx::query_scalar("SELECT name FROM paired_device WHERE device_id = ?")
-            .bind(device_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        let mut log = read(&mut tx).await?;
-        let now = self.plat.clock.now_ms();
-        add(
-            &mut log,
-            SyncLogEntry {
-                first_at: now,
-                last_at: now,
-                count: 1,
-                device_name: name.unwrap_or_default(),
-                kind,
-                reason: reason.map(str::to_string),
-            },
-        );
-        db::set_meta(&mut tx, LOG_META, &serde_json::to_string(&log).unwrap_or_default()).await?;
-        tx.commit().await?;
-        Ok(())
+        self.locked(async |tx| {
+            let name: Option<String> = sqlx::query_scalar("SELECT name FROM paired_device WHERE device_id = ?")
+                .bind(device_id)
+                .fetch_optional(&mut **tx)
+                .await?;
+            let mut log = read(tx).await?;
+            let now = self.plat.clock.now_ms();
+            add(
+                &mut log,
+                SyncLogEntry {
+                    first_at: now,
+                    last_at: now,
+                    count: 1,
+                    device_name: name.unwrap_or_default(),
+                    kind,
+                    reason: reason.map(str::to_string),
+                },
+            );
+            db::set_meta(tx, LOG_META, &serde_json::to_string(&log).unwrap_or_default()).await
+        })
+        .await
     }
 
     pub async fn sync_log(&self) -> AppResult<Vec<SyncLogEntry>> {

@@ -76,7 +76,7 @@ pub struct SyncEngine {
     stop: watch::Sender<bool>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Peer {
     pub device_id: String,
     pub fingerprint: String,
@@ -172,12 +172,7 @@ impl SyncEngine {
             Err(_) => TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).await.map_err(failed)?,
         };
         let port = listener.local_addr().map_err(failed)?.port();
-        {
-            let _guard = svc.write_lock.lock().await;
-            let mut tx = svc.pool.begin().await?;
-            db::set_meta(&mut tx, PORT_META, &port.to_string()).await?;
-            tx.commit().await?;
-        }
+        svc.locked(async |tx| db::set_meta(tx, PORT_META, &port.to_string()).await).await?;
         let acceptor = TlsAcceptor::from(self.identity.server_config()?);
         {
             let mut inner = self.inner();
@@ -343,15 +338,11 @@ impl SyncEngine {
 
     async fn peers(&self) -> AppResult<Vec<Peer>> {
         let Some(svc) = self.svc.upgrade() else { return Ok(Vec::new()) };
-        let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        Ok(sqlx::query_as(
             "SELECT device_id, fingerprint, received_seq FROM paired_device WHERE revoked_at IS NULL",
         )
         .fetch_all(&svc.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|(device_id, fingerprint, received_seq)| Peer { device_id, fingerprint, received_seq })
-            .collect())
+        .await?)
     }
 
     async fn dial_all(self: &Arc<Self>) -> bool {
@@ -972,19 +963,18 @@ impl CoreService {
         rows: Vec<merge::TableRow>,
         up_to: i64,
     ) -> AppResult<bool> {
-        let areas = {
-            let _guard = self.write_lock.lock().await;
-            let mut tx = self.pool.begin().await?;
-            let areas = merge::merge_rows(&mut tx, &rows, &self.plat).await?;
-            sqlx::query("UPDATE paired_device SET received_seq = ?, last_synced_at = ? WHERE device_id = ?")
-                .bind(up_to)
-                .bind(self.plat.clock.now_ms())
-                .bind(peer)
-                .execute(&mut *tx)
-                .await?;
-            tx.commit().await?;
-            areas
-        };
+        let areas = self
+            .locked(async |tx| {
+                let areas = merge::merge_rows(tx, &rows, &self.plat).await?;
+                sqlx::query("UPDATE paired_device SET received_seq = ?, last_synced_at = ? WHERE device_id = ?")
+                    .bind(up_to)
+                    .bind(self.plat.clock.now_ms())
+                    .bind(peer)
+                    .execute(&mut **tx)
+                    .await?;
+                Ok(areas)
+            })
+            .await?;
         let changed = !areas.is_empty();
         self.after_merge(areas).await?;
         Ok(changed)
@@ -1005,16 +995,15 @@ impl CoreService {
 
     async fn sync_note_peer(&self, peer: &str, name: &str, at: SocketAddr) -> AppResult<()> {
         let name = crate::util::clean_required_text(name, 60, "name")?;
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        sqlx::query("UPDATE paired_device SET name = ? WHERE device_id = ?")
-            .bind(name)
-            .bind(peer)
-            .execute(&mut *tx)
-            .await?;
-        db::set_meta(&mut tx, &address_meta(peer), &at.to_string()).await?;
-        tx.commit().await?;
-        Ok(())
+        self.locked(async |tx| {
+            sqlx::query("UPDATE paired_device SET name = ? WHERE device_id = ?")
+                .bind(name)
+                .bind(peer)
+                .execute(&mut **tx)
+                .await?;
+            db::set_meta(tx, &address_meta(peer), &at.to_string()).await
+        })
+        .await
     }
 
     async fn sync_secrets(&self) -> AppResult<SecretMap> {
@@ -1039,9 +1028,7 @@ impl CoreService {
         for (id, secret) in theirs {
             if let Some(ai_id) = id.strip_prefix(crate::ai::SECRET_PREFIX) {
                 let Ok(secret) = BASE64_STANDARD.decode(secret) else { continue };
-                if crate::ai::take_secret(&mut tx, self.plat.secrets.as_ref(), ai_id, &secret).await? {
-                    gained_ai = true;
-                }
+                gained_ai |= crate::ai::take_secret(&mut tx, self.plat.secrets.as_ref(), ai_id, &secret).await?;
                 continue;
             }
             let Some(key) = keys::get(&mut tx, id).await? else { continue };

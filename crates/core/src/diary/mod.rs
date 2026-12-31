@@ -408,7 +408,7 @@ impl CoreService {
         check_date(date)?;
         let mut tx = self.pool.begin().await?;
         let page =
-            pages::read_and_settle(&mut tx, date, &open.key_id, &open.key, &self.plat).await?;
+            pages::read_and_settle(&mut tx, date, (&open.key_id, &open.key), &self.plat).await?;
         tx.commit().await?;
         open.read.insert(date.to_string(), page.seen);
         Ok(DiaryPage { date: date.to_string(), text: page.text, saved_at: page.saved_at })
@@ -434,7 +434,7 @@ impl CoreService {
         let seen = open.read.entry(date.to_string()).or_default();
         let mut tx = self.pool.begin().await?;
         let at =
-            pages::save(&mut tx, date, &open.key_id, &open.key, text, seen, &self.plat).await?;
+            pages::save(&mut tx, date, (&open.key_id, &open.key), text, seen, &self.plat).await?;
         tx.commit().await?;
         self.bump_changes();
         Ok(at)

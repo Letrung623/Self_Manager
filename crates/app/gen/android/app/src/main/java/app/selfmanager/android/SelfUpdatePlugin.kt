@@ -59,17 +59,14 @@ class SelfUpdatePlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun requestInstallPermission(invoke: Invoke) {
-    if (canInstallNow()) {
-      invoke.resolve(JSObject().put("granted", true))
-      return
-    }
+    if (canInstallNow()) return canInstall(invoke)
     val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
     startActivityForResult(invoke, intent, "afterInstallSettings")
   }
 
   @ActivityCallback
   private fun afterInstallSettings(invoke: Invoke, result: ActivityResult) {
-    invoke.resolve(JSObject().put("granted", canInstallNow()))
+    canInstall(invoke)
   }
 
   @Command
@@ -103,9 +100,7 @@ class SelfUpdatePlugin(private val activity: Activity) : Plugin(activity) {
           file.inputStream().use { it.copyTo(out) }
           session.fsync(out)
         }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-          (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
-        val pending = PendingIntent.getBroadcast(activity, id, Intent(action).setPackage(activity.packageName), flags)
+        val pending = PendingIntent.getBroadcast(activity, id, Intent(action).setPackage(activity.packageName), mutable())
         session.commit(pending.intentSender)
       }
       invoke.resolve()

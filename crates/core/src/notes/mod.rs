@@ -12,10 +12,10 @@ use sqlx::{Sqlite, Transaction};
 use ts_rs::TS;
 
 use crate::crypto;
-use crate::db::{device_id, make_stamp, next_local_seq, stamp_wall};
+use crate::db::stamp_wall;
 use crate::error::{AppError, AppResult};
 use crate::platform::Platform;
-use crate::sync::merge::{self, Row, NOTE_UNIT};
+use crate::sync::merge::{self, keep_newest, Row, NOTE_UNIT};
 
 const COLOR: &str = "color";
 
@@ -26,7 +26,7 @@ const COPY_SUFFIX: &str = " (bản khác)";
 const UNTITLED: &str = "Ghi chú";
 const UNTITLED_FILE: &str = "Chưa có tên";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::FromRow)]
 #[ts(export)]
 pub struct NoteItem {
     pub id: String,
@@ -110,6 +110,8 @@ fn same_text(a: &Row, b: &Row) -> bool {
 }
 
 fn row(id: &str, created_at: i64, title: &str, body: &str, stamp: &str, seen: &Seen) -> Row {
+    let mut seen = seen.clone();
+    seen.insert(writer(stamp).to_string(), stamp.to_string());
     let Value::Object(row) = json!({
         "id": id,
         "created_at": created_at,
@@ -153,8 +155,7 @@ fn other_copy(lost: &Row) -> AppResult<Row> {
     };
     let room = TITLE_MAX - COPY_SUFFIX.chars().count();
     let title: String = title.chars().take(room).chain(COPY_SUFFIX.chars()).collect();
-    let seen = Seen::from([(writer(&stamp).to_string(), stamp.clone())]);
-    let mut copy = row(&id, stamp_wall(&stamp).unwrap_or(0), &title, text(lost, "body"), &stamp, &seen);
+    let mut copy = row(&id, stamp_wall(&stamp).unwrap_or(0), &title, text(lost, "body"), &stamp, &Seen::new());
     take_color(&mut copy, lost);
     Ok(copy)
 }
@@ -199,10 +200,7 @@ pub fn merge(local: &Row, remote: &Row) -> AppResult<(Row, Option<Row>)> {
 
     let mut seen = local_seen;
     for (device, stamp) in remote_seen {
-        let known = seen.entry(device).or_default();
-        if stamp > *known {
-            *known = stamp;
-        }
+        keep_newest(&mut seen, &device, &stamp);
     }
     let mut merged = if remote_wins { remote.clone() } else { local.clone() };
     let created = local["created_at"].as_i64().min(remote["created_at"].as_i64());
@@ -312,31 +310,44 @@ async fn load(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<Row> {
     Ok(merge::row_of(tx, "note", id).await?.ok_or_else(not_found)?.row)
 }
 
+async fn load_live(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<Row> {
+    let row = load(tx, id).await?;
+    if deleted(&row) { Err(not_found()) } else { Ok(row) }
+}
+
 async fn next_stamp(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<String> {
-    let device = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    make_stamp(tx, plat.clock.now_ms(), seq, &device).await
+    Ok(merge::new_stamp(tx, plat.clock.now_ms()).await?.2)
+}
+
+async fn rewritten(
+    tx: &mut Transaction<'_, Sqlite>,
+    current: &Row,
+    title: &str,
+    body: &str,
+    plat: &Platform,
+) -> AppResult<Row> {
+    let stamp = next_stamp(tx, plat).await?;
+    let created = current["created_at"].as_i64().unwrap_or(0);
+    let mut new = row(text(current, "id"), created, title, body, &stamp, &seen_of(current)?);
+    take_color(&mut new, current);
+    Ok(new)
 }
 
 pub async fn list(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Vec<NoteItem>> {
-    let rows: Vec<(String, String, String, i64, Option<String>)> = sqlx::query_as(
-        "SELECT id, title, substr(body, 1, 600), updated_at, color FROM note
+    let mut items: Vec<NoteItem> = sqlx::query_as(
+        "SELECT id, title, substr(body, 1, 600) AS snippet, updated_at, color FROM note
          WHERE deleted_at IS NULL ORDER BY updated_at DESC, id DESC",
     )
     .fetch_all(&mut **tx)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, title, body, updated_at, color)| NoteItem { id, title, snippet: snippet(&body), updated_at, color })
-        .collect())
+    for item in &mut items {
+        item.snippet = snippet(&item.snippet);
+    }
+    Ok(items)
 }
 
 pub async fn get(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<Note> {
-    let row = load(tx, id).await?;
-    if deleted(&row) {
-        return Err(not_found());
-    }
-    note_of(&row)
+    note_of(&load_live(tx, id).await?)
 }
 
 pub async fn create(
@@ -348,8 +359,7 @@ pub async fn create(
     let (title, body) = (clean_title(title)?, clean_body(body)?);
     let now = plat.clock.now_ms();
     let stamp = next_stamp(tx, plat).await?;
-    let seen = Seen::from([(writer(&stamp).to_string(), stamp.clone())]);
-    let new = row(&plat.random.new_uuid_v7(now), now, &title, &body, &stamp, &seen);
+    let new = row(&plat.random.new_uuid_v7(now), now, &title, &body, &stamp, &Seen::new());
     merge::put_row(tx, "note", &new).await?;
     images::send_new(tx, "", &body).await?;
     note_of(&new)
@@ -378,12 +388,7 @@ pub async fn save(
         kept_other_copy = true;
     }
 
-    let stamp = next_stamp(tx, plat).await?;
-    let mut seen = seen_of(&current)?;
-    seen.insert(writer(&stamp).to_string(), stamp.clone());
-    let created = current["created_at"].as_i64().unwrap_or(0);
-    let mut new = row(id, created, &title, &body, &stamp, &seen);
-    take_color(&mut new, &current);
+    let new = rewritten(tx, &current, &title, &body, plat).await?;
     merge::put_row(tx, "note", &new).await?;
     images::send_new(tx, text(&current, "body"), &body).await?;
     Ok(NoteSaved { note: note_of(&new)?, kept_other_copy })
@@ -398,10 +403,7 @@ pub async fn set_color(
     if color.is_some_and(|c| looks::find(c).is_none()) {
         return Err(AppError::validation("Không có màu ghi chú này", "note_color_unknown").with_field("color"));
     }
-    let mut row = load(tx, id).await?;
-    if deleted(&row) {
-        return Err(not_found());
-    }
+    let mut row = load_live(tx, id).await?;
     if row.get(COLOR).and_then(Value::as_str) != color {
         let stamp = next_stamp(tx, plat).await?;
         row.insert(COLOR.into(), color.into());
@@ -412,17 +414,9 @@ pub async fn set_color(
 }
 
 pub async fn delete(tx: &mut Transaction<'_, Sqlite>, id: &str, plat: &Platform) -> AppResult<()> {
-    let current = load(tx, id).await?;
-    if deleted(&current) {
-        return Err(not_found());
-    }
-    let stamp = next_stamp(tx, plat).await?;
-    let mut seen = seen_of(&current)?;
-    seen.insert(writer(&stamp).to_string(), stamp.clone());
-    let created = current["created_at"].as_i64().unwrap_or(0);
-    let mut gone = row(id, created, "", "", &stamp, &seen);
-    gone.insert("deleted_at".into(), stamp_wall(&stamp).into());
-    take_color(&mut gone, &current);
+    let current = load_live(tx, id).await?;
+    let mut gone = rewritten(tx, &current, "", "", plat).await?;
+    gone["deleted_at"] = gone["updated_at"].clone();
     merge::put_row(tx, "note", &gone).await
 }
 

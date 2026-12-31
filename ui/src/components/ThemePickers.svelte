@@ -23,10 +23,10 @@
     'actually-output': 'Actually Output', pomodoro: 'Pomodoro', timetable: 'Thời khóa biểu', roadmap: 'Lộ trình',
     goals: 'Mục tiêu', diary: 'Nhật ký', notes: 'Ghi chú', settings: 'Cài đặt', more: 'Thêm (điện thoại)'
   };
-  const SLOTS: Record<ThemeSlot, string> = {
-    top_left: 'Cạnh tên trang', top_right: 'Góc phải trên', header: 'Thanh trên cùng',
-    bottom_right: 'Góc phải dưới', empty_state: 'Chỗ đang trống'
-  };
+  const SLOTS: [ThemeSlot, string][] = [
+    ['top_left', 'Cạnh tên trang'], ['top_right', 'Góc phải trên'], ['header', 'Thanh trên cùng'],
+    ['bottom_right', 'Góc phải dưới'], ['empty_state', 'Chỗ đang trống']
+  ];
 
   let area = $state<ThemeArea>('actually-output');
 
@@ -36,10 +36,11 @@
     onChange(next);
   }
 
+  const put = <G extends keyof Theme, K extends keyof Theme[G]>(group: G, key: K) => (v: string | number) =>
+    edit((t) => (t[group][key] = v as Theme[G][K]));
+
   const value = (e: Event) => (e.currentTarget as HTMLInputElement | HTMLSelectElement).value;
-  const number = (e: Event) => Number(value(e));
-  const checked = (e: Event) => (e.currentTarget as HTMLInputElement).checked;
-  const at = (slot: string) => theme.decorations.find((d) => d.slot === slot);
+  const at = (slot: ThemeSlot) => theme.decorations.find((d) => d.slot === slot);
 
   function decorate(slot: ThemeSlot, what: string) {
     edit((t) => {
@@ -68,7 +69,7 @@
 {#snippet slider(id: string, label: string, val: number, min: number, max: number, step: number, set: (n: number) => void)}
   <label class="o-chinh">
     <span>{label} <b>{val}</b></span>
-    <input type="range" {min} {max} {step} value={val} data-id="cd-gd-{id}" onchange={(e) => set(number(e))} />
+    <input type="range" {min} {max} {step} value={val} data-id="cd-gd-{id}" onchange={(e) => set(Number(value(e)))} />
   </label>
 {/snippet}
 
@@ -81,14 +82,28 @@
   </label>
 {/snippet}
 
+{#snippet color(id: string, label: string, val: string, set: (s: string) => void)}
+  <label class="o-chinh mau">
+    <input type="color" value={val.toLowerCase()} data-id="cd-gd-{id}" onchange={(e) => set(value(e))} />
+    <span>{label}</span>
+  </label>
+{/snippet}
+
+{#snippet effect(id: string, label: string, key: 'sparkle' | 'cursor_blink')}
+  <label class="o-tick-hang"><input type="checkbox" class="o-tick" checked={theme.effects[key]} data-id="cd-gd-{id}" onchange={(e) => {
+    const on = e.currentTarget.checked;
+    edit((t) => {
+      t.effects[key] = on;
+      if (on && t.effects.level === 'none') t.effects.level = 'subtle';
+    });
+  }} /> {label}</label>
+{/snippet}
+
 <div class="bo-chinh" data-id="cd-giao-dien-chinh-tay">
   <h3>Màu</h3>
   <div class="luoi-chinh">
     {#each COLORS as [key, label] (key)}
-      <label class="o-chinh mau">
-        <input type="color" value={theme.colors[key].toLowerCase()} data-id="cd-gd-mau-{key}" onchange={(e) => edit((t) => (t.colors[key] = value(e)))} />
-        <span>{label}</span>
-      </label>
+      {@render color(`mau-${key}`, label, theme.colors[key], put('colors', key))}
     {/each}
   </div>
   <p class="nho">Chữ khó đọc trên nền sẽ tự được chỉnh đậm hoặc nhạt hơn.</p>
@@ -101,31 +116,28 @@
         if (s === 'image') t.background.image ??= images[0]?.id ?? null;
       }))}
     {#if theme.background.kind === 'gradient'}
-      <label class="o-chinh mau">
-        <input type="color" value={theme.background.gradient_to.toLowerCase()} data-id="cd-gd-chuyen-mau" onchange={(e) => edit((t) => (t.background.gradient_to = value(e)))} />
-        <span>Chuyển sang màu</span>
-      </label>
+      {@render color('chuyen-mau', 'Chuyển sang màu', theme.background.gradient_to, put('background', 'gradient_to'))}
     {:else if theme.background.kind === 'image'}
-      {@render pick('anh-nen', 'Ảnh nền', theme.background.image ?? '', images.map((i) => [i.id, i.name]), (s) => edit((t) => (t.background.image = s)))}
-      {@render slider('lop-phu', 'Lớp phủ', theme.background.overlay, 0, 1, 0.05, (n) => edit((t) => (t.background.overlay = n)))}
+      {@render pick('anh-nen', 'Ảnh nền', theme.background.image ?? '', images.map((i) => [i.id, i.name]), put('background', 'image'))}
+      {@render slider('lop-phu', 'Lớp phủ', theme.background.overlay, 0, 1, 0.05, put('background', 'overlay'))}
     {/if}
-    {@render pick('hoa-tiet', 'Họa tiết', theme.background.pattern, choices.patterns.map((p) => [p, PATTERNS[p] ?? p]), (s) => edit((t) => (t.background.pattern = s)))}
+    {@render pick('hoa-tiet', 'Họa tiết', theme.background.pattern, choices.patterns.map((p) => [p, PATTERNS[p] ?? p]), put('background', 'pattern'))}
   </div>
 
   <h3>Chữ và khung</h3>
   <div class="luoi-chinh">
-    {@render pick('font', 'Font', theme.typography.font, Object.entries(FONTS).map(([id, f]) => [id, f.label]), (s) => edit((t) => (t.typography.font = s)))}
-    {@render slider('co-chu', 'Cỡ chữ', theme.typography.base_size, 13, 17, 0.5, (n) => edit((t) => (t.typography.base_size = n)))}
-    {@render slider('do-dam', 'Độ đậm tiêu đề', theme.typography.heading_weight, 500, 800, 100, (n) => edit((t) => (t.typography.heading_weight = n)))}
-    {@render slider('bo-goc', 'Bo góc', theme.shape.radius, 0, 24, 1, (n) => edit((t) => (t.shape.radius = n)))}
-    {@render slider('vien', 'Độ dày viền', theme.shape.border_width, 0, 3, 0.5, (n) => edit((t) => (t.shape.border_width = n)))}
-    {@render pick('kieu-vien', 'Kiểu viền', theme.shape.border_style, [['solid', 'Liền'], ['dashed', 'Đứt'], ['dotted', 'Chấm']], (s) => edit((t) => (t.shape.border_style = s as Theme['shape']['border_style'])))}
-    {@render pick('bong', 'Bóng', theme.shape.shadow, [['none', 'Không'], ['soft', 'Nhẹ'], ['glow', 'Phát sáng']], (s) => edit((t) => (t.shape.shadow = s as Theme['shape']['shadow'])))}
+    {@render pick('font', 'Font', theme.typography.font, Object.entries(FONTS).map(([id, f]) => [id, f.label]), put('typography', 'font'))}
+    {@render slider('co-chu', 'Cỡ chữ', theme.typography.base_size, 13, 17, 0.5, put('typography', 'base_size'))}
+    {@render slider('do-dam', 'Độ đậm tiêu đề', theme.typography.heading_weight, 500, 800, 100, put('typography', 'heading_weight'))}
+    {@render slider('bo-goc', 'Bo góc', theme.shape.radius, 0, 24, 1, put('shape', 'radius'))}
+    {@render slider('vien', 'Độ dày viền', theme.shape.border_width, 0, 3, 0.5, put('shape', 'border_width'))}
+    {@render pick('kieu-vien', 'Kiểu viền', theme.shape.border_style, [['solid', 'Liền'], ['dashed', 'Đứt'], ['dotted', 'Chấm']], put('shape', 'border_style'))}
+    {@render pick('bong', 'Bóng', theme.shape.shadow, [['none', 'Không'], ['soft', 'Nhẹ'], ['glow', 'Phát sáng']], put('shape', 'shadow'))}
   </div>
 
   <h3>Biểu tượng</h3>
   <div class="luoi-chinh">
-    {@render pick('bo-icon', 'Bộ biểu tượng', theme.icons.set, [['classic', 'Gốc của app'], ['lucide', 'Nét mảnh (Lucide)']], (s) => edit((t) => (t.icons.set = s as Theme['icons']['set'])))}
+    {@render pick('bo-icon', 'Bộ biểu tượng', theme.icons.set, [['classic', 'Gốc của app'], ['lucide', 'Nét mảnh (Lucide)']], put('icons', 'set'))}
   </div>
   {#if theme.icons.set === 'lucide'}
     <div class="luoi-chinh">
@@ -142,7 +154,7 @@
   {/if}
 
   <h3>Trang trí</h3>
-  {#each Object.entries(SLOTS) as [slot, label] (slot)}
+  {#each SLOTS as [slot, label] (slot)}
     {@const d = at(slot)}
     <div class="luoi-chinh">
       {@render pick(
@@ -154,26 +166,20 @@
           ...images.map((i): [string, string] => [`image=${i.id}`, `Ảnh: ${i.name}`]),
           ...Object.entries(STICKERS).map(([id, emoji]): [string, string] => [`sticker=${id}`, emoji])
         ],
-        (s) => decorate(slot as ThemeSlot, s)
+        (s) => decorate(slot, s)
       )}
       {#if d}
-        {@render slider(`co-${slot}`, 'Cỡ', d.size, 24, 160, 4, (n) => resize(slot as ThemeSlot, 'size', n))}
-        {@render slider(`mo-${slot}`, 'Độ rõ', d.opacity, 0.1, 1, 0.1, (n) => resize(slot as ThemeSlot, 'opacity', n))}
+        {@render slider(`co-${slot}`, 'Cỡ', d.size, 24, 160, 4, (n) => resize(slot, 'size', n))}
+        {@render slider(`mo-${slot}`, 'Độ rõ', d.opacity, 0.1, 1, 0.1, (n) => resize(slot, 'opacity', n))}
       {/if}
     </div>
   {/each}
 
   <h3>Hiệu ứng</h3>
   <div class="luoi-chinh">
-    {@render pick('muc-do', 'Mức độ', theme.effects.level, [['none', 'Tắt'], ['subtle', 'Nhẹ'], ['lively', 'Sống động']], (s) => edit((t) => (t.effects.level = s as Theme['effects']['level'])))}
-    <label class="o-tick-hang"><input type="checkbox" class="o-tick" checked={theme.effects.sparkle} data-id="cd-gd-lap-lanh" onchange={(e) => edit((t) => {
-      t.effects.sparkle = checked(e);
-      if (t.effects.sparkle && t.effects.level === 'none') t.effects.level = 'subtle';
-    })} /> Lấp lánh</label>
-    <label class="o-tick-hang"><input type="checkbox" class="o-tick" checked={theme.effects.cursor_blink} data-id="cd-gd-con-tro" onchange={(e) => edit((t) => {
-      t.effects.cursor_blink = checked(e);
-      if (t.effects.cursor_blink && t.effects.level === 'none') t.effects.level = 'subtle';
-    })} /> Con trỏ nhấp nháy</label>
+    {@render pick('muc-do', 'Mức độ', theme.effects.level, [['none', 'Tắt'], ['subtle', 'Nhẹ'], ['lively', 'Sống động']], put('effects', 'level'))}
+    {@render effect('lap-lanh', 'Lấp lánh', 'sparkle')}
+    {@render effect('con-tro', 'Con trỏ nhấp nháy', 'cursor_blink')}
   </div>
 </div>
 

@@ -1,6 +1,7 @@
 //! Claude Code: its own CLI (`claude mcp add-json --scope user`), because Claude Code rewrites
 //! `~/.claude.json` while it runs and a second writer could lose its changes.
 
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -8,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use self_manager_core::error::{AppError, AppResult};
+
+use crate::agents::CREATE_NO_WINDOW;
 
 pub const ENTRY: &str = "self-manager";
 pub const BACKUP_SUFFIX: &str = ".self-manager-backup";
@@ -203,7 +206,7 @@ fn read_object(path: &Path) -> AppResult<Map<String, Value>> {
 }
 
 fn has_entry(map: &Map<String, Value>) -> bool {
-    map.get("mcpServers").and_then(Value::as_object).is_some_and(|s| s.contains_key(ENTRY))
+    map.get("mcpServers").is_some_and(|s| s.get(ENTRY).is_some())
 }
 
 fn entry_is_stale(map: &Map<String, Value>) -> bool {
@@ -214,13 +217,17 @@ fn entry_is_stale(map: &Map<String, Value>) -> bool {
         .is_some_and(|c| !Path::new(c).is_file())
 }
 
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
 fn back_up(path: &Path) -> AppResult<Option<String>> {
     if !path.exists() {
         return Ok(None);
     }
-    let mut name = path.as_os_str().to_owned();
-    name.push(BACKUP_SUFFIX);
-    let backup = PathBuf::from(name);
+    let backup = with_suffix(path, BACKUP_SUFFIX);
     std::fs::copy(path, &backup).map_err(io)?;
     Ok(Some(backup.to_string_lossy().into_owned()))
 }
@@ -229,9 +236,7 @@ fn write_object(path: &Path, map: &Map<String, Value>) -> AppResult<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(io)?;
     }
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".self-manager-tmp");
-    let tmp = PathBuf::from(tmp);
+    let tmp = with_suffix(path, ".self-manager-tmp");
     let text = serde_json::to_string_pretty(map).map_err(|e| io(e.into()))?;
     std::fs::write(&tmp, text + "\n").map_err(io)?;
     std::fs::rename(&tmp, path).map_err(io)
@@ -250,6 +255,10 @@ fn set_entry(path: &Path, entry: Value) -> AppResult<Option<String>> {
     servers.insert(ENTRY.to_string(), entry);
     write_object(path, &map)?;
     Ok(backup)
+}
+
+fn claude_not_found() -> AppError {
+    AppError::unsupported("Không tìm thấy Claude Code trên máy này", "claude_not_found")
 }
 
 pub trait ClaudeCli: Send + Sync {
@@ -284,9 +293,7 @@ impl ClaudeCli for SystemClaude {
     }
 
     fn run(&self, args: &[&str], config_dir: Option<&Path>) -> AppResult<()> {
-        let program = self
-            .program()
-            .ok_or_else(|| AppError::unsupported("Không tìm thấy Claude Code trên máy này", "claude_not_found"))?;
+        let program = self.program().ok_or_else(claude_not_found)?;
         let mut cmd = if program.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd")) {
             let mut c = Command::new("cmd");
             c.arg("/C").arg(&program);
@@ -298,13 +305,7 @@ impl ClaudeCli for SystemClaude {
         if let Some(dir) = config_dir {
             cmd.env("CLAUDE_CONFIG_DIR", dir);
         }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-        let out = cmd.output().map_err(io)?;
+        let out = cmd.creation_flags(CREATE_NO_WINDOW).output().map_err(io)?;
         if out.status.success() {
             return Ok(());
         }
@@ -363,14 +364,13 @@ impl Connector {
 
     pub fn connect(&self, app: AiApp) -> AppResult<Changed> {
         self.need_bridge()?;
-        match app {
+        let backup = match app {
             AiApp::ClaudeDesktop | AiApp::Cursor | AiApp::GeminiCli | AiApp::Antigravity => {
-                let backup = set_entry(&self.places.config_file(app), server_entry(&self.bridge))?;
-                Ok(Changed { backup, restart: app.needs_restart() })
+                set_entry(&self.places.config_file(app), server_entry(&self.bridge))?
             }
             AiApp::ClaudeCode => {
                 if !self.claude.found() {
-                    return Err(AppError::unsupported("Không tìm thấy Claude Code trên máy này", "claude_not_found"));
+                    return Err(claude_not_found());
                 }
                 let backup = back_up(&self.places.claude_code_config())?;
                 let dir = self.places.claude_config_dir.as_deref();
@@ -379,9 +379,10 @@ impl Connector {
                 // add-json refuses a name that exists; a stale entry from an old install is replaced.
                 let _ = self.claude.run(&["mcp", "remove", "--scope", "user", ENTRY], dir);
                 self.claude.run(&["mcp", "add-json", "--scope", "user", ENTRY, &entry.to_string()], dir)?;
-                Ok(Changed { backup, restart: app.needs_restart() })
+                backup
             }
-        }
+        };
+        Ok(Changed { backup, restart: app.needs_restart() })
     }
 }
 

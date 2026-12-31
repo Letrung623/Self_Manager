@@ -21,22 +21,22 @@ impl Color {
         Some(Self([part(0)?, part(2)?, part(4)?]))
     }
 
+    fn bytes(self) -> [u8; 3] {
+        self.0.map(|c| c.round().clamp(0.0, 255.0) as u8)
+    }
+
     pub fn hex(self) -> String {
-        let [r, g, b] = self.0.map(|c| c.round().clamp(0.0, 255.0) as u8);
+        let [r, g, b] = self.bytes();
         format!("#{r:02X}{g:02X}{b:02X}")
     }
 
     pub fn rgba(self, alpha: f64) -> String {
-        let [r, g, b] = self.0.map(|c| c.round().clamp(0.0, 255.0) as u8);
+        let [r, g, b] = self.bytes();
         format!("rgba({r}, {g}, {b}, {alpha:.2})")
     }
 
     pub fn mix(self, other: Self, amount: f64) -> Self {
-        let mut out = [0.0; 3];
-        for (i, o) in out.iter_mut().enumerate() {
-            *o = (self.0[i] * (1.0 - amount) + other.0[i] * amount).round();
-        }
-        Self(out)
+        Self(std::array::from_fn(|i| (self.0[i] * (1.0 - amount) + other.0[i] * amount).round()))
     }
 
     pub fn luminance(self) -> f64 {

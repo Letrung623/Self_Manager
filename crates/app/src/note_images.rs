@@ -1,7 +1,9 @@
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::service::CoreService;
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+#[cfg(target_os = "android")]
+use tauri::Manager;
 
 #[derive(Serialize)]
 pub struct Saved {
@@ -17,19 +19,11 @@ pub async fn save(app: &AppHandle, svc: &CoreService, id: &str) -> AppResult<Sav
     let image = svc.note_image_file(id).await?;
     let time = chrono::Local::now().format("%Y-%m-%d-%H%M%S%3f");
     let file_name = format!("SelfManager-{time}.{}", image.extension);
-    let dir = match crate::test_data_dir() {
-        Some(dir) => dir.join("Downloads"),
-        #[cfg(target_os = "android")]
-        None => app.path().app_cache_dir().map_err(|_| cannot_save())?,
-        #[cfg(not(target_os = "android"))]
-        None => app.path().download_dir().map_err(|_| cannot_save())?,
-    };
-    std::fs::create_dir_all(&dir).map_err(|_| cannot_save())?;
-    let path = dir.join(&file_name);
+    let path = crate::output_dir(app).map_err(|_| cannot_save())?.join(&file_name);
     std::fs::write(&path, &image.bytes).map_err(|_| cannot_save())?;
     #[cfg(target_os = "android")]
     {
-        let moved = crate::phone::android::save_to_pictures(app, &path, &file_name, image.mime).await;
+        let moved = crate::phone::android::save_shared(app, &path, &file_name, image.mime).await;
         let _ = std::fs::remove_file(&path);
         moved.map_err(|_| cannot_save())?;
     }

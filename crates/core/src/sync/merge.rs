@@ -117,6 +117,7 @@ pub const AI_UNIT: &str = "ai";
 pub const NOTE_UNIT: &str = "note";
 pub const IMAGE_UNIT: &str = "data";
 const IMAGES: &str = "note_image";
+const BASE: [&str; 5] = ["id", "created_at", "updated_at", "updated_by", "deleted_at"];
 
 pub type Row = Map<String, Value>;
 
@@ -130,8 +131,8 @@ pub fn image_id(row: &TableRow) -> Option<&str> {
     (row.table == IMAGES).then(|| row.row.get("id").and_then(Value::as_str)).flatten()
 }
 
-fn table(name: &str) -> Option<&'static Table> {
-    TABLES.iter().find(|t| t.name == name)
+fn table(name: &str) -> AppResult<&'static Table> {
+    TABLES.iter().find(|t| t.name == name).ok_or_else(|| bad_row("unknown_table"))
 }
 
 fn bad_row(reason: &str) -> AppError {
@@ -139,14 +140,8 @@ fn bad_row(reason: &str) -> AppError {
 }
 
 fn select_sql(t: &Table, filter: &str) -> String {
-    let mut parts = vec![
-        "'id', id".to_string(),
-        "'created_at', created_at".to_string(),
-        "'updated_at', updated_at".to_string(),
-        "'updated_by', updated_by".to_string(),
-        "'deleted_at', deleted_at".to_string(),
-        "'versions', json(versions)".to_string(),
-    ];
+    let mut parts: Vec<String> = BASE.iter().map(|c| format!("'{c}', {c}")).collect();
+    parts.push("'versions', json(versions)".to_string());
     for (c, kind) in t.cols {
         parts.push(match kind {
             Blob => format!("'{c}', CASE WHEN {c} IS NULL THEN NULL ELSE hex({c}) END"),
@@ -183,11 +178,11 @@ async fn export_tables(
     let mut out = Vec::new();
     for t in TABLES.iter().filter(|t| with_images || t.name != IMAGES) {
         let sql = select_sql(t, "local_seq > ? ORDER BY local_seq");
-        let rows: Vec<(String,)> = sqlx::query_as(AssertSqlSafe(sql))
+        let rows: Vec<String> = sqlx::query_scalar(AssertSqlSafe(sql))
             .bind(after_seq)
             .fetch_all(&mut **tx)
             .await?;
-        for (raw,) in rows {
+        for raw in rows {
             let mut row = serde_json::from_str(&raw).map_err(|_| bad_row("row_not_json"))?;
             if t.name != "note" {
                 derive_updated(&mut row)?;
@@ -196,6 +191,13 @@ async fn export_tables(
         }
     }
     Ok(out)
+}
+
+pub(crate) fn keep_newest(stamps: &mut BTreeMap<String, String>, key: &str, stamp: &str) {
+    let known = stamps.entry(key.to_string()).or_default();
+    if stamp > known.as_str() {
+        *known = stamp.to_string();
+    }
 }
 
 fn derive_updated(row: &mut Row) -> AppResult<()> {
@@ -317,12 +319,11 @@ async fn load_row(
     t: &Table,
     id: &str,
 ) -> AppResult<Option<Row>> {
-    let raw: Option<(String,)> = sqlx::query_as(AssertSqlSafe(select_sql(t, "id = ?")))
+    let raw: Option<String> = sqlx::query_scalar(AssertSqlSafe(select_sql(t, "id = ?")))
         .bind(id)
         .fetch_optional(&mut **tx)
         .await?;
-    raw.map(|(s,)| serde_json::from_str(&s).map_err(|_| bad_row("row_not_json")))
-        .transpose()
+    raw.map(|s| serde_json::from_str(&s).map_err(|_| bad_row("row_not_json"))).transpose()
 }
 
 pub async fn row_of(
@@ -330,21 +331,18 @@ pub async fn row_of(
     name: &'static str,
     id: &str,
 ) -> AppResult<Option<TableRow>> {
-    let t = table(name).ok_or_else(|| bad_row("unknown_table"))?;
-    Ok(load_row(tx, t, id).await?.map(|row| TableRow { table: name.to_string(), row }))
+    Ok(load_row(tx, table(name)?, id).await?.map(|row| TableRow { table: name.to_string(), row }))
 }
 
 pub async fn put_row(tx: &mut Transaction<'_, Sqlite>, name: &'static str, row: &Row) -> AppResult<()> {
-    let t = table(name).ok_or_else(|| bad_row("unknown_table"))?;
-    write_row(tx, t, row).await
+    write_row(tx, table(name)?, row).await
 }
 
 async fn write_row(tx: &mut Transaction<'_, Sqlite>, t: &Table, row: &Row) -> AppResult<()> {
     let seq = next_local_seq(tx).await?;
-    let base = ["id", "created_at", "updated_at", "updated_by", "deleted_at"];
-    let mut cols: Vec<&str> = base.to_vec();
+    let values = || BASE.iter().map(|c| (*c, Text)).chain(t.cols.iter().copied());
+    let mut cols: Vec<&str> = values().map(|c| c.0).collect();
     cols.extend(["versions", "local_seq"]);
-    cols.extend(t.cols.iter().map(|c| c.0));
     let marks = vec!["?"; cols.len()].join(", ");
     let updates: Vec<String> =
         cols.iter().skip(1).map(|c| format!("{c} = excluded.{c}")).collect();
@@ -355,23 +353,16 @@ async fn write_row(tx: &mut Transaction<'_, Sqlite>, t: &Table, row: &Row) -> Ap
         updates.join(", ")
     );
     let mut q = sqlx::query(AssertSqlSafe(sql));
-    for c in base {
-        q = match row.get(c) {
-            Some(Value::String(s)) => q.bind(s.clone()),
-            Some(v) if v.is_i64() => q.bind(v.as_i64()),
-            _ => q.bind(None::<i64>),
-        };
-    }
-    q = q.bind(row.get("versions").map(Value::to_string).unwrap_or_else(|| "{}".into()));
-    q = q.bind(seq);
-    for (c, kind) in t.cols {
-        q = match (row.get(*c), kind) {
+    for (c, kind) in values() {
+        q = match (row.get(c), kind) {
             (Some(Value::String(s)), Blob) => q.bind(crypto::unhex(s)),
             (Some(Value::String(s)), _) => q.bind(s.clone()),
             (Some(v), _) if v.is_i64() => q.bind(v.as_i64()),
             _ => q.bind(None::<i64>),
         };
     }
+    q = q.bind(row.get("versions").map(Value::to_string).unwrap_or_else(|| "{}".into()));
+    q = q.bind(seq);
     q.execute(&mut **tx)
         .await
         .map_err(|e| match e {
@@ -391,7 +382,7 @@ pub async fn merge_rows(
     let mut areas = BTreeSet::new();
     let mut max_wall = 0;
     for item in rows {
-        let t = table(&item.table).ok_or_else(|| bad_row("unknown_table"))?;
+        let t = table(&item.table)?;
         let note = if t.name == "note" { Some(notes::accept(&item.row)?) } else { None };
         let remote = note.as_ref().unwrap_or(&item.row);
         check_row(t, remote)?;
@@ -438,30 +429,20 @@ pub async fn merge_rows(
                     merged.insert((*c).to_string(), remote.get(*c).cloned().unwrap_or(Value::Null));
                 }
             }
-            if rs > ls {
-                versions.insert(u.stamp_key.to_string(), rs.to_string());
-            }
         }
         for (k, s) in &rv {
-            let e = versions.entry(k.clone()).or_default();
-            if s > e {
-                *e = s.clone();
-            }
+            keep_newest(&mut versions, k, s);
         }
         let created = local["created_at"].as_i64().min(remote["created_at"].as_i64());
         merged.insert("created_at".into(), created.into());
         if merged == local && versions == lv {
             continue;
         }
-        if let Some(last) = versions.values().max() {
-            let who = last.splitn(3, ':').nth(2).unwrap_or_default().to_string();
-            merged.insert("updated_at".into(), stamp_wall(last).into());
-            merged.insert("updated_by".into(), who.into());
-        }
         merged.insert(
             "versions".into(),
             serde_json::to_value(&versions).map_err(|_| bad_row("invalid_versions"))?,
         );
+        derive_updated(&mut merged)?;
         write_row(tx, t, &merged).await?;
         areas.insert(t.area);
     }
@@ -485,6 +466,14 @@ pub async fn merge_rows(
     Ok(areas)
 }
 
+/// This device's id, the local_seq it writes at and its stamp for that write.
+pub(crate) async fn new_stamp(tx: &mut Transaction<'_, Sqlite>, now_ms: i64) -> AppResult<(String, i64, String)> {
+    let dev = device_id(tx).await?;
+    let seq = next_local_seq(tx).await?;
+    let stamp = make_stamp(tx, now_ms, seq, &dev).await?;
+    Ok((dev, seq, stamp))
+}
+
 pub async fn stamp_update(
     tx: &mut Transaction<'_, Sqlite>,
     table_name: &'static str,
@@ -492,13 +481,11 @@ pub async fn stamp_update(
     sets: &[(&'static str, Value)],
     now_ms: i64,
 ) -> AppResult<()> {
-    let t = table(table_name).ok_or_else(|| bad_row("unknown_table"))?;
+    let t = table(table_name)?;
     let Some(mut row) = load_row(tx, t, id).await? else {
         return Ok(());
     };
-    let dev = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, now_ms, seq, &dev).await?;
+    let (dev, _, stamp) = new_stamp(tx, now_ms).await?;
     let mut keys: Vec<&str> = Vec::new();
     for (c, v) in sets {
         row.insert((*c).to_string(), v.clone());
@@ -529,6 +516,19 @@ async fn soft_delete(
     stamp_update(tx, table_name, id, &[("deleted_at", now_ms.into())], now_ms).await
 }
 
+async fn soft_delete_found(
+    tx: &mut Transaction<'_, Sqlite>,
+    table_name: &'static str,
+    sql: &'static str,
+    now_ms: i64,
+) -> AppResult<()> {
+    let ids: Vec<String> = sqlx::query_scalar(sql).fetch_all(&mut **tx).await?;
+    for id in ids {
+        soft_delete(tx, table_name, &id, now_ms).await?;
+    }
+    Ok(())
+}
+
 async fn repair(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<()> {
     let now = plat.clock.now_ms();
 
@@ -547,8 +547,8 @@ async fn repair(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<
         repoint_category(tx, &id, &kept, now).await?;
         soft_delete(tx, "category", &id, now).await?;
     }
-    let revived: Vec<(String,)> = sqlx::query_as(
-        "SELECT c.id FROM category c WHERE c.deleted_at IS NOT NULL AND (
+    let revived: Vec<(String, String)> = sqlx::query_as(
+        "SELECT c.id, c.name FROM category c WHERE c.deleted_at IS NOT NULL AND (
            EXISTS (SELECT 1 FROM event e JOIN timetable tt ON tt.id = e.timetable_id
                    WHERE e.category_id = c.id AND e.deleted_at IS NULL AND tt.deleted_at IS NULL)
            OR EXISTS (SELECT 1 FROM roadmap_item r WHERE r.category_id = c.id AND r.deleted_at IS NULL))
@@ -556,71 +556,63 @@ async fn repair(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<
     )
     .fetch_all(&mut **tx)
     .await?;
-    for (id,) in revived {
-        let (name,): (String,) = sqlx::query_as("SELECT name FROM category WHERE id = ?")
-            .bind(&id)
-            .fetch_one(&mut **tx)
-            .await?;
-        match keep.get(&name.to_lowercase()).cloned() {
+    for (id, name) in revived {
+        let key = name.to_lowercase();
+        match keep.get(&key).cloned() {
             Some(kept) => repoint_category(tx, &id, &kept, now).await?,
             None => {
                 stamp_update(tx, "category", &id, &[("deleted_at", Value::Null)], now).await?;
-                keep.insert(name.to_lowercase(), id);
+                keep.insert(key, id);
             }
         }
     }
 
     for _ in 0..2 {
-        let goals: Vec<(String,)> = sqlx::query_as(
+        soft_delete_found(
+            tx,
+            "goal",
             "SELECT c.id FROM goal c JOIN goal p ON p.id = c.parent_id
              WHERE c.deleted_at IS NULL AND p.deleted_at IS NOT NULL",
+            now,
         )
-        .fetch_all(&mut **tx)
         .await?;
-        for (id,) in goals {
-            soft_delete(tx, "goal", &id, now).await?;
-        }
     }
-    let events: Vec<(String,)> = sqlx::query_as(
+    soft_delete_found(
+        tx,
+        "event",
         "SELECT e.id FROM event e
          LEFT JOIN timetable tt ON tt.id = e.timetable_id
          LEFT JOIN roadmap_item r ON r.id = e.roadmap_item_id
          WHERE e.deleted_at IS NULL AND (tt.deleted_at IS NOT NULL OR r.deleted_at IS NOT NULL)",
+        now,
     )
-    .fetch_all(&mut **tx)
     .await?;
-    for (id,) in events {
-        soft_delete(tx, "event", &id, now).await?;
-    }
-
-    let surplus: Vec<(String,)> = sqlx::query_as(
+    soft_delete_found(
+        tx,
+        "event",
         "SELECT id FROM (
            SELECT e.id, r.priority,
                   ROW_NUMBER() OVER (PARTITION BY e.timetable_id, e.roadmap_item_id ORDER BY e.created_at, e.id) AS n
            FROM event e JOIN roadmap_item r ON r.id = e.roadmap_item_id
            WHERE e.deleted_at IS NULL AND e.source = 'roadmap')
          WHERE n > priority",
+        now,
     )
-    .fetch_all(&mut **tx)
     .await?;
-    for (id,) in surplus {
-        soft_delete(tx, "event", &id, now).await?;
-    }
 
     if let Some(active) = crate::settings::get_active_timetable_id(tx).await? {
-        let alive: Option<(String,)> =
-            sqlx::query_as("SELECT id FROM timetable WHERE id = ? AND deleted_at IS NULL")
+        let alive: Option<String> =
+            sqlx::query_scalar("SELECT id FROM timetable WHERE id = ? AND deleted_at IS NULL")
                 .bind(&active)
                 .fetch_optional(&mut **tx)
                 .await?;
         if alive.is_none() {
-            let next: Option<(String,)> = sqlx::query_as(
+            let next: Option<String> = sqlx::query_scalar(
                 "SELECT id FROM timetable WHERE deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1",
             )
             .fetch_optional(&mut **tx)
             .await?;
-            crate::settings::set_active_timetable_id(tx, next.as_ref().map(|r| r.0.as_str()), now)
-                .await?;
+            crate::settings::set_active_timetable_id(tx, next.as_deref(), now).await?;
         }
     }
 
@@ -646,11 +638,9 @@ async fn repoint_category(
 ) -> AppResult<()> {
     for t in ["event", "roadmap_item"] {
         let sql = format!("SELECT id FROM {t} WHERE category_id = ? AND deleted_at IS NULL");
-        let ids: Vec<(String,)> = sqlx::query_as(AssertSqlSafe(sql))
-            .bind(from)
-            .fetch_all(&mut **tx)
-            .await?;
-        for (id,) in ids {
+        let ids: Vec<String> =
+            sqlx::query_scalar(AssertSqlSafe(sql)).bind(from).fetch_all(&mut **tx).await?;
+        for id in ids {
             stamp_update(tx, t, &id, &[("category_id", to.into())], now).await?;
         }
     }

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use sqlx::SqlitePool;
+use sqlx::{Sqlite, SqlitePool, Transaction};
 use tokio::sync::{watch, Mutex};
 
 use crate::db;
@@ -46,18 +46,20 @@ impl CoreService {
         }
     }
 
-    pub async fn open(db_path: &Path, device_name: &str, plat: Arc<Platform>) -> AppResult<Self> {
-        let pool = db::open_db(db_path, device_name, plat.clock.as_ref(), plat.random.as_ref()).await?;
+    async fn started(pool: SqlitePool, plat: Arc<Platform>) -> AppResult<Self> {
         let svc = Self::from_pool(pool, plat);
         svc.run_scheduler().await?;
         Ok(svc)
     }
 
+    pub async fn open(db_path: &Path, device_name: &str, plat: Arc<Platform>) -> AppResult<Self> {
+        let pool = db::open_db(db_path, device_name, plat.clock.as_ref(), plat.random.as_ref()).await?;
+        Self::started(pool, plat).await
+    }
+
     pub async fn open_in_memory(device_name: &str, plat: Arc<Platform>) -> AppResult<Self> {
         let pool = db::open_in_memory(device_name, plat.clock.as_ref(), plat.random.as_ref()).await?;
-        let svc = Self::from_pool(pool, plat);
-        svc.run_scheduler().await?;
-        Ok(svc)
+        Self::started(pool, plat).await
     }
 
     pub(crate) fn bump_changes(&self) {
@@ -91,6 +93,53 @@ impl CoreService {
             "data_changed",
             serde_json::json!({ "areas": areas }),
         );
+    }
+
+    /// One transaction under the write lock. `after` runs once it is committed, before the next writer.
+    async fn run<T>(
+        &self,
+        work: impl AsyncFnOnce(&mut Transaction<'_, Sqlite>) -> AppResult<T>,
+        after: impl FnOnce(&T),
+    ) -> AppResult<T> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let res = work(&mut tx).await?;
+        tx.commit().await?;
+        after(&res);
+        Ok(res)
+    }
+
+    pub(crate) async fn locked<T>(
+        &self,
+        work: impl AsyncFnOnce(&mut Transaction<'_, Sqlite>) -> AppResult<T>,
+    ) -> AppResult<T> {
+        self.run(work, |_| ()).await
+    }
+
+    pub(crate) async fn write<T>(
+        &self,
+        areas: &[&str],
+        work: impl AsyncFnOnce(&mut Transaction<'_, Sqlite>) -> AppResult<T>,
+    ) -> AppResult<T> {
+        self.run(work, |_| self.emit_data_changed(areas)).await
+    }
+
+    async fn write_task(
+        &self,
+        work: impl AsyncFnOnce(&mut Transaction<'_, Sqlite>) -> AppResult<(Task, Vec<Penalty>)>,
+    ) -> AppResult<Task> {
+        let (task, _) = self
+            .run(work, |(_, penalties)| {
+                self.emit_penalties(penalties);
+                self.emit_data_changed(&["tasks"]);
+            })
+            .await?;
+        Ok(task)
+    }
+
+    fn emit_day_changed(&self) {
+        let today = self.plat.clock.today_str();
+        self.plat.events.emit("day_changed", serde_json::json!({ "today": today }));
     }
 
     fn emit_penalties(&self, created: &[Penalty]) {
@@ -133,10 +182,7 @@ impl CoreService {
 
         self.emit_timer(&timer);
         if day_changed {
-            self.plat.events.emit(
-                "day_changed",
-                serde_json::json!({ "today": self.plat.clock.today_str() }),
-            );
+            self.emit_day_changed();
         }
         let mut all_new = task_penalties;
         all_new.extend(pomo_penalties);
@@ -145,31 +191,20 @@ impl CoreService {
     }
 
     pub async fn task_list(&self, done_cursor: Option<&str>) -> AppResult<TaskListResponse> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let (res, new_penalties) = tasks::list(&mut tx, done_cursor, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_penalties(&new_penalties);
-        Ok(res)
+        let (list, _) = self
+            .run(async |tx| tasks::list(tx, done_cursor, &self.plat).await, |(_, penalties)| {
+                self.emit_penalties(penalties);
+            })
+            .await?;
+        Ok(list)
     }
 
     pub async fn task_create(&self, title: &str) -> AppResult<Task> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = tasks::create(&mut tx, title, None, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["tasks"]);
-        Ok(res)
+        self.write(&["tasks"], async |tx| tasks::create(tx, title, None, &self.plat).await).await
     }
 
     pub async fn task_update(&self, id: &str, patch: TaskPatch) -> AppResult<Task> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let (res, new_penalties) = tasks::update(&mut tx, id, patch, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_penalties(&new_penalties);
-        self.emit_data_changed(&["tasks"]);
-        Ok(res)
+        self.write_task(async |tx| tasks::update(tx, id, patch, &self.plat).await).await
     }
 
     pub async fn task_move(
@@ -179,14 +214,7 @@ impl CoreService {
         due_at: Option<i64>,
         after_id: Option<&str>,
     ) -> AppResult<Task> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let (res, new_penalties) =
-            tasks::move_task(&mut tx, id, quadrant, due_at, after_id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_penalties(&new_penalties);
-        self.emit_data_changed(&["tasks"]);
-        Ok(res)
+        self.write_task(async |tx| tasks::move_task(tx, id, quadrant, due_at, after_id, &self.plat).await).await
     }
 
     pub async fn task_keep_in_board(
@@ -194,31 +222,15 @@ impl CoreService {
         id: &str,
         after_id: Option<Option<&str>>,
     ) -> AppResult<Task> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let (res, new_penalties) = tasks::keep_in_board(&mut tx, id, after_id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_penalties(&new_penalties);
-        self.emit_data_changed(&["tasks"]);
-        Ok(res)
+        self.write_task(async |tx| tasks::keep_in_board(tx, id, after_id, &self.plat).await).await
     }
 
     pub async fn task_reorder(&self, id: &str, after_id: Option<&str>) -> AppResult<Task> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = tasks::reorder(&mut tx, id, after_id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["tasks"]);
-        Ok(res)
+        self.write(&["tasks"], async |tx| tasks::reorder(tx, id, after_id, &self.plat).await).await
     }
 
     pub async fn task_complete(&self, id: &str) -> AppResult<Task> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = tasks::complete(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["tasks"]);
-        Ok(res)
+        self.write(&["tasks"], async |tx| tasks::complete(tx, id, &self.plat).await).await
     }
 
     pub async fn task_restore(
@@ -227,40 +239,19 @@ impl CoreService {
         quadrant: Option<Quadrant>,
         due_at: Option<i64>,
     ) -> AppResult<Task> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let (res, new_penalties) =
-            tasks::restore(&mut tx, id, quadrant, due_at, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_penalties(&new_penalties);
-        self.emit_data_changed(&["tasks"]);
-        Ok(res)
+        self.write_task(async |tx| tasks::restore(tx, id, quadrant, due_at, &self.plat).await).await
     }
 
     pub async fn task_delete(&self, id: &str) -> AppResult<()> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        tasks::delete_task(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["tasks"]);
-        Ok(())
+        self.write(&["tasks"], async |tx| tasks::delete_task(tx, id, &self.plat).await).await
     }
 
     pub async fn task_open_link(&self, id: &str) -> AppResult<()> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        tasks::open_link(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        Ok(())
+        self.locked(async |tx| tasks::open_link(tx, id, &self.plat).await).await
     }
 
     pub async fn penalty_serve(&self, id: &str) -> AppResult<Penalty> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = penalties::serve(&mut tx, id, self.plat.clock.now_ms()).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["tasks", "penalties"]);
-        Ok(res)
+        self.write(&["tasks", "penalties"], async |tx| penalties::serve(tx, id, self.plat.clock.now_ms()).await).await
     }
 
     pub async fn small_task_list(&self) -> AppResult<SmallTaskList> {
@@ -271,198 +262,97 @@ impl CoreService {
         let res = pomodoro::list_small_tasks(&mut tx, &self.plat).await?;
         tx.commit().await?;
         if day_changed {
-            self.plat.events.emit(
-                "day_changed",
-                serde_json::json!({ "today": self.plat.clock.today_str() }),
-            );
+            self.emit_day_changed();
         }
         self.emit_penalties(&pomo_penalties);
         Ok(res)
     }
 
     pub async fn small_task_create(&self, title: &str) -> AppResult<SmallTaskList> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::create_small_task(&mut tx, title, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["pomodoro"]);
-        Ok(res)
+        self.write(&["pomodoro"], async |tx| pomodoro::create_small_task(tx, title, &self.plat).await).await
     }
 
     pub async fn small_task_update(&self, id: &str, patch: SmallTaskPatch) -> AppResult<SmallTaskList> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::update_small_task(&mut tx, id, patch, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["pomodoro"]);
-        Ok(res)
+        self.write(&["pomodoro"], async |tx| pomodoro::update_small_task(tx, id, patch, &self.plat).await).await
     }
 
     pub async fn small_task_set_done(&self, id: &str, done: bool) -> AppResult<SmallTaskList> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::set_done(&mut tx, id, done, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["pomodoro"]);
-        Ok(res)
+        self.write(&["pomodoro"], async |tx| pomodoro::set_done(tx, id, done, &self.plat).await).await
     }
 
     pub async fn small_task_undo_last_tick(&self) -> AppResult<SmallTaskList> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::undo_last_tick(&mut tx, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["pomodoro"]);
-        Ok(res)
+        self.write(&["pomodoro"], async |tx| pomodoro::undo_last_tick(tx, &self.plat).await).await
     }
 
     pub async fn small_task_reorder(&self, id: &str, after_id: Option<&str>) -> AppResult<SmallTaskList> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::reorder_small_task(&mut tx, id, after_id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["pomodoro"]);
-        Ok(res)
+        self.write(&["pomodoro"], async |tx| pomodoro::reorder_small_task(tx, id, after_id, &self.plat).await).await
     }
 
     pub async fn small_task_delete(&self, id: &str) -> AppResult<SmallTaskList> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::delete_small_task(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["pomodoro"]);
-        Ok(res)
+        self.write(&["pomodoro"], async |tx| pomodoro::delete_small_task(tx, id, &self.plat).await).await
     }
 
     pub async fn timer_get(&self) -> AppResult<Timer> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::timer_get(&mut tx, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_timer(&res);
+        let res = self
+            .run(async |tx| pomodoro::reconcile_timer(tx, &self.plat).await, |res| self.emit_timer(res))
+            .await?;
         Ok(res.timer)
     }
 
     pub async fn timer_start(&self) -> AppResult<Timer> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::timer_start(&mut tx, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timer"]);
-        Ok(res)
+        self.write(&["timer"], async |tx| pomodoro::timer_start(tx, &self.plat).await).await
     }
 
     pub async fn timer_select(&self, part: TimerPart) -> AppResult<Timer> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::timer_select(&mut tx, part, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timer"]);
-        Ok(res)
+        self.write(&["timer"], async |tx| pomodoro::timer_select(tx, part, &self.plat).await).await
     }
 
     pub async fn timer_pause(&self) -> AppResult<Timer> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::timer_pause(&mut tx, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timer"]);
-        Ok(res)
+        self.write(&["timer"], async |tx| pomodoro::timer_pause(tx, &self.plat).await).await
     }
 
     pub async fn timer_reset_phase(&self) -> AppResult<Timer> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = pomodoro::timer_reset_phase(&mut tx, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timer"]);
-        Ok(res)
+        self.write(&["timer"], async |tx| pomodoro::timer_reset_phase(tx, &self.plat).await).await
     }
 
     pub async fn timetable_create(&self, name: Option<&str>) -> AppResult<Timetable> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = timetable::create_timetable(&mut tx, name, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timetable"]);
-        Ok(res)
+        self.write(&["timetable"], async |tx| timetable::create_timetable(tx, name, &self.plat).await).await
     }
 
     pub async fn timetable_list(&self) -> AppResult<Vec<Timetable>> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = timetable::list_timetables(&mut tx).await?;
-        tx.commit().await?;
-        Ok(res)
+        self.locked(async |tx| timetable::list_timetables(tx).await).await
     }
 
     pub async fn timetable_get(&self, id: &str) -> AppResult<TimetableGetResponse> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = timetable::get_timetable(&mut tx, id).await?;
-        tx.commit().await?;
-        Ok(res)
+        self.locked(async |tx| timetable::get_timetable(tx, id).await).await
     }
 
     pub async fn timetable_rename(&self, id: &str, name: &str) -> AppResult<Timetable> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = timetable::rename_timetable(&mut tx, id, name, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timetable"]);
-        Ok(res)
+        self.write(&["timetable"], async |tx| timetable::rename_timetable(tx, id, name, &self.plat).await).await
     }
 
     pub async fn timetable_delete(&self, id: &str) -> AppResult<()> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        timetable::delete_timetable(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timetable"]);
-        Ok(())
+        self.write(&["timetable"], async |tx| timetable::delete_timetable(tx, id, &self.plat).await).await
     }
 
     pub async fn timetable_activate(&self, id: &str) -> AppResult<TimetableActivateResponse> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = timetable::activate_timetable(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timetable", "roadmap"]);
-        Ok(res)
+        self.write(&["timetable", "roadmap"], async |tx| timetable::activate_timetable(tx, id, &self.plat).await).await
     }
 
     pub async fn timetable_week(&self) -> AppResult<WeekViewResponse> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = timetable::week_view(&mut tx, &self.plat).await?;
-        tx.commit().await?;
-        Ok(res)
+        self.locked(async |tx| timetable::week_view(tx, &self.plat).await).await
     }
 
     pub async fn event_save(&self, input: EventSaveInput) -> AppResult<EventSaveResponse> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = timetable::save_event(&mut tx, input, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timetable", "roadmap"]);
-        Ok(res)
+        self.write(&["timetable", "roadmap"], async |tx| timetable::save_event(tx, input, &self.plat).await).await
     }
 
     pub async fn event_delete(&self, id: &str) -> AppResult<()> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        timetable::delete_event(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timetable", "roadmap"]);
-        Ok(())
+        self.write(&["timetable", "roadmap"], async |tx| timetable::delete_event(tx, id, &self.plat).await).await
     }
 
     pub async fn category_list(&self) -> AppResult<Vec<Category>> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = timetable::list_categories(&mut tx).await?;
-        tx.commit().await?;
-        Ok(res)
+        self.locked(async |tx| timetable::list_categories(tx).await).await
     }
 
     pub async fn category_save(
@@ -471,29 +361,15 @@ impl CoreService {
         name: &str,
         color: i64,
     ) -> AppResult<Category> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = timetable::save_category(&mut tx, id, name, color, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timetable"]);
-        Ok(res)
+        self.write(&["timetable"], async |tx| timetable::save_category(tx, id, name, color, &self.plat).await).await
     }
 
     pub async fn category_delete(&self, id: &str) -> AppResult<()> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        timetable::delete_category(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timetable"]);
-        Ok(())
+        self.write(&["timetable"], async |tx| timetable::delete_category(tx, id, &self.plat).await).await
     }
 
     pub async fn roadmap_list(&self) -> AppResult<RoadmapListResponse> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = roadmap::list_roadmap(&mut tx).await?;
-        tx.commit().await?;
-        Ok(res)
+        self.locked(async |tx| roadmap::list_roadmap(tx).await).await
     }
 
     pub async fn roadmap_save(
@@ -503,31 +379,18 @@ impl CoreService {
         priority: i64,
         session_minutes: i64,
     ) -> AppResult<RoadmapSaveResponse> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res =
-            roadmap::save_roadmap(&mut tx, id, title, priority, session_minutes, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["roadmap", "timetable"]);
-        Ok(res)
+        self.write(&["roadmap", "timetable"], async |tx| {
+            roadmap::save_roadmap(tx, id, title, priority, session_minutes, &self.plat).await
+        })
+        .await
     }
 
     pub async fn roadmap_delete(&self, id: &str) -> AppResult<()> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        roadmap::delete_roadmap(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["roadmap", "timetable"]);
-        Ok(())
+        self.write(&["roadmap", "timetable"], async |tx| roadmap::delete_roadmap(tx, id, &self.plat).await).await
     }
 
     pub async fn roadmap_place(&self, id: &str) -> AppResult<Placement> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = roadmap::place_roadmap(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["roadmap", "timetable"]);
-        Ok(res)
+        self.write(&["roadmap", "timetable"], async |tx| roadmap::place_roadmap(tx, id, &self.plat).await).await
     }
 
     pub async fn note_list(&self) -> AppResult<Vec<NoteItem>> {
@@ -541,47 +404,23 @@ impl CoreService {
     }
 
     pub async fn note_create(&self, title: &str, body: &str) -> AppResult<Note> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let note = notes::create(&mut tx, title, body, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["notes"]);
-        Ok(note)
+        self.write(&["notes"], async |tx| notes::create(tx, title, body, &self.plat).await).await
     }
 
     pub async fn note_save(&self, id: &str, title: &str, body: &str, version: &str) -> AppResult<NoteSaved> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let saved = notes::save(&mut tx, id, title, body, version, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["notes"]);
-        Ok(saved)
+        self.write(&["notes"], async |tx| notes::save(tx, id, title, body, version, &self.plat).await).await
     }
 
     pub async fn note_set_color(&self, id: &str, color: Option<&str>) -> AppResult<Note> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let note = notes::set_color(&mut tx, id, color, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["notes"]);
-        Ok(note)
+        self.write(&["notes"], async |tx| notes::set_color(tx, id, color, &self.plat).await).await
     }
 
     pub async fn note_delete(&self, id: &str) -> AppResult<()> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        notes::delete(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["notes"]);
-        Ok(())
+        self.write(&["notes"], async |tx| notes::delete(tx, id, &self.plat).await).await
     }
 
     pub async fn note_image_add(&self, data: &str) -> AppResult<String> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let name = images::add(&mut tx, data, &self.plat).await?;
-        tx.commit().await?;
-        Ok(name)
+        self.locked(async |tx| images::add(tx, data, &self.plat).await).await
     }
 
     pub async fn note_image_get(&self, id: &str) -> AppResult<NoteImage> {
@@ -595,11 +434,7 @@ impl CoreService {
     }
 
     pub async fn goal_tree(&self) -> AppResult<Vec<Goal>> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = goals::tree(&mut tx).await?;
-        tx.commit().await?;
-        Ok(res)
+        self.locked(async |tx| goals::tree(tx).await).await
     }
 
     pub async fn goal_save(
@@ -609,56 +444,30 @@ impl CoreService {
         parent_id: Option<&str>,
         title: &str,
     ) -> AppResult<Goal> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = goals::save(&mut tx, id, level, parent_id, title, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["goals"]);
-        Ok(res)
+        self.write(&["goals"], async |tx| goals::save(tx, id, level, parent_id, title, &self.plat).await).await
     }
 
     pub async fn goal_set_achieved(&self, id: &str, achieved: bool) -> AppResult<Goal> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = goals::set_achieved(&mut tx, id, achieved, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["goals"]);
-        Ok(res)
+        self.write(&["goals"], async |tx| goals::set_achieved(tx, id, achieved, &self.plat).await).await
     }
 
     pub async fn goal_delete(&self, id: &str, confirmed_count: i64) -> AppResult<i64> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = goals::delete_goal(&mut tx, id, confirmed_count, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["goals"]);
-        Ok(res)
+        self.write(&["goals"], async |tx| goals::delete_goal(tx, id, confirmed_count, &self.plat).await).await
     }
 
     pub async fn goal_to_task(&self, id: &str) -> AppResult<Task> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = goals::to_task(&mut tx, id, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["tasks", "goals"]);
-        Ok(res)
+        self.write(&["tasks", "goals"], async |tx| goals::to_task(tx, id, &self.plat).await).await
     }
 
     pub async fn settings_get(&self) -> AppResult<Settings> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = settings::load_settings(&mut tx).await?;
-        tx.commit().await?;
-        Ok(res)
+        self.locked(async |tx| settings::load_settings(tx).await).await
     }
 
     pub async fn settings_update(&self, patch: SettingsPatch) -> AppResult<Settings> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = settings::update_settings(&mut tx, patch, &self.plat).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["settings", "timer", "timetable", "roadmap", "pomodoro"]);
-        Ok(res)
+        self.write(&["settings", "timer", "timetable", "roadmap", "pomodoro"], async |tx| {
+            settings::update_settings(tx, patch, &self.plat).await
+        })
+        .await
     }
 
     pub async fn reminders_upcoming(&self, horizon_ms: i64) -> AppResult<Vec<Reminder>> {
@@ -668,11 +477,7 @@ impl CoreService {
     }
 
     pub async fn reminders_due(&self) -> AppResult<Vec<Reminder>> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let res = reminders::due(&mut tx, self.plat.clock.as_ref()).await?;
-        tx.commit().await?;
-        Ok(res)
+        self.locked(async |tx| reminders::due(tx, self.plat.clock.as_ref()).await).await
     }
 
     pub fn app_state(&self) -> AppState {

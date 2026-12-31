@@ -81,7 +81,7 @@ tới app AI. Xem [mcp.md](mcp.md) BR-MCP-06.
   giao dịch. Ngoại lệ duy nhất: lần thử mã khôi phục (đúng hay sai) được ghi vào bộ đếm thử của nhật ký.
 - **BR-BAK-11 App tự chọn chỗ lưu** ([`backup_files.rs`](../../../crates/app/src/backup_files.rs); chủ dự án quyết định 25/12/2026).
   File `SelfManager-YYYY-MM-DD-HHMMSS.smbackup` (giờ máy, nên lần lưu sau không đè lần trước) trong thư mục Downloads của người dùng:
-  dễ tìm, và còn lại khi gỡ app. Android ghi qua `MediaStore` (`saveToDownloads` trong `PhonePlugin.kt`), không cần quyền; Android 9 trở
+  dễ tìm, và còn lại khi gỡ app. Android ghi qua `MediaStore` (`saveShared` trong `PhonePlugin.kt`), không cần quyền; Android 9 trở
   xuống xin quyền bộ nhớ. Khôi phục vẫn mở hộp chọn file, vì file có thể đến từ máy khác.
 
 ## Trạng thái & lỗi

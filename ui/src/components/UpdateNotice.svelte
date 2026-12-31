@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
+  import { api, errorMessage, onEvents } from '../lib/api';
   import { showToast } from '../lib/uiState.svelte';
 
   let {
@@ -29,9 +29,7 @@
       }
     }
     load();
-    let unlisten: (() => void) | null = null;
-    api.onEvent('update_ready', load).then((u) => (unlisten = u));
-    return () => unlisten?.();
+    return onEvents({ update_ready: load });
   });
 
   $effect(() => {

@@ -46,15 +46,20 @@ function changeLineStarts(state: EditorState, next: (texts: string[]) => string)
       return { from: l.from + indent.length, to: l.from + whole.length, insert: start };
     })
   );
-  return { changes, selection: state.selection.map(changes, 1), scrollIntoView: true, userEvent: 'input' };
+  return { changes, selection: state.selection.map(changes, 1) };
+}
+
+type Target = Parameters<StateCommand>[0];
+
+function applyEdit({ state, dispatch }: Target, spec: TransactionSpec): true {
+  dispatch(state.update(spec, { scrollIntoView: true, userEvent: 'input' }));
+  return true;
 }
 
 const lineCommand =
   (next: (texts: string[]) => string): StateCommand =>
-  ({ state, dispatch }) => {
-    dispatch(state.update(changeLineStarts(state, next)));
-    return true;
-  };
+  (target) =>
+    applyEdit(target, changeLineStarts(target.state, next));
 
 export const toggleTask = lineCommand((texts) => (texts.every((t) => TASK.test(t)) ? '' : '- [ ] '));
 
@@ -67,7 +72,8 @@ export const cycleHeading = lineCommand(([first]) => {
   return level >= 3 ? '' : `${'#'.repeat(level + 1)} `;
 });
 
-export const toggleBold: StateCommand = ({ state, dispatch }) => {
+export const toggleBold: StateCommand = (target) => {
+  const { state } = target;
   const spec = state.changeByRange((range) => {
     const { from, to } = range.empty ? (state.wordAt(range.head) ?? range) : range;
     const around = state.sliceDoc(Math.max(0, from - 2), from) === '**' && state.sliceDoc(to, to + 2) === '**';
@@ -92,8 +98,7 @@ export const toggleBold: StateCommand = ({ state, dispatch }) => {
       range: EditorSelection.range(range.anchor + 2, range.head + 2)
     };
   });
-  dispatch(state.update(spec, { scrollIntoView: true, userEvent: 'input' }));
-  return true;
+  return applyEdit(target, spec);
 };
 
 const FENCE = /^\s*```/;
@@ -107,7 +112,8 @@ function codeBlockAt(state: EditorState, pos: number) {
   return node;
 }
 
-export const toggleCode: StateCommand = ({ state, dispatch }) => {
+export const toggleCode: StateCommand = (target) => {
+  const { state } = target;
   const { from, to: head } = state.selection.main;
   const to = head > from && head === state.doc.lineAt(head).from ? head - 1 : head;
   const block = codeBlockAt(state, from);
@@ -118,8 +124,7 @@ export const toggleCode: StateCommand = ({ state, dispatch }) => {
     const marked = state.sliceDoc(first.from, block.from).trim() !== '';
     const changes = [{ from: marked ? block.from : first.from, to: Math.min(first.to + 1, state.doc.length) }];
     if (closed) changes.push({ from: Math.max(last.from - 1, changes[0].to), to: last.to });
-    dispatch(state.update({ changes, scrollIntoView: true, userEvent: 'input' }));
-    return true;
+    return applyEdit(target, { changes });
   }
   const start = state.doc.lineAt(from);
   const end = state.doc.lineAt(codeBlockAt(state, to)?.to ?? to);
@@ -131,15 +136,10 @@ export const toggleCode: StateCommand = ({ state, dispatch }) => {
   const ticks = Math.max(2, ...[...code.matchAll(/^\s*(`{3,})/gm)].map((m) => m[1].length)) + 1;
   const fence = '`'.repeat(ticks);
   const below = end.to === state.doc.length ? '\n' : '';
-  dispatch(
-    state.update({
-      changes: { from: start.from, to: end.to, insert: `${fence}\n${code}\n${fence}${below}` },
-      selection: { anchor: start.from + ticks + 1 + code.length },
-      scrollIntoView: true,
-      userEvent: 'input'
-    })
-  );
-  return true;
+  return applyEdit(target, {
+    changes: { from: start.from, to: end.to, insert: `${fence}\n${code}\n${fence}${below}` },
+    selection: { anchor: start.from + ticks + 1 + code.length }
+  });
 };
 
 const BARE_FENCE = /^\s*```\s*$/;
@@ -164,15 +164,14 @@ function closesTwice(state: EditorState, line: Line, block: { from: number; to: 
   return code.trim() !== '' && (code.split(line.text.trim()).length - 1) % 2 === 0;
 }
 
-export const openCodeBlock: StateCommand = ({ state, dispatch }) => {
+export const openCodeBlock: StateCommand = (target) => {
+  const { state } = target;
   const { empty, head } = state.selection.main;
   const line = state.doc.lineAt(head);
   const start = FENCE_START.exec(line.text);
   if (!empty || head !== line.to || !start) return false;
-  const send = (changes: { from: number; to?: number; insert?: string }[], anchor: number) => {
-    dispatch(state.update({ changes, selection: { anchor }, scrollIntoView: true, userEvent: 'input' }));
-    return true;
-  };
+  const send = (changes: { from: number; to?: number; insert?: string }[], anchor: number) =>
+    applyEdit(target, { changes, selection: { anchor } });
 
   let fencesBelow = 0;
   for (let n = line.number + 1; n <= state.doc.lines; n++) if (FENCE.test(state.doc.line(n).text)) fencesBelow++;

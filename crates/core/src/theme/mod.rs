@@ -45,7 +45,7 @@ impl From<Theme> for Look {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct Version {
     pub id: String,
     pub created_at: i64,
@@ -58,7 +58,7 @@ pub struct ThemeState {
     pub versions: Vec<Version>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct ThemeImage {
     pub id: String,
     pub name: String,
@@ -67,24 +67,16 @@ pub struct ThemeImage {
 }
 
 async fn list_images(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Vec<ThemeImage>> {
-    let rows: Vec<(String, Option<String>, Option<i64>, Option<i64>)> = sqlx::query_as(
-        "SELECT substr(id, length(?1) + 1), json_extract(value, '$.name'), json_extract(value, '$.width'), json_extract(value, '$.height')
+    Ok(sqlx::query_as(
+        "SELECT substr(id, length(?1) + 1) AS id, ifnull(json_extract(value, '$.name'), '') AS name,
+                ifnull(json_extract(value, '$.width'), 0) AS width, ifnull(json_extract(value, '$.height'), 0) AS height
          FROM setting
          WHERE substr(id, 1, length(?1)) = ?1 AND deleted_at IS NULL AND value <> 'null' AND json_valid(value)
          ORDER BY created_at, id",
     )
     .bind(image_key(""))
     .fetch_all(&mut **tx)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, name, width, height)| ThemeImage {
-            id,
-            name: name.unwrap_or_default(),
-            width: width.unwrap_or(0),
-            height: height.unwrap_or(0),
-        })
-        .collect())
+    .await?)
 }
 
 async fn image_ids(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Vec<String>> {
@@ -110,13 +102,12 @@ async fn current(tx: &mut Transaction<'_, Sqlite>, device: Device) -> AppResult<
 }
 
 async fn versions(tx: &mut Transaction<'_, Sqlite>, device: Device) -> AppResult<Vec<Version>> {
-    let rows: Vec<(String, i64, String)> = sqlx::query_as(
+    Ok(sqlx::query_as(
         "SELECT id, created_at, name FROM theme_version WHERE device = ? ORDER BY created_at DESC, id DESC",
     )
     .bind(device.as_str())
     .fetch_all(&mut **tx)
-    .await?;
-    Ok(rows.into_iter().map(|(id, created_at, name)| Version { id, created_at, name }).collect())
+    .await?)
 }
 
 fn invalid(problems: &[String]) -> AppError {
@@ -196,50 +187,37 @@ impl CoreService {
     }
 
     pub async fn theme_apply(&self, devices: &[Device], theme: &Value) -> AppResult<()> {
-        {
-            let _guard = self.write_lock.lock().await;
-            let mut tx = self.pool.begin().await?;
-            let ids = image_ids(&mut tx).await?;
+        self.write(&["settings"], async |tx| {
+            let ids = image_ids(tx).await?;
             for device in devices {
                 let theme = Theme::read(theme, *device, &ids).map_err(|p| invalid(&p))?;
-                self.put_theme(&mut tx, *device, Some(&theme)).await?;
+                self.put_theme(tx, *device, Some(&theme)).await?;
             }
-            tx.commit().await?;
-        }
-        self.emit_data_changed(&["settings"]);
-        Ok(())
+            Ok(())
+        })
+        .await
     }
 
     pub async fn theme_reset(&self, device: Device) -> AppResult<ThemeState> {
-        {
-            let _guard = self.write_lock.lock().await;
-            let mut tx = self.pool.begin().await?;
-            self.put_theme(&mut tx, device, None).await?;
-            tx.commit().await?;
-        }
-        self.emit_data_changed(&["settings"]);
+        self.write(&["settings"], async |tx| self.put_theme(tx, device, None).await).await?;
         self.theme_get(device).await
     }
 
     pub async fn theme_restore(&self, version: &str) -> AppResult<()> {
-        {
-            let _guard = self.write_lock.lock().await;
-            let mut tx = self.pool.begin().await?;
+        self.write(&["settings"], async |tx| {
             let row: Option<(String, String)> =
                 sqlx::query_as("SELECT device, theme FROM theme_version WHERE id = ?")
                     .bind(version)
-                    .fetch_optional(&mut *tx)
+                    .fetch_optional(&mut **tx)
                     .await?;
             let gone = || AppError::not_found("Không tìm thấy phiên bản này", "theme_version_not_found");
             let (device, raw) = row.ok_or_else(gone)?;
             let device = if device == "phone" { Device::Phone } else { Device::Laptop };
             let raw: Value = serde_json::from_str(&raw).map_err(|_| gone())?;
-            let theme = Theme::read(&raw, device, &image_ids(&mut tx).await?).map_err(|p| invalid(&p))?;
-            self.put_theme(&mut tx, device, Some(&theme)).await?;
-            tx.commit().await?;
-        }
-        self.emit_data_changed(&["settings"]);
-        Ok(())
+            let theme = Theme::read(&raw, device, &image_ids(tx).await?).map_err(|p| invalid(&p))?;
+            self.put_theme(tx, device, Some(&theme)).await
+        })
+        .await
     }
 
     pub async fn theme_images(&self) -> AppResult<Vec<ThemeImage>> {
@@ -290,15 +268,11 @@ impl CoreService {
     }
 
     pub async fn theme_image_delete(&self, id: &str) -> AppResult<()> {
-        {
-            let _guard = self.write_lock.lock().await;
-            let mut tx = self.pool.begin().await?;
-            image_row(&mut tx, id).await?;
-            set_raw_setting(&mut tx, &image_key(id), &Value::Null, self.plat.clock.now_ms()).await?;
-            tx.commit().await?;
-        }
-        self.emit_data_changed(&["settings"]);
-        Ok(())
+        self.write(&["settings"], async |tx| {
+            image_row(tx, id).await?;
+            set_raw_setting(tx, &image_key(id), &Value::Null, self.plat.clock.now_ms()).await
+        })
+        .await
     }
 
     pub async fn theme_export(&self, device: Device) -> AppResult<String> {

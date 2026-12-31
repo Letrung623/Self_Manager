@@ -114,19 +114,19 @@ Nằm trong `crates/app/gen/android/app/src/main/java/app/selfmanager/android/`:
 
 1. Trang gọi `api.taskMove(...)` → `call('task.move', input)` trong `api.ts`.
 2. `call` đổi dấu chấm thành gạch dưới (`task_move`) và gọi `invoke('task_move', { input })`.
-3. Tauri tìm hàm trong `invoke_handler`, giải mã `input` thành struct (ví dụ `TaskMoveInput`).
-4. Command gọi `state.svc.task_move(...)` (`AppCoreState` được `app.manage` lúc setup).
+3. Tauri tìm hàm trong `invoke_handler`; `Checked<MoveTask>` từ chối ngay input không đọc được.
+4. Command gọi `dispatch_json` với tên `task.move`, rồi tới `svc.task_move(...)` (`AppCoreState` được `app.manage` lúc setup).
 5. `CoreService` khoá `write_lock`, mở transaction, gọi hàm module (`tasks::move_task`), commit,
    rồi phát sự kiện (`emit_penalties`, `emit_data_changed`).
 6. Kết quả trả về dạng JSON; lỗi trả về dạng `AppError` (xem dưới).
 
 Hai kiểu command:
 
-- **Command trực tiếp**: có struct input riêng, gọi thẳng `CoreService`.
-- **Command điều phối** (macro `dispatched!`): nhận `input: Option<Value>` rồi gọi
-  [`dispatch_json`](../../crates/app/src/commands.rs) với tên dạng `diary.unlock`. Dùng cho nhật ký,
-  ghép máy, sao lưu, AI và `timetable.import*`. `dispatch_json` cũng xử lý được mọi tên lệnh khác;
-  test hợp đồng gọi qua nó.
+- **Command điều phối** (macro `dispatched!`): hầu hết các lệnh. Tên hàm `area_verb` gọi
+  [`dispatch_json`](../../crates/app/src/commands.rs) với tên `area.verb`. Test hợp đồng và các công cụ MCP
+  trùng việc với một lệnh cũng đi qua cùng chỗ này.
+- **Command trực tiếp**: các lệnh cần `AppHandle` hoặc cửa sổ (cập nhật, chạy nền, ghi chú nổi, chọn chỗ lưu file, MCP);
+  có struct input riêng.
 
 ## Lớp Platform
 

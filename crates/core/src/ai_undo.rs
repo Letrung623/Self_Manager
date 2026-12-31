@@ -85,88 +85,86 @@ fn snap_events(events: Vec<timetable::Event>) -> Vec<SnapEvent> {
         .collect()
 }
 
+fn to_json(snapshot: &Snapshot) -> AppResult<String> {
+    serde_json::to_string(snapshot).map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))
+}
+
+fn from_json(json: Option<String>) -> AppResult<Snapshot> {
+    json.and_then(|j| serde_json::from_str(&j).ok()).ok_or_else(not_found)
+}
+
 fn not_found() -> AppError {
     AppError::not_found("Bản hoàn lại này không còn nữa", "undo_not_found")
 }
 
 impl CoreService {
     pub async fn ai_undo_capture(&self, client: &str, action: &str, target: UndoTarget) -> AppResult<String> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let timetable_id = match target {
-            UndoTarget::Timetable(id) | UndoTarget::EventIn(id) => Some(id),
-            UndoTarget::Event(event_id) => {
-                let row: Option<(String,)> =
-                    sqlx::query_as("SELECT timetable_id FROM event WHERE id = ? AND deleted_at IS NULL")
+        self.locked(async |tx| {
+            let timetable_id: Option<String> = match target {
+                UndoTarget::Timetable(id) | UndoTarget::EventIn(id) => Some(id),
+                UndoTarget::Event(event_id) => {
+                    sqlx::query_scalar("SELECT timetable_id FROM event WHERE id = ? AND deleted_at IS NULL")
                         .bind(&event_id)
-                        .fetch_optional(&mut *tx)
-                        .await?;
-                row.map(|r| r.0)
+                        .fetch_optional(&mut **tx)
+                        .await?
+                }
+                UndoTarget::NewTimetable | UndoTarget::Categories => None,
+            };
+            let before = match &timetable_id {
+                Some(id) => timetable::get_timetable(tx, id).await.ok(),
+                None => None,
             }
-            UndoTarget::NewTimetable | UndoTarget::Categories => None,
-        };
-        let before = match &timetable_id {
-            Some(id) => match timetable::get_timetable(&mut tx, id).await {
-                Ok(t) => Some(SnapTimetable { name: t.timetable.name, events: snap_events(t.events) }),
-                Err(_) => None,
-            },
-            None => None,
-        };
-        let categories = timetable::list_categories(&mut tx)
-            .await?
-            .into_iter()
-            .map(|c| SnapCategory { id: c.id, name: c.name, color: c.color })
-            .collect();
-        let active_id = settings::get_active_timetable_id(&mut tx).await?;
-        let timetable_name = before.as_ref().map(|b| b.name.clone());
-        let snapshot = Snapshot {
-            timetable_id: if before.is_some() { timetable_id } else { None },
-            before,
-            categories,
-            active_id,
-        };
-        let now = self.plat.clock.now_ms();
-        let id = self.plat.random.new_uuid_v7(now);
-        let json = serde_json::to_string(&snapshot).map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))?;
-        sqlx::query(
-            "INSERT INTO ai_undo (id, created_at, client, action, timetable_id, timetable_name, snapshot)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&id)
-        .bind(now)
-        .bind(client.chars().take(64).collect::<String>())
-        .bind(action)
-        .bind(&snapshot.timetable_id)
-        .bind(&timetable_name)
-        .bind(json)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(id)
+            .map(|t| SnapTimetable { name: t.timetable.name, events: snap_events(t.events) });
+            let categories = timetable::list_categories(tx)
+                .await?
+                .into_iter()
+                .map(|c| SnapCategory { id: c.id, name: c.name, color: c.color })
+                .collect();
+            let snapshot = Snapshot {
+                timetable_id: timetable_id.filter(|_| before.is_some()),
+                before,
+                categories,
+                active_id: settings::get_active_timetable_id(tx).await?,
+            };
+            let now = self.plat.clock.now_ms();
+            let id = self.plat.random.new_uuid_v7(now);
+            sqlx::query(
+                "INSERT INTO ai_undo (id, created_at, client, action, timetable_id, timetable_name, snapshot)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(&id)
+            .bind(now)
+            .bind(client.chars().take(64).collect::<String>())
+            .bind(action)
+            .bind(&snapshot.timetable_id)
+            .bind(snapshot.before.as_ref().map(|b| &b.name))
+            .bind(to_json(&snapshot)?)
+            .execute(&mut **tx)
+            .await?;
+            Ok(id)
+        })
+        .await
     }
 
     pub async fn ai_undo_set_timetable(&self, id: &str, timetable_id: &str, name: &str) -> AppResult<()> {
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let row: Option<(String,)> = sqlx::query_as("SELECT snapshot FROM ai_undo WHERE id = ?")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        let mut snap: Snapshot = row
-            .and_then(|r| serde_json::from_str(&r.0).ok())
-            .ok_or_else(not_found)?;
-        snap.timetable_id = Some(timetable_id.to_string());
-        snap.before = None;
-        let json = serde_json::to_string(&snap).map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))?;
-        sqlx::query("UPDATE ai_undo SET snapshot = ?, timetable_id = ?, timetable_name = ? WHERE id = ?")
-            .bind(json)
-            .bind(timetable_id)
-            .bind(name)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
-        Ok(())
+        self.locked(async |tx| {
+            let json = sqlx::query_scalar("SELECT snapshot FROM ai_undo WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&mut **tx)
+                .await?;
+            let mut snap = from_json(json)?;
+            snap.timetable_id = Some(timetable_id.to_string());
+            snap.before = None;
+            sqlx::query("UPDATE ai_undo SET snapshot = ?, timetable_id = ?, timetable_name = ? WHERE id = ?")
+                .bind(to_json(&snap)?)
+                .bind(timetable_id)
+                .bind(name)
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+            Ok(())
+        })
+        .await
     }
 
     pub async fn ai_undo_discard(&self, id: &str) -> AppResult<()> {
@@ -199,15 +197,14 @@ impl CoreService {
     }
 
     pub async fn ai_undo_restore(&self, id: &str) -> AppResult<AiUndoResult> {
-        let snap: Snapshot = {
+        let snap = {
             let _guard = self.write_lock.lock().await;
-            let since = self.plat.clock.now_ms() - KEEP_MS;
-            let row: Option<(String,)> = sqlx::query_as("SELECT snapshot FROM ai_undo WHERE id = ? AND created_at > ?")
+            let json = sqlx::query_scalar("SELECT snapshot FROM ai_undo WHERE id = ? AND created_at > ?")
                 .bind(id)
-                .bind(since)
+                .bind(self.plat.clock.now_ms() - KEEP_MS)
                 .fetch_optional(&self.pool)
                 .await?;
-            row.and_then(|r| serde_json::from_str(&r.0).ok()).ok_or_else(not_found)?
+            from_json(json)?
         };
         let mut result = AiUndoResult::default();
 
@@ -234,8 +231,7 @@ impl CoreService {
         match (&snap.timetable_id, &snap.before) {
             (Some(tid), None) => {
                 if self.timetable_get(tid).await.is_ok() {
-                    let active = self.timetable_list().await?.into_iter().find(|t| t.is_active).map(|t| t.id);
-                    if active.as_ref() == Some(tid) {
+                    if self.active_timetable().await?.as_ref() == Some(tid) {
                         self.set_active(snap.active_id.as_deref()).await?;
                     }
                     self.timetable_delete(tid).await?;
@@ -265,14 +261,8 @@ impl CoreService {
                 for b in &before.events {
                     let current = now_events.iter().find(|e| e.id == b.id);
                     let category = b.category_id.as_ref().and_then(|c| cat_ids.get(c)).cloned();
-                    let same = current.is_some_and(|e| {
-                        e.category_id == category
-                            && e.weekday == b.weekday
-                            && e.start == b.start
-                            && e.end == b.end
-                            && e.note == b.note
-                    });
-                    if same {
+                    let wanted = SnapEvent { category_id: category.clone(), ..b.clone() };
+                    if current == Some(&wanted) {
                         continue;
                     }
                     let (Some(category), Some(weekday), Some(start), Some(end)) =
@@ -302,7 +292,7 @@ impl CoreService {
             }
         }
 
-        let current_active = self.timetable_list().await?.into_iter().find(|t| t.is_active).map(|t| t.id);
+        let current_active = self.active_timetable().await?;
         let touched = snap.timetable_id.as_ref();
         let concerns_it = touched.is_some()
             && (current_active.as_ref() == touched || snap.active_id.as_ref() == touched);
@@ -310,36 +300,29 @@ impl CoreService {
             self.set_active(active_target.as_deref()).await?;
         }
 
-        {
-            let _guard = self.write_lock.lock().await;
-            sqlx::query("DELETE FROM ai_undo WHERE id = ?").bind(id).execute(&self.pool).await?;
-        }
+        self.ai_undo_discard(id).await?;
         self.emit_data_changed(&["timetable", "roadmap", "ai_undo"]);
         Ok(result)
     }
-}
 
-impl CoreService {
+    async fn active_timetable(&self) -> AppResult<Option<String>> {
+        Ok(self.timetable_list().await?.into_iter().find(|t| t.is_active).map(|t| t.id))
+    }
+
     async fn set_active(&self, id: Option<&str>) -> AppResult<()> {
-        match id {
-            Some(a) => {
-                let _ = self.timetable_activate(a).await;
-            }
-            None => {
-                let _guard = self.write_lock.lock().await;
-                let mut tx = self.pool.begin().await?;
-                settings::set_active_timetable_id(&mut tx, None, self.plat.clock.now_ms()).await?;
-                tx.commit().await?;
-            }
-        }
+        let Some(id) = id else {
+            let now_ms = self.plat.clock.now_ms();
+            return self.locked(async |tx| settings::set_active_timetable_id(tx, None, now_ms).await).await;
+        };
+        let _ = self.timetable_activate(id).await;
         Ok(())
     }
 }
 
-pub(crate) async fn purge_expired(tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>, now_ms: i64) -> AppResult<u64> {
-    let done = sqlx::query("DELETE FROM ai_undo WHERE created_at <= ?")
+pub(crate) async fn purge_expired(tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>, now_ms: i64) -> AppResult<()> {
+    sqlx::query("DELETE FROM ai_undo WHERE created_at <= ?")
         .bind(now_ms - KEEP_MS)
         .execute(&mut **tx)
         .await?;
-    Ok(done.rows_affected())
+    Ok(())
 }

@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
 import java.util.Calendar
@@ -68,25 +67,21 @@ abstract class MatrixWidget : AppWidgetProvider() {
       }
     }
 
-    private fun load(context: Context): Snapshot? =
+    internal fun load(context: Context): Snapshot? =
       prefs(context).getString(SNAPSHOT, null)?.let { runCatching { Snapshot(JSONObject(it)) }.getOrNull() }
 
     internal fun openApp(context: Context): PendingIntent =
-      PendingIntent.getActivity(
-        context, 0,
-        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
+      PendingIntent.getActivity(context, 0, NoteTarget.intent(context), FIXED)
 
     internal fun fillTitles(views: RemoteViews, lines: IntArray, more: Int, count: Int, titles: List<String>) {
       lines.forEachIndexed { j, id ->
         val text = titles.getOrNull(j)?.let { "○ $it" } ?: if (j == 0 && count == 0) "Không có việc" else ""
         views.setTextViewText(id, text)
-        views.setViewVisibility(id, if (text.isEmpty()) View.GONE else View.VISIBLE)
+        views.show(id, text.isNotEmpty())
       }
       val hidden = count - titles.size
       views.setTextViewText(more, if (hidden > 0) "+$hidden việc" else "")
-      views.setViewVisibility(more, if (hidden > 0) View.VISIBLE else View.GONE)
+      views.show(more, hidden > 0)
     }
 
     internal fun fillFooter(views: RemoteViews, snap: Snapshot?, short: Boolean) {
@@ -98,8 +93,6 @@ abstract class MatrixWidget : AppWidgetProvider() {
       views.setTextViewText(R.id.sessions, if (short) "⏱ ${snap.sessions}/4" else "⏱ ${snap.sessions}/4 phiên")
       views.setTextViewText(R.id.synced, snap.syncLabel(if (short) "↻ " else "Đồng bộ "))
     }
-
-    internal fun snapshot(context: Context) = load(context)
   }
 }
 
@@ -116,7 +109,7 @@ class MatrixWidgetLarge : MatrixWidget() {
   private val more = intArrayOf(R.id.b0_more, R.id.b1_more, R.id.b2_more, R.id.b3_more)
 
   override fun render(context: Context, id: Int): RemoteViews {
-    val snap = snapshot(context)
+    val snap = load(context)
     val views = RemoteViews(context.packageName, R.layout.widget_matrix_large)
     views.setTextViewText(R.id.date, snap?.dateLabel() ?: "")
     STYLES.forEachIndexed { i, style ->
@@ -163,11 +156,11 @@ class MatrixWidgetSmall : MatrixWidget() {
       .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
       .putExtra(EXTRA_STEP, step)
     val code = id * 2 + if (step > 0) 1 else 0
-    return PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    return PendingIntent.getBroadcast(context, code, intent, FIXED)
   }
 
   override fun render(context: Context, id: Int): RemoteViews {
-    val snap = snapshot(context)
+    val snap = load(context)
     val i = board(context, id)
     val style = STYLES[i]
     val (count, titles) = snap?.boards?.get(i) ?: (0 to emptyList())

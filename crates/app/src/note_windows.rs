@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use self_manager_core::db::{get_meta, set_meta};
+use self_manager_core::db::get_meta;
 use self_manager_core::error::{AppError, AppResult, ErrorCode};
 use self_manager_core::pomodoro::TimerStatus;
 use self_manager_core::service::CoreService;
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::{Mutex, Notify};
 
-use crate::background::windows::{enabled, sync_autostart, try_sync_autostart};
+use crate::background::windows::{enabled, swap_meta, sync_autostart, try_sync_autostart};
 
 const LABEL: &str = "note-";
 const META_WINDOWS: &str = "note_windows";
@@ -65,9 +65,7 @@ async fn change(svc: &CoreService, edit: impl FnOnce(&mut Vec<Floating>) + Send)
         return Ok(());
     }
     let text = serde_json::to_string(&new).map_err(|e| AppError::io(e.to_string(), "note_windows"))?;
-    let mut tx = svc.pool.begin().await?;
-    set_meta(&mut tx, META_WINDOWS, &text).await?;
-    tx.commit().await?;
+    swap_meta(svc, META_WINDOWS, &text).await?;
     Ok(())
 }
 
@@ -88,7 +86,7 @@ fn window(app: &AppHandle, id: &str) -> Option<WebviewWindow> {
 }
 
 pub fn any_open(app: &AppHandle) -> bool {
-    app.webview_windows().keys().any(|l| note_of(l).is_some())
+    !all_open(app).is_empty()
 }
 
 fn cannot_open() -> AppError {

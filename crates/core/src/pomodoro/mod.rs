@@ -1,41 +1,37 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::{Sqlite, Transaction};
 use ts_rs::TS;
 
-use crate::db::{self, device_id, make_stamp, next_local_seq, stamp_map, update_stamp_map};
+use crate::db::{self, delete_row, insert_row, is_live, reorder_row, update_row};
 use crate::error::{AppError, AppResult};
-use crate::penalties::{self, Penalty, PenaltyKind};
+use crate::penalties::{self, Penalty, PenaltyKind, PenaltyState};
 use crate::platform::Platform;
-use crate::settings::{self, deserialize_double_option, TimerMode};
-use crate::util::{clean_optional_text, clean_required_text, position_after, positions_for_insert};
+use crate::settings::{self, deserialize_double_option, Settings, TimerMode};
+use crate::util::{clean_optional_text, clean_required_text, position_after};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::FromRow)]
 #[ts(export)]
 pub struct SmallTask {
     pub id: String,
     pub title: String,
     pub repeats_daily: bool,
+    #[sqlx(skip)]
     pub done: bool,
     pub reward: Option<String>,
     pub penalty: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-#[ts(export)]
+#[serde(default, deny_unknown_fields)]
+#[ts(export, optional_fields)]
 pub struct SmallTaskPatch {
-    #[serde(default)]
-    #[ts(optional)]
     pub title: Option<String>,
-    #[serde(default)]
-    #[ts(optional)]
     pub repeats_daily: Option<bool>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    #[ts(optional)]
+    #[serde(deserialize_with = "deserialize_double_option")]
     pub reward: Option<Option<String>>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    #[ts(optional)]
+    #[serde(deserialize_with = "deserialize_double_option")]
     pub penalty: Option<Option<String>>,
 }
 
@@ -51,8 +47,9 @@ pub struct SmallTaskList {
     pub reward_text: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
 #[ts(export)]
 pub enum TimerStatus {
     Idle,
@@ -61,52 +58,14 @@ pub enum TimerStatus {
     Waiting,
 }
 
-impl TimerStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Idle => "idle",
-            Self::Running => "running",
-            Self::Paused => "paused",
-            Self::Waiting => "waiting",
-        }
-    }
-
-    pub fn from_str(s: &str) -> Self {
-        match s {
-            "running" => Self::Running,
-            "paused" => Self::Paused,
-            "waiting" => Self::Waiting,
-            _ => Self::Idle,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
 #[ts(export)]
 pub enum TimerPhase {
     Prep,
     Work,
     Rest,
-}
-
-impl TimerPhase {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Prep => "prep",
-            Self::Work => "work",
-            Self::Rest => "rest",
-        }
-    }
-
-    pub fn from_str(s: &str) -> Option<Self> {
-        match s {
-            "prep" => Some(Self::Prep),
-            "work" => Some(Self::Work),
-            "rest" => Some(Self::Rest),
-            _ => None,
-        }
-    }
 }
 
 /// What the user picked to run. Not stored: a prep phase means Prep, anything else, idle included, Focus.
@@ -133,123 +92,76 @@ pub struct Timer {
     pub alarm_ready: bool,
 }
 
-type SmallTaskRow = (
-    String,
-    String,
-    String,
-    i64,
-    Option<String>,
-    Option<String>,
-    i64,
-    String,
-    Option<String>,
-    String,
-);
-
-async fn is_done_on_or_by(
-    tx: &mut Transaction<'_, Sqlite>,
-    small_task_id: &str,
-    repeats_daily: bool,
-    date_str: &str,
-) -> AppResult<bool> {
-    let row: Option<(String,)> = if repeats_daily {
-        sqlx::query_as(
-            "SELECT id FROM daily_completion
-             WHERE small_task_id = ? AND date = ? AND deleted_at IS NULL LIMIT 1",
-        )
-        .bind(small_task_id)
-        .bind(date_str)
-        .fetch_optional(&mut **tx)
-        .await?
-    } else {
-        sqlx::query_as(
-            "SELECT id FROM daily_completion
-             WHERE small_task_id = ? AND date <= ? AND deleted_at IS NULL LIMIT 1",
-        )
-        .bind(small_task_id)
-        .bind(date_str)
-        .fetch_optional(&mut **tx)
-        .await?
-    };
-    Ok(row.is_some())
+#[derive(sqlx::FromRow)]
+struct SmallTaskRow {
+    #[sqlx(flatten)]
+    task: SmallTask,
+    position: String,
+    penalty_rev: i64,
 }
 
-async fn is_visible_today(
-    tx: &mut Transaction<'_, Sqlite>,
-    small_task_id: &str,
-    repeats_daily: bool,
-    today_str: &str,
-) -> AppResult<bool> {
-    if repeats_daily {
-        return Ok(true);
-    }
-    let done_before: Option<(String,)> = sqlx::query_as(
-        "SELECT id FROM daily_completion
-         WHERE small_task_id = ? AND date < ? AND deleted_at IS NULL LIMIT 1",
+fn small_task_not_found() -> AppError {
+    AppError::not_found("Không tìm thấy việc nhỏ này", "small_task_not_found")
+}
+
+/// A daily task must be done on that very day, any other task on that day or before.
+async fn is_done_on_or_by(tx: &mut Transaction<'_, Sqlite>, task: &SmallTask, date_str: &str) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM daily_completion
+         WHERE small_task_id = ?1 AND deleted_at IS NULL AND (date = ?2 OR (NOT ?3 AND date < ?2)))",
     )
-    .bind(small_task_id)
-    .bind(today_str)
-    .fetch_optional(&mut **tx)
+    .bind(&task.id)
+    .bind(date_str)
+    .bind(task.repeats_daily)
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+/// The list as shown on `date_str`: a task that does not repeat is gone the day after it was done.
+async fn small_tasks_on(tx: &mut Transaction<'_, Sqlite>, date_str: &str) -> AppResult<Vec<SmallTaskRow>> {
+    let mut rows: Vec<SmallTaskRow> = sqlx::query_as(
+        "SELECT * FROM small_task
+         WHERE deleted_at IS NULL
+           AND (repeats_daily OR NOT EXISTS (
+                SELECT 1 FROM daily_completion c
+                WHERE c.small_task_id = small_task.id AND c.date < ? AND c.deleted_at IS NULL))
+         ORDER BY position ASC, id ASC",
+    )
+    .bind(date_str)
+    .fetch_all(&mut **tx)
     .await?;
-    Ok(done_before.is_none())
+    for row in &mut rows {
+        row.task.done = is_done_on_or_by(tx, &row.task, date_str).await?;
+    }
+    Ok(rows)
+}
+
+async fn load_small_task(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<SmallTaskRow> {
+    sqlx::query_as("SELECT * FROM small_task WHERE id = ? AND deleted_at IS NULL")
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(small_task_not_found)
 }
 
 pub async fn list_small_tasks(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
 ) -> AppResult<SmallTaskList> {
-    let today_str = plat.clock.today_str();
-    let rows: Vec<SmallTaskRow> = sqlx::query_as(
-        "SELECT id, title, position, repeats_daily, reward, penalty, penalty_rev, created_on, deleted_on, versions
-         FROM small_task
-         WHERE deleted_at IS NULL
-         ORDER BY position ASC, id ASC",
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-
-    let mut items = Vec::new();
-    let mut done_count = 0_i64;
-    let mut current_id = None;
-
-    for r in rows {
-        let repeats = r.3 != 0;
-        if !is_visible_today(tx, &r.0, repeats, &today_str).await? {
-            continue;
-        }
-        let done = is_done_on_or_by(tx, &r.0, repeats, &today_str).await?;
-        if done {
-            done_count += 1;
-        } else if current_id.is_none() {
-            current_id = Some(r.0.clone());
-        }
-        items.push(SmallTask {
-            id: r.0,
-            title: r.1,
-            repeats_daily: repeats,
-            done,
-            reward: r.4,
-            penalty: r.5,
-        });
-    }
-
-    let (undo_count,): (i64,) =
-        sqlx::query_as("SELECT count(*) FROM tick_undo WHERE date = ?")
-            .bind(&today_str)
-            .fetch_one(&mut **tx)
-            .await?;
-
-    let s = settings::load_settings(tx).await?;
-    let total = items.len() as i64;
-
+    let date = plat.clock.today_str();
+    let items: Vec<SmallTask> = small_tasks_on(tx, &date).await?.into_iter().map(|r| r.task).collect();
+    let can_undo = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tick_undo WHERE date = ?)")
+        .bind(&date)
+        .fetch_one(&mut **tx)
+        .await?;
     Ok(SmallTaskList {
-        date: today_str,
+        date,
+        total: items.len() as i64,
+        done: items.iter().filter(|t| t.done).count() as i64,
+        current_id: items.iter().find(|t| !t.done).map(|t| t.id.clone()),
         items,
-        total,
-        done: done_count,
-        current_id,
-        can_undo: undo_count > 0,
-        reward_text: s.default_reward_pomodoro,
+        can_undo,
+        reward_text: settings::load_settings(tx).await?.default_reward_pomodoro,
     })
 }
 
@@ -260,45 +172,20 @@ pub async fn create_small_task(
 ) -> AppResult<SmallTaskList> {
     let cleaned = clean_required_text(title, 200, "title")?;
     let now_ms = plat.clock.now_ms();
-    let today_str = plat.clock.today_str();
     let id = plat.random.new_uuid_v7(now_ms);
-    let dev_id = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
-
-    let last_pos: Option<(String,)> = sqlx::query_as(
+    let last_pos: Option<String> = sqlx::query_scalar(
         "SELECT position FROM small_task WHERE deleted_at IS NULL ORDER BY position DESC, id DESC LIMIT 1",
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let pos = position_after(last_pos.as_ref().map(|r| r.0.as_str()));
-    let versions = stamp_map(
-        &[
-            "title",
-            "position",
-            "repeats_daily",
-            "penalty_rev",
-            "created_on",
-        ],
-        &stamp,
-    );
-
-    sqlx::query(
-        "INSERT INTO small_task (id, created_at, updated_at, updated_by, deleted_at, versions, local_seq, title, position, repeats_daily, reward, penalty, penalty_rev, created_on, deleted_on)
-         VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, 0, NULL, NULL, 1, ?, NULL)",
-    )
-    .bind(&id)
-    .bind(now_ms)
-    .bind(now_ms)
-    .bind(&dev_id)
-    .bind(&versions)
-    .bind(seq)
-    .bind(&cleaned)
-    .bind(&pos)
-    .bind(&today_str)
-    .execute(&mut **tx)
-    .await?;
-
+    let cells = [
+        ("title", json!(cleaned)),
+        ("position", json!(position_after(last_pos.as_deref()))),
+        ("repeats_daily", json!(false)),
+        ("penalty_rev", json!(1)),
+        ("created_on", json!(plat.clock.today_str())),
+    ];
+    insert_row(tx, "small_task", &id, now_ms, &cells).await?;
     list_small_tasks(tx, plat).await
 }
 
@@ -308,69 +195,25 @@ pub async fn update_small_task(
     patch: SmallTaskPatch,
     plat: &Platform,
 ) -> AppResult<SmallTaskList> {
-    let row: Option<SmallTaskRow> = sqlx::query_as(
-        "SELECT id, title, position, repeats_daily, reward, penalty, penalty_rev, created_on, deleted_on, versions
-         FROM small_task WHERE id = ? AND deleted_at IS NULL",
-    )
-    .bind(id)
-    .fetch_optional(&mut **tx)
-    .await?;
-
-    let row = row.ok_or_else(|| {
-        AppError::not_found("Không tìm thấy việc nhỏ này", "small_task_not_found")
-    })?;
-
-    let now_ms = plat.clock.now_ms();
-    let mut title = row.1;
-    let mut repeats = row.3;
-    let mut reward = row.4;
-    let mut penalty = row.5;
-    let mut penalty_rev = row.6;
-    let mut changed: Vec<&str> = Vec::new();
-
-    if let Some(t) = patch.title {
-        title = clean_required_text(&t, 200, "title")?;
-        changed.push("title");
+    let row = load_small_task(tx, id).await?;
+    let mut cells = Vec::new();
+    if let Some(title) = patch.title {
+        cells.push(("title", json!(clean_required_text(&title, 200, "title")?)));
     }
-    if let Some(r) = patch.repeats_daily {
-        repeats = if r { 1 } else { 0 };
-        changed.push("repeats_daily");
+    if let Some(repeats) = patch.repeats_daily {
+        cells.push(("repeats_daily", json!(repeats)));
     }
-    if let Some(rw) = patch.reward {
-        reward = clean_optional_text(rw, 300, "reward")?;
-        changed.push("reward");
+    if let Some(reward) = patch.reward {
+        cells.push(("reward", json!(clean_optional_text(reward, 300, "reward")?)));
     }
-    if let Some(pn) = patch.penalty {
-        let cleaned = clean_optional_text(pn, 300, "penalty")?;
-        if cleaned != penalty {
-            penalty_rev += 1;
-            changed.push("penalty_rev");
+    if let Some(penalty) = patch.penalty {
+        let penalty = clean_optional_text(penalty, 300, "penalty")?;
+        if penalty != row.task.penalty {
+            cells.push(("penalty_rev", json!(row.penalty_rev + 1)));
         }
-        penalty = cleaned;
-        changed.push("penalty");
+        cells.push(("penalty", json!(penalty)));
     }
-
-    let dev_id = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
-    let new_versions = update_stamp_map(&row.9, &changed, &stamp);
-
-    sqlx::query(
-        "UPDATE small_task SET title = ?, repeats_daily = ?, reward = ?, penalty = ?, penalty_rev = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
-    )
-    .bind(&title)
-    .bind(repeats)
-    .bind(&reward)
-    .bind(&penalty)
-    .bind(penalty_rev)
-    .bind(now_ms)
-    .bind(&dev_id)
-    .bind(&new_versions)
-    .bind(seq)
-    .bind(id)
-    .execute(&mut **tx)
-    .await?;
-
+    update_row(tx, "small_task", id, plat.clock.now_ms(), &cells).await?;
     list_small_tasks(tx, plat).await
 }
 
@@ -382,88 +225,37 @@ async fn apply_done_state(
     now_ms: i64,
 ) -> AppResult<()> {
     let cid = format!("{small_task_id}:{date_str}");
-    let existing: Option<(Option<i64>, String)> =
-        sqlx::query_as("SELECT deleted_at, versions FROM daily_completion WHERE id = ?")
-            .bind(&cid)
-            .fetch_optional(&mut **tx)
-            .await?;
-
-    let dev_id = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
-
-    if done {
-        match existing {
-            Some((_, versions)) => {
-                let new_versions = update_stamp_map(&versions, &["deleted_at", "done_at"], &stamp);
-                sqlx::query(
-                    "UPDATE daily_completion SET deleted_at = NULL, done_at = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
-                )
-                .bind(now_ms)
-                .bind(now_ms)
-                .bind(&dev_id)
-                .bind(&new_versions)
-                .bind(seq)
-                .bind(&cid)
-                .execute(&mut **tx)
-                .await?;
-            }
-            None => {
-                let versions = stamp_map(&["small_task_id", "date", "done_at", "deleted_at"], &stamp);
-                sqlx::query(
-                    "INSERT INTO daily_completion (id, created_at, updated_at, updated_by, deleted_at, versions, local_seq, small_task_id, date, done_at)
-                     VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)",
-                )
-                .bind(&cid)
-                .bind(now_ms)
-                .bind(now_ms)
-                .bind(&dev_id)
-                .bind(&versions)
-                .bind(seq)
-                .bind(small_task_id)
-                .bind(date_str)
-                .bind(now_ms)
-                .execute(&mut **tx)
-                .await?;
-            }
-        }
-    } else if let Some((_, versions)) = existing {
-        let new_versions = update_stamp_map(&versions, &["deleted_at"], &stamp);
-        sqlx::query(
-            "UPDATE daily_completion SET deleted_at = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
-        )
-        .bind(now_ms)
-        .bind(now_ms)
-        .bind(&dev_id)
-        .bind(&new_versions)
-        .bind(seq)
+    let table = "daily_completion";
+    let existing: Option<String> = sqlx::query_scalar("SELECT id FROM daily_completion WHERE id = ?")
         .bind(&cid)
-        .execute(&mut **tx)
-        .await?;
-    } else {
-        let prev: Option<(String, String)> = sqlx::query_as(
-            "SELECT id, versions FROM daily_completion WHERE small_task_id = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1",
-        )
-        .bind(small_task_id)
         .fetch_optional(&mut **tx)
         .await?;
-        if let Some((pid, pvers)) = prev {
-            let new_versions = update_stamp_map(&pvers, &["deleted_at"], &stamp);
-            sqlx::query(
-                "UPDATE daily_completion SET deleted_at = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
-            )
-            .bind(now_ms)
-            .bind(now_ms)
-            .bind(&dev_id)
-            .bind(&new_versions)
-            .bind(seq)
-            .bind(&pid)
-            .execute(&mut **tx)
-            .await?;
+
+    if done {
+        let mut cells = vec![("deleted_at", json!(null)), ("done_at", json!(now_ms))];
+        if existing.is_some() {
+            return update_row(tx, table, &cid, now_ms, &cells).await;
         }
+        cells.push(("small_task_id", json!(small_task_id)));
+        cells.push(("date", json!(date_str)));
+        return insert_row(tx, table, &cid, now_ms, &cells).await;
     }
 
-    Ok(())
+    let undone = match existing {
+        Some(id) => Some(id),
+        None => {
+            sqlx::query_scalar(
+                "SELECT id FROM daily_completion WHERE small_task_id = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1",
+            )
+            .bind(small_task_id)
+            .fetch_optional(&mut **tx)
+            .await?
+        }
+    };
+    match undone {
+        Some(id) => delete_row(tx, table, &id, now_ms).await,
+        None => Ok(()),
+    }
 }
 
 pub async fn set_done(
@@ -472,26 +264,17 @@ pub async fn set_done(
     done: bool,
     plat: &Platform,
 ) -> AppResult<SmallTaskList> {
-    let row: Option<(i64,)> =
-        sqlx::query_as("SELECT repeats_daily FROM small_task WHERE id = ? AND deleted_at IS NULL")
-            .bind(id)
-            .fetch_optional(&mut **tx)
-            .await?;
-    let (repeats_int,) = row.ok_or_else(|| {
-        AppError::not_found("Không tìm thấy việc nhỏ này", "small_task_not_found")
-    })?;
-    let repeats = repeats_int != 0;
+    let task = load_small_task(tx, id).await?.task;
     let today_str = plat.clock.today_str();
-    let was_done = is_done_on_or_by(tx, id, repeats, &today_str).await?;
-    let now_ms = plat.clock.now_ms();
+    let was_done = is_done_on_or_by(tx, &task, &today_str).await?;
 
-    apply_done_state(tx, id, &today_str, done, now_ms).await?;
+    apply_done_state(tx, id, &today_str, done, plat.clock.now_ms()).await?;
 
     if was_done != done {
         sqlx::query("INSERT INTO tick_undo (small_task_id, date, was_done) VALUES (?, ?, ?)")
             .bind(id)
             .bind(&today_str)
-            .bind(if was_done { 1 } else { 0 })
+            .bind(was_done)
             .execute(&mut **tx)
             .await?;
     }
@@ -504,28 +287,22 @@ pub async fn undo_last_tick(
     plat: &Platform,
 ) -> AppResult<SmallTaskList> {
     let today_str = plat.clock.today_str();
-    let row: Option<(i64, String, i64)> = sqlx::query_as(
+    let (seq, task_id, was_done): (i64, String, bool) = sqlx::query_as(
         "SELECT seq, small_task_id, was_done FROM tick_undo WHERE date = ? ORDER BY seq DESC LIMIT 1",
     )
     .bind(&today_str)
     .fetch_optional(&mut **tx)
-    .await?;
-
-    let Some((seq, task_id, was_done)) = row else {
-        return Err(AppError::conflict(
-            "Không còn thao tác tick nào trong hôm nay để hoàn tác",
-            "nothing_to_undo",
-        ));
-    };
+    .await?
+    .ok_or_else(|| {
+        AppError::conflict("Không còn thao tác tick nào trong hôm nay để hoàn tác", "nothing_to_undo")
+    })?;
 
     sqlx::query("DELETE FROM tick_undo WHERE seq = ?")
         .bind(seq)
         .execute(&mut **tx)
         .await?;
 
-    let now_ms = plat.clock.now_ms();
-    apply_done_state(tx, &task_id, &today_str, was_done != 0, now_ms).await?;
-
+    apply_done_state(tx, &task_id, &today_str, was_done, plat.clock.now_ms()).await?;
     list_small_tasks(tx, plat).await
 }
 
@@ -535,59 +312,14 @@ pub async fn reorder_small_task(
     after_id: Option<&str>,
     plat: &Platform,
 ) -> AppResult<SmallTaskList> {
-    let today_str = plat.clock.today_str();
-    let all_rows: Vec<(String, String, i64, String)> = sqlx::query_as(
-        "SELECT id, position, repeats_daily, versions FROM small_task WHERE deleted_at IS NULL ORDER BY position ASC, id ASC",
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-
-    let mut visible: Vec<(String, String, String)> = Vec::new();
-    for (tid, pos, rep, vers) in all_rows {
-        if is_visible_today(tx, &tid, rep != 0, &today_str).await? {
-            visible.push((tid, pos, vers));
-        }
-    }
-
-    let current_idx = visible.iter().position(|(tid, _, _)| tid == id);
-    let Some(idx) = current_idx else {
-        return Err(AppError::not_found(
-            "Không tìm thấy việc nhỏ này",
-            "small_task_not_found",
-        ));
-    };
-    let moved = visible.remove(idx);
-    let at = match after_id {
-        None => 0,
-        Some(aid) => {
-            visible.iter().position(|(tid, _, _)| tid == aid).ok_or_else(|| {
-                AppError::not_found("Không tìm thấy vị trí đích", "after_small_task_not_found")
-            })? + 1
-        }
-    };
-    let others: Vec<&str> = visible.iter().map(|(_, pos, _)| pos.as_str()).collect();
-    let placed = positions_for_insert(&others, at);
-    visible.insert(at, moved);
-
-    let now_ms = plat.clock.now_ms();
-    let dev_id = device_id(tx).await?;
-    for (i, pos) in placed {
-        let (task_id, _, versions) = &visible[i];
-        let seq = next_local_seq(tx).await?;
-        let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
-        sqlx::query(
-            "UPDATE small_task SET position = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
-        )
-        .bind(pos)
-        .bind(now_ms)
-        .bind(&dev_id)
-        .bind(update_stamp_map(versions, &["position"], &stamp))
-        .bind(seq)
-        .bind(task_id)
-        .execute(&mut **tx)
-        .await?;
-    }
-
+    let mut others: Vec<(String, String)> = small_tasks_on(tx, &plat.clock.today_str())
+        .await?
+        .into_iter()
+        .map(|r| (r.task.id, r.position))
+        .collect();
+    let at = others.iter().position(|(other, _)| other == id).ok_or_else(small_task_not_found)?;
+    others.remove(at);
+    reorder_row(tx, "small_task", id, after_id, &others, plat.clock.now_ms()).await?;
     list_small_tasks(tx, plat).await
 }
 
@@ -596,245 +328,210 @@ pub async fn delete_small_task(
     id: &str,
     plat: &Platform,
 ) -> AppResult<SmallTaskList> {
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT versions FROM small_task WHERE id = ? AND deleted_at IS NULL")
-            .bind(id)
-            .fetch_optional(&mut **tx)
-            .await?;
-
-    let (versions,) = row.ok_or_else(|| {
-        AppError::not_found("Không tìm thấy việc nhỏ này", "small_task_not_found")
-    })?;
-
+    if !is_live(tx, "small_task", id).await? {
+        return Err(small_task_not_found());
+    }
     let now_ms = plat.clock.now_ms();
-    let today_str = plat.clock.today_str();
-    let dev_id = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
-    let new_versions = update_stamp_map(&versions, &["deleted_at", "deleted_on"], &stamp);
-
-    sqlx::query(
-        "UPDATE small_task SET deleted_at = ?, deleted_on = ?, updated_at = ?, updated_by = ?, versions = ?, local_seq = ? WHERE id = ?",
-    )
-    .bind(now_ms)
-    .bind(&today_str)
-    .bind(now_ms)
-    .bind(&dev_id)
-    .bind(&new_versions)
-    .bind(seq)
-    .bind(id)
-    .execute(&mut **tx)
-    .await?;
-
+    let cells = [("deleted_at", json!(now_ms)), ("deleted_on", json!(plat.clock.today_str()))];
+    update_row(tx, "small_task", id, now_ms, &cells).await?;
     list_small_tasks(tx, plat).await
+}
+
+async fn open_rows_at_end_of(tx: &mut Transaction<'_, Sqlite>, date: &str) -> AppResult<Vec<SmallTaskRow>> {
+    let rows: Vec<SmallTaskRow> = sqlx::query_as(
+        "SELECT * FROM small_task WHERE created_on <= ?1 AND (deleted_on IS NULL OR deleted_on > ?1)",
+    )
+    .bind(date)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut open = Vec::new();
+    for row in rows {
+        if !is_done_on_or_by(tx, &row.task, date).await? {
+            open.push(row);
+        }
+    }
+    Ok(open)
 }
 
 pub async fn open_small_tasks_at_end_of(
     tx: &mut Transaction<'_, Sqlite>,
     date: &str,
 ) -> AppResult<Vec<String>> {
-    let rows: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT id, repeats_daily FROM small_task
-         WHERE created_on <= ? AND (deleted_on IS NULL OR deleted_on > ?)",
-    )
-    .bind(date)
-    .bind(date)
-    .fetch_all(&mut **tx)
-    .await?;
-    let mut open = Vec::new();
-    for (id, repeats) in rows {
-        if !is_done_on_or_by(tx, &id, repeats != 0, date).await? {
-            open.push(id);
-        }
-    }
-    Ok(open)
+    Ok(open_rows_at_end_of(tx, date).await?.into_iter().map(|r| r.task.id).collect())
 }
 
 pub async fn close_missed_days(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
 ) -> AppResult<(bool, Vec<Penalty>)> {
-    let today = plat.clock.today();
-    let today_str = plat.clock.today_str();
-    let last_closed_str = db::get_meta(tx, "last_closed_date")
+    let yesterday = plat.clock.today() - chrono::Duration::days(1);
+    let last_closed = db::get_meta(tx, "last_closed_date")
         .await?
-        .unwrap_or_else(|| (today - chrono::Duration::days(1)).format("%Y-%m-%d").to_string());
-
-    let last_closed = NaiveDate::parse_from_str(&last_closed_str, "%Y-%m-%d")
-        .unwrap_or_else(|_| today - chrono::Duration::days(1));
-
-    if last_closed >= today - chrono::Duration::days(1) {
+        .and_then(|date| NaiveDate::parse_from_str(&date, "%Y-%m-%d").ok())
+        .unwrap_or(yesterday);
+    if last_closed >= yesterday {
         return Ok((false, Vec::new()));
     }
 
     sqlx::query("DELETE FROM tick_undo WHERE date < ?")
-        .bind(&today_str)
+        .bind(plat.clock.today_str())
         .execute(&mut **tx)
         .await?;
 
-    let s = settings::load_settings(tx).await?;
-    let small_tasks: Vec<(String, String, i64, Option<String>, i64, String, Option<String>)> =
-        sqlx::query_as(
-            "SELECT id, title, repeats_daily, penalty, penalty_rev, created_on, deleted_on FROM small_task",
-        )
-        .fetch_all(&mut **tx)
-        .await?;
-
-    let mut created_penalties = Vec::new();
-    let mut day = last_closed + chrono::Duration::days(1);
-    let end_day = today - chrono::Duration::days(1);
-
-    while day <= end_day {
-        let d_str = day.format("%Y-%m-%d").to_string();
-        let next_midnight_ms = plat.clock.midnight_ms(day + chrono::Duration::days(1));
-        let mut open_tasks: Vec<&(String, String, i64, Option<String>, i64, String, Option<String>)> =
-            Vec::new();
-
-        for st in &small_tasks {
-            if st.5.as_str() > d_str.as_str() {
-                continue;
-            }
-            if let Some(ref del_on) = st.6 {
-                if del_on.as_str() <= d_str.as_str() {
-                    continue;
-                }
-            }
-            let done = is_done_on_or_by(tx, &st.0, st.2 != 0, &d_str).await?;
-            if !done {
-                open_tasks.push(st);
-            }
-        }
-
-        if !open_tasks.is_empty() {
-            if let Some(ref def_text) = s.default_penalty_pomodoro {
-                if !def_text.trim().is_empty() {
-                    let pid = format!("pomodoro_default:{d_str}");
-                    let source_title = format!(
-                        "chưa xong danh sách Pomodoro ngày {}/{}",
-                        day.format("%d"),
-                        day.format("%m")
-                    );
-                    if let Some(p) = penalties::insert_if_absent(
-                        tx,
-                        &pid,
-                        PenaltyKind::PomodoroDefault,
-                        None,
-                        None,
-                        &source_title,
-                        def_text,
-                        None,
-                        Some(&d_str),
-                        next_midnight_ms,
-                    )
-                    .await?
-                    {
-                        created_penalties.push(p);
-                    }
-                }
-            }
-
-            for st in open_tasks {
-                if let Some(ref own_text) = st.3 {
-                    if !own_text.trim().is_empty() {
-                        let pid = format!("small_task_own:{}:{}", st.0, st.4);
-                        if let Some(p) = penalties::insert_if_absent(
-                            tx,
-                            &pid,
-                            PenaltyKind::SmallTaskOwn,
-                            None,
-                            Some(&st.0),
-                            &st.1,
-                            own_text,
-                            None,
-                            Some(&d_str),
-                            next_midnight_ms,
-                        )
-                        .await?
-                        {
-                            created_penalties.push(p);
-                        }
-                    }
-                }
-            }
-        }
-
-        db::set_meta(tx, "last_closed_date", &d_str).await?;
+    let default_penalty = settings::load_settings(tx).await?.default_penalty_pomodoro.unwrap_or_default();
+    let mut created = Vec::new();
+    let mut day = last_closed;
+    while day < yesterday {
         day += chrono::Duration::days(1);
+        let date = day.format("%Y-%m-%d").to_string();
+        let penalty = |id: String, kind, source_id, source_title, text| Penalty {
+            id,
+            kind,
+            source_id,
+            source_title,
+            text,
+            due_at: None,
+            for_date: Some(date.clone()),
+            state: PenaltyState::Pending,
+            created_at: plat.clock.midnight_ms(day + chrono::Duration::days(1)),
+        };
+        let open = open_rows_at_end_of(tx, &date).await?;
+        if !open.is_empty() {
+            let default = penalty(
+                format!("pomodoro_default:{date}"),
+                PenaltyKind::PomodoroDefault,
+                None,
+                format!("chưa xong danh sách Pomodoro ngày {}", day.format("%d/%m")),
+                default_penalty.clone(),
+            );
+            created.extend(penalties::insert_if_absent(tx, default).await?);
+        }
+        for SmallTaskRow { task, penalty_rev, .. } in open {
+            let own = penalty(
+                format!("small_task_own:{}:{penalty_rev}", task.id),
+                PenaltyKind::SmallTaskOwn,
+                Some(task.id),
+                task.title,
+                task.penalty.unwrap_or_default(),
+            );
+            created.extend(penalties::insert_if_absent(tx, own).await?);
+        }
+        db::set_meta(tx, "last_closed_date", &date).await?;
+    }
+    Ok((true, created))
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct TimerRow {
+    run_id: Option<String>,
+    status: TimerStatus,
+    phase: Option<TimerPhase>,
+    cycle: i64,
+    mode: TimerMode,
+    phase_total_ms: i64,
+    phase_ends_at: Option<i64>,
+    remaining_ms: i64,
+    day: Option<String>,
+}
+
+impl TimerRow {
+    async fn load(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Self> {
+        Ok(sqlx::query_as("SELECT * FROM timer_state WHERE id = 1").fetch_one(&mut **tx).await?)
     }
 
-    Ok((true, created_penalties))
-}
-
-type TimerDbRow = (
-    Option<String>,
-    String,
-    Option<String>,
-    i64,
-    String,
-    i64,
-    Option<i64>,
-    i64,
-    Option<String>,
-);
-
-async fn load_timer_row(tx: &mut Transaction<'_, Sqlite>) -> AppResult<TimerDbRow> {
-    let row: TimerDbRow = sqlx::query_as(
-        "SELECT run_id, status, phase, cycle, mode, phase_total_ms, phase_ends_at, remaining_ms, day
-         FROM timer_state WHERE id = 1",
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    Ok(row)
-}
-
-async fn save_timer_row(tx: &mut Transaction<'_, Sqlite>, row: &TimerDbRow) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE timer_state SET run_id = ?, status = ?, phase = ?, cycle = ?, mode = ?, phase_total_ms = ?, phase_ends_at = ?, remaining_ms = ?, day = ? WHERE id = 1",
-    )
-    .bind(&row.0)
-    .bind(&row.1)
-    .bind(&row.2)
-    .bind(row.3)
-    .bind(&row.4)
-    .bind(row.5)
-    .bind(row.6)
-    .bind(row.7)
-    .bind(&row.8)
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
-async fn today_counters(tx: &mut Transaction<'_, Sqlite>, today_str: &str) -> AppResult<(i64, i64)> {
-    let row: (i64, i64) = sqlx::query_as(
-        "SELECT count(*), COALESCE(sum(minutes), 0) FROM focus_session WHERE deleted_at IS NULL AND date = ?",
-    )
-    .bind(today_str)
-    .fetch_one(&mut **tx)
-    .await?;
-    Ok(row)
-}
-
-async fn current_open_small_task(
-    tx: &mut Transaction<'_, Sqlite>,
-    today_str: &str,
-) -> AppResult<Option<(String, String)>> {
-    let rows: Vec<(String, String, i64)> = sqlx::query_as(
-        "SELECT id, title, repeats_daily FROM small_task WHERE deleted_at IS NULL ORDER BY position ASC, id ASC",
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-
-    for (id, title, rep) in rows {
-        let repeats = rep != 0;
-        if !is_visible_today(tx, &id, repeats, today_str).await? {
-            continue;
-        }
-        if !is_done_on_or_by(tx, &id, repeats, today_str).await? {
-            return Ok(Some((id, title)));
-        }
+    async fn save(&self, tx: &mut Transaction<'_, Sqlite>) -> AppResult<()> {
+        sqlx::query(
+            "UPDATE timer_state SET run_id = ?, status = ?, phase = ?, cycle = ?, mode = ?, phase_total_ms = ?, phase_ends_at = ?, remaining_ms = ?, day = ? WHERE id = 1",
+        )
+        .bind(&self.run_id)
+        .bind(self.status)
+        .bind(self.phase)
+        .bind(self.cycle)
+        .bind(self.mode)
+        .bind(self.phase_total_ms)
+        .bind(self.phase_ends_at)
+        .bind(self.remaining_ms)
+        .bind(&self.day)
+        .execute(&mut **tx)
+        .await?;
+        Ok(())
     }
-    Ok(None)
+
+    fn make_idle(&mut self) {
+        self.run_id = None;
+        self.status = TimerStatus::Idle;
+        self.phase = None;
+        self.cycle = 1;
+        self.phase_total_ms = 0;
+        self.phase_ends_at = None;
+        self.remaining_ms = 0;
+    }
+
+    /// `start_ms` is when the phase starts to count down; `None` when it waits for the user.
+    fn enter(&mut self, phase: TimerPhase, s: &Settings, start_ms: Option<i64>) {
+        let total_ms = phase_ms(phase, s);
+        self.phase = Some(phase);
+        self.phase_total_ms = total_ms;
+        self.phase_ends_at = start_ms.map(|start| start + total_ms);
+        self.remaining_ms = total_ms;
+    }
+
+    async fn into_timer(
+        self,
+        tx: &mut Transaction<'_, Sqlite>,
+        now_ms: i64,
+        plat: &Platform,
+    ) -> AppResult<Timer> {
+        let (sessions_today, focus_minutes_today) = sqlx::query_as(
+            "SELECT count(*), COALESCE(sum(minutes), 0) FROM focus_session WHERE deleted_at IS NULL AND date = ?",
+        )
+        .bind(plat.clock.today_str())
+        .fetch_one(&mut **tx)
+        .await?;
+        let running = self.status == TimerStatus::Running;
+        let phase_ends_at = self.phase_ends_at.filter(|_| running);
+        let remaining_ms = if running {
+            phase_ends_at.map_or(0, |end| end - now_ms)
+        } else {
+            self.remaining_ms
+        };
+        Ok(Timer {
+            status: self.status,
+            phase: self.phase,
+            mode: self.mode,
+            cycle: self.cycle,
+            phase_total_ms: self.phase_total_ms.max(0),
+            remaining_ms: remaining_ms.max(0),
+            phase_ends_at,
+            sessions_today,
+            focus_minutes_today,
+            alarm_ready: plat.alarm.is_ready(),
+        })
+    }
+}
+
+fn phase_ms(phase: TimerPhase, s: &Settings) -> i64 {
+    let minutes = match phase {
+        TimerPhase::Prep => s.prep_minutes,
+        TimerPhase::Work => s.work_minutes,
+        TimerPhase::Rest => s.rest_minutes,
+    };
+    minutes * 60_000
+}
+
+/// A phase that has not started yet takes the lengths the user just set.
+pub(crate) async fn apply_new_lengths(tx: &mut Transaction<'_, Sqlite>, s: &Settings) -> AppResult<()> {
+    let mut row = TimerRow::load(tx).await?;
+    let untouched = row.status == TimerStatus::Paused && row.phase_total_ms == row.remaining_ms;
+    let Some(phase) = row.phase.filter(|_| untouched || row.status == TimerStatus::Waiting) else {
+        return Ok(());
+    };
+    if phase == TimerPhase::Prep && s.prep_minutes == 0 {
+        row.make_idle();
+    } else {
+        row.enter(phase, s, None);
+    }
+    row.save(tx).await
 }
 
 async fn record_focus_session(
@@ -846,133 +543,47 @@ async fn record_focus_session(
     plat: &Platform,
 ) -> AppResult<()> {
     let id = format!("{run_id}:{cycle}");
-    let existing: Option<(String,)> =
-        sqlx::query_as("SELECT id FROM focus_session WHERE id = ?")
-            .bind(&id)
-            .fetch_optional(&mut **tx)
-            .await?;
+    let existing: Option<String> = sqlx::query_scalar("SELECT id FROM focus_session WHERE id = ?")
+        .bind(&id)
+        .fetch_optional(&mut **tx)
+        .await?;
     if existing.is_some() {
         return Ok(());
     }
 
     let date_str = plat.clock.date_str_of_ms(ended_at_ms);
-    let current = current_open_small_task(tx, &date_str).await?;
-    let (st_id, st_title) = match current {
-        Some((i, t)) => (Some(i), Some(t)),
-        None => (None, None),
-    };
-
-    let dev_id = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, ended_at_ms, seq, &dev_id).await?;
-    let versions = stamp_map(
-        &[
-            "ended_at",
-            "date",
-            "minutes",
-            "small_task_id",
-            "small_task_title",
-        ],
-        &stamp,
-    );
-
-    sqlx::query(
-        "INSERT INTO focus_session (id, created_at, updated_at, updated_by, deleted_at, versions, local_seq, ended_at, date, minutes, small_task_id, small_task_title)
-         VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&id)
-    .bind(ended_at_ms)
-    .bind(ended_at_ms)
-    .bind(&dev_id)
-    .bind(&versions)
-    .bind(seq)
-    .bind(ended_at_ms)
-    .bind(&date_str)
-    .bind(minutes.clamp(1, 180))
-    .bind(st_id)
-    .bind(st_title)
-    .execute(&mut **tx)
-    .await?;
-
-    Ok(())
+    let current = small_tasks_on(tx, &date_str).await?.into_iter().map(|r| r.task).find(|t| !t.done);
+    let cells = [
+        ("ended_at", json!(ended_at_ms)),
+        ("date", json!(date_str)),
+        ("minutes", json!(minutes.clamp(1, 180))),
+        ("small_task_id", json!(current.as_ref().map(|t| &t.id))),
+        ("small_task_title", json!(current.as_ref().map(|t| &t.title))),
+    ];
+    insert_row(tx, "focus_session", &id, ended_at_ms, &cells).await
 }
 
-fn schedule_remaining_alarms(row: &TimerDbRow, s: &settings::Settings, plat: &Platform) {
-    if row.1 != "running" {
-        plat.alarm.cancel_all();
-        return;
-    }
-    let Some(mut end_ms) = row.6 else {
+fn schedule_remaining_alarms(row: &TimerRow, s: &Settings, plat: &Platform) {
+    let Some(mut end_ms) = row.phase_ends_at.filter(|_| row.status == TimerStatus::Running) else {
         plat.alarm.cancel_all();
         return;
     };
     let mut ends = vec![end_ms];
-    if row.4 == "continuous" {
-        let mut phase = row.2.as_deref().and_then(TimerPhase::from_str).unwrap_or(TimerPhase::Work);
-        let mut cycle = row.3;
-        loop {
-            match phase {
-                TimerPhase::Prep => break,
-                TimerPhase::Work => {
-                    phase = TimerPhase::Rest;
-                    end_ms += s.rest_minutes * 60_000;
-                    ends.push(end_ms);
-                }
-                TimerPhase::Rest => {
-                    if cycle >= 4 {
-                        break;
-                    }
-                    cycle += 1;
-                    phase = TimerPhase::Work;
-                    end_ms += s.work_minutes * 60_000;
-                    ends.push(end_ms);
-                }
+    let mut phase = row.phase.unwrap_or(TimerPhase::Work);
+    let mut cycle = row.cycle;
+    loop {
+        phase = match phase {
+            TimerPhase::Work => TimerPhase::Rest,
+            TimerPhase::Rest if row.mode == TimerMode::Continuous && cycle < 4 => {
+                cycle += 1;
+                TimerPhase::Work
             }
-        }
-    } else if row.2.as_deref() == Some("work") {
-        end_ms += s.rest_minutes * 60_000;
+            _ => break,
+        };
+        end_ms += phase_ms(phase, s);
         ends.push(end_ms);
     }
     plat.alarm.schedule_phase_ends(&ends);
-}
-
-fn build_timer_dto(
-    row: &TimerDbRow,
-    now_ms: i64,
-    sessions_today: i64,
-    focus_minutes_today: i64,
-    plat: &Platform,
-) -> Timer {
-    let status = TimerStatus::from_str(&row.1);
-    let phase = row.2.as_deref().and_then(TimerPhase::from_str);
-    let mode = TimerMode::from_str(&row.4);
-    let remaining_ms = if status == TimerStatus::Running {
-        row.6.map(|e| (e - now_ms).max(0)).unwrap_or(0)
-    } else {
-        row.7.max(0)
-    };
-    Timer {
-        status,
-        phase,
-        mode,
-        cycle: row.3,
-        phase_total_ms: row.5.max(0),
-        remaining_ms,
-        phase_ends_at: if status == TimerStatus::Running { row.6 } else { None },
-        sessions_today,
-        focus_minutes_today,
-        alarm_ready: plat.alarm.is_ready(),
-    }
-}
-
-fn make_idle(row: &mut TimerDbRow) {
-    row.0 = None;
-    row.1 = "idle".to_string();
-    row.2 = None;
-    row.3 = 1;
-    row.5 = 0;
-    row.6 = None;
-    row.7 = 0;
 }
 
 pub struct Reconciled {
@@ -985,100 +596,61 @@ pub async fn reconcile_timer(
     tx: &mut Transaction<'_, Sqlite>,
     plat: &Platform,
 ) -> AppResult<Reconciled> {
-    let mut row = load_timer_row(tx).await?;
+    let mut row = TimerRow::load(tx).await?;
     let s = settings::load_settings(tx).await?;
     let now_ms = plat.clock.now_ms();
-    let mut ended_phases = Vec::new();
+    let mut ended = Vec::new();
 
-    while row.1 == "running" {
-        let Some(end_ms) = row.6 else {
+    while row.status == TimerStatus::Running {
+        let Some(end_ms) = row.phase_ends_at.filter(|end| *end <= now_ms) else {
             break;
         };
-        if end_ms > now_ms {
-            break;
-        }
-        let phase = row
-            .2
-            .as_deref()
-            .and_then(TimerPhase::from_str)
-            .unwrap_or(TimerPhase::Work);
-        let run_id = row.0.clone().unwrap_or_else(|| "run".to_string());
-
+        let phase = row.phase.unwrap_or(TimerPhase::Work);
         if phase == TimerPhase::Work {
-            let mins = (row.5 / 60_000).max(1);
-            record_focus_session(tx, &run_id, row.3, end_ms, mins, plat).await?;
+            let run_id = row.run_id.as_deref().unwrap_or("run");
+            let minutes = (row.phase_total_ms / 60_000).max(1);
+            record_focus_session(tx, run_id, row.cycle, end_ms, minutes, plat).await?;
         }
 
-        let (notif_title, notif_body) = match phase {
+        let (title, body) = match phase {
             TimerPhase::Prep => ("Hết giờ chuẩn bị", "Bấm Chạy để bắt đầu phiên làm việc."),
             TimerPhase::Work => ("Xong phiên làm việc!", "Nghỉ ngắn một chút nhé."),
             TimerPhase::Rest => ("Hết giờ nghỉ", "Sẵn sàng cho vòng tiếp theo."),
         };
-        plat.alarm.ring_and_notify(notif_title, notif_body);
-        ended_phases.push(phase);
-        row.8 = Some(plat.clock.date_str_of_ms(end_ms));
+        plat.alarm.ring_and_notify(title, body);
+        ended.push(phase);
+        row.day = Some(plat.clock.date_str_of_ms(end_ms));
 
         match phase {
-            TimerPhase::Prep => {
-                make_idle(&mut row);
-                break;
-            }
-            TimerPhase::Work => {
-                let dur = s.rest_minutes * 60_000;
-                row.2 = Some("rest".to_string());
-                row.5 = dur;
-                row.6 = Some(end_ms + dur);
-                row.7 = dur;
-            }
-            TimerPhase::Rest => {
-                if row.3 >= 4 {
-                    make_idle(&mut row);
-                    break;
-                } else if row.4 == "stepwise" {
-                    let dur = s.work_minutes * 60_000;
-                    row.1 = "waiting".to_string();
-                    row.2 = Some("work".to_string());
-                    row.3 += 1;
-                    row.5 = dur;
-                    row.6 = None;
-                    row.7 = dur;
-                    break;
+            TimerPhase::Work => row.enter(TimerPhase::Rest, &s, Some(end_ms)),
+            TimerPhase::Rest if row.cycle < 4 => {
+                row.cycle += 1;
+                if row.mode == TimerMode::Stepwise {
+                    row.status = TimerStatus::Waiting;
+                    row.enter(TimerPhase::Work, &s, None);
                 } else {
-                    let dur = s.work_minutes * 60_000;
-                    row.2 = Some("work".to_string());
-                    row.3 += 1;
-                    row.5 = dur;
-                    row.6 = Some(end_ms + dur);
-                    row.7 = dur;
+                    row.enter(TimerPhase::Work, &s, Some(end_ms));
                 }
             }
+            TimerPhase::Prep | TimerPhase::Rest => row.make_idle(),
         }
     }
 
-    if !ended_phases.is_empty() {
-        save_timer_row(tx, &row).await?;
+    if !ended.is_empty() {
+        row.save(tx).await?;
         schedule_remaining_alarms(&row, &s, plat);
     }
 
-    let today_str = plat.clock.today_str();
-    let new_day = matches!(row.1.as_str(), "paused" | "waiting")
-        && row.8.as_deref().is_none_or(|day| day < today_str.as_str());
+    let new_day = matches!(row.status, TimerStatus::Paused | TimerStatus::Waiting)
+        && row.day.as_ref().is_none_or(|day| *day < plat.clock.today_str());
     if new_day {
-        make_idle(&mut row);
-        row.4 = s.timer_mode.as_str().to_string();
-        save_timer_row(tx, &row).await?;
+        row.make_idle();
+        row.mode = s.timer_mode;
+        row.save(tx).await?;
     }
 
-    let (sessions_today, focus_minutes_today) = today_counters(tx, &today_str).await?;
-    let dto = build_timer_dto(&row, now_ms, sessions_today, focus_minutes_today, plat);
-    Ok(Reconciled { timer: dto, ended: ended_phases, new_day })
-}
-
-pub async fn timer_get(
-    tx: &mut Transaction<'_, Sqlite>,
-    plat: &Platform,
-) -> AppResult<Reconciled> {
-    reconcile_timer(tx, plat).await
+    let timer = row.into_timer(tx, now_ms, plat).await?;
+    Ok(Reconciled { timer, ended, new_day })
 }
 
 pub async fn timer_start(
@@ -1086,42 +658,33 @@ pub async fn timer_start(
     plat: &Platform,
 ) -> AppResult<Timer> {
     reconcile_timer(tx, plat).await?;
-    let mut row = load_timer_row(tx).await?;
+    let mut row = TimerRow::load(tx).await?;
     let s = settings::load_settings(tx).await?;
     let now_ms = plat.clock.now_ms();
 
-    match row.1.as_str() {
-        "running" => {
+    match row.status {
+        TimerStatus::Running => {
             return Err(AppError::conflict(
                 "Đồng hồ đang chạy",
                 "timer_already_running",
             ));
         }
-        "paused" | "waiting" => {
-            row.1 = "running".to_string();
-            row.6 = Some(now_ms + row.7);
+        TimerStatus::Paused | TimerStatus::Waiting => {
+            row.phase_ends_at = Some(now_ms + row.remaining_ms);
         }
-        _ => {
-            let run_id = plat.random.new_uuid_v7(now_ms);
-            let dur = s.work_minutes * 60_000;
-            row.0 = Some(run_id);
-            row.1 = "running".to_string();
-            row.2 = Some("work".to_string());
-            row.3 = 1;
-            row.4 = s.timer_mode.as_str().to_string();
-            row.5 = dur;
-            row.6 = Some(now_ms + dur);
-            row.7 = dur;
+        TimerStatus::Idle => {
+            row.run_id = Some(plat.random.new_uuid_v7(now_ms));
+            row.cycle = 1;
+            row.mode = s.timer_mode;
+            row.enter(TimerPhase::Work, &s, Some(now_ms));
         }
     }
 
-    row.8 = Some(plat.clock.today_str());
-    save_timer_row(tx, &row).await?;
+    row.status = TimerStatus::Running;
+    row.day = Some(plat.clock.today_str());
+    row.save(tx).await?;
     schedule_remaining_alarms(&row, &s, plat);
-
-    let today_str = plat.clock.today_str();
-    let (sessions_today, focus_minutes_today) = today_counters(tx, &today_str).await?;
-    Ok(build_timer_dto(&row, now_ms, sessions_today, focus_minutes_today, plat))
+    row.into_timer(tx, now_ms, plat).await
 }
 
 pub async fn timer_select(
@@ -1138,13 +701,12 @@ pub async fn timer_select(
         return Ok(current);
     }
 
-    let mut row = load_timer_row(tx).await?;
+    let mut row = TimerRow::load(tx).await?;
     let s = settings::load_settings(tx).await?;
     let now_ms = plat.clock.now_ms();
-    let today_str = plat.clock.today_str();
 
-    make_idle(&mut row);
-    row.4 = s.timer_mode.as_str().to_string();
+    row.make_idle();
+    row.mode = s.timer_mode;
     if part == TimerPart::Prep {
         if s.prep_minutes == 0 {
             return Err(AppError::validation(
@@ -1153,19 +715,31 @@ pub async fn timer_select(
             )
             .with_field("part"));
         }
-        let dur = s.prep_minutes * 60_000;
-        row.0 = Some(plat.random.new_uuid_v7(now_ms));
-        row.1 = "waiting".to_string();
-        row.2 = Some("prep".to_string());
-        row.5 = dur;
-        row.7 = dur;
-        row.8 = Some(today_str.clone());
+        row.run_id = Some(plat.random.new_uuid_v7(now_ms));
+        row.status = TimerStatus::Waiting;
+        row.day = Some(plat.clock.today_str());
+        row.enter(TimerPhase::Prep, &s, None);
     }
-    save_timer_row(tx, &row).await?;
+    row.save(tx).await?;
     plat.alarm.cancel_all();
+    row.into_timer(tx, now_ms, plat).await
+}
 
-    let (sessions_today, focus_minutes_today) = today_counters(tx, &today_str).await?;
-    Ok(build_timer_dto(&row, now_ms, sessions_today, focus_minutes_today, plat))
+/// Stops the countdown with this much time left.
+async fn pause_with(
+    tx: &mut Transaction<'_, Sqlite>,
+    mut row: TimerRow,
+    remaining_ms: i64,
+    now_ms: i64,
+    plat: &Platform,
+) -> AppResult<Timer> {
+    row.status = TimerStatus::Paused;
+    row.phase_ends_at = None;
+    row.remaining_ms = remaining_ms;
+    row.day = Some(plat.clock.today_str());
+    row.save(tx).await?;
+    plat.alarm.cancel_all();
+    row.into_timer(tx, now_ms, plat).await
 }
 
 pub async fn timer_pause(
@@ -1173,28 +747,18 @@ pub async fn timer_pause(
     plat: &Platform,
 ) -> AppResult<Timer> {
     reconcile_timer(tx, plat).await?;
-    let mut row = load_timer_row(tx).await?;
+    let row = TimerRow::load(tx).await?;
     let now_ms = plat.clock.now_ms();
 
-    if row.1 != "running" {
+    if row.status != TimerStatus::Running {
         return Err(AppError::conflict(
             "Đồng hồ không đang chạy",
             "timer_not_running",
         ));
     }
 
-    let rem = row.6.map(|e| (e - now_ms).max(0)).unwrap_or(row.7);
-    row.1 = "paused".to_string();
-    row.6 = None;
-    row.7 = rem;
-
-    row.8 = Some(plat.clock.today_str());
-    save_timer_row(tx, &row).await?;
-    plat.alarm.cancel_all();
-
-    let today_str = plat.clock.today_str();
-    let (sessions_today, focus_minutes_today) = today_counters(tx, &today_str).await?;
-    Ok(build_timer_dto(&row, now_ms, sessions_today, focus_minutes_today, plat))
+    let remaining_ms = row.phase_ends_at.map_or(row.remaining_ms, |end| (end - now_ms).max(0));
+    pause_with(tx, row, remaining_ms, now_ms, plat).await
 }
 
 pub async fn timer_reset_phase(
@@ -1202,25 +766,16 @@ pub async fn timer_reset_phase(
     plat: &Platform,
 ) -> AppResult<Timer> {
     reconcile_timer(tx, plat).await?;
-    let mut row = load_timer_row(tx).await?;
+    let row = TimerRow::load(tx).await?;
     let now_ms = plat.clock.now_ms();
 
-    if row.1 == "idle" {
+    if row.status == TimerStatus::Idle {
         return Err(AppError::conflict(
             "Đồng hồ đang ở trạng thái nghỉ",
             "timer_idle",
         ));
     }
 
-    row.1 = "paused".to_string();
-    row.6 = None;
-    row.7 = row.5;
-
-    row.8 = Some(plat.clock.today_str());
-    save_timer_row(tx, &row).await?;
-    plat.alarm.cancel_all();
-
-    let today_str = plat.clock.today_str();
-    let (sessions_today, focus_minutes_today) = today_counters(tx, &today_str).await?;
-    Ok(build_timer_dto(&row, now_ms, sessions_today, focus_minutes_today, plat))
+    let total_ms = row.phase_total_ms;
+    pause_with(tx, row, total_ms, now_ms, plat).await
 }

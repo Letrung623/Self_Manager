@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
   import { closeOrAsk, dismissOutside } from '../lib/dismiss';
+  import { still } from '../lib/motion';
 
   let {
     id,
@@ -69,8 +70,6 @@
     sheet.addEventListener('touchend', onEnd);
     sheet.addEventListener('touchcancel', onEnd);
   });
-
-  const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   function slideAway(node: HTMLElement) {
     leaving = true;

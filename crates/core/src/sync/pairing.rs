@@ -138,14 +138,9 @@ impl SyncEngine {
             return;
         };
         let back = SocketAddr::new(address.ip(), who.port);
-        let stored = async {
-            let _guard = svc.write_lock.lock().await;
-            let mut tx = svc.pool.begin().await?;
-            store_pair(&mut tx, &who, fingerprint, back, svc.plat.clock.now_ms()).await?;
-            tx.commit().await?;
-            Ok::<_, AppError>(())
-        }
-        .await;
+        let stored = svc
+            .locked(async |tx| store_pair(tx, &who, fingerprint, back, svc.plat.clock.now_ms()).await)
+            .await;
         if stored.is_err() {
             return;
         }
@@ -218,13 +213,9 @@ impl CoreService {
             token: token.clone(),
             expires_at,
         };
-        let text = serde_json::to_string(&payload)
-            .map_err(|_| AppError::network("Không tạo được mã QR", "qr_failed"))?;
-        let qr_svg = self
-            .plat
-            .qr
-            .render_svg(&text)
-            .map_err(|_| AppError::network("Không tạo được mã QR", "qr_failed"))?;
+        let failed = || AppError::network("Không tạo được mã QR", "qr_failed");
+        let text = serde_json::to_string(&payload).map_err(|_| failed())?;
+        let qr_svg = self.plat.qr.render_svg(&text).map_err(|_| failed())?;
         engine.offers(|o| o.insert(token, expires_at));
         Ok(PairOffer { qr_svg, expires_at })
     }
@@ -295,12 +286,11 @@ impl CoreService {
             }
         }
 
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        store_pair(&mut tx, &who, &payload.fingerprint, address, now).await?;
-        finish(&mut stream).await?;
-        tx.commit().await?;
-        drop(_guard);
+        self.locked(async |tx| {
+            store_pair(tx, &who, &payload.fingerprint, address, now).await?;
+            finish(&mut stream).await
+        })
+        .await?;
         engine.publish_status().await;
         engine.dial_soon();
         Ok(PairResult { pairing_id, state: PairState::Paired, device })

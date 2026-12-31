@@ -1,17 +1,18 @@
+use std::sync::Arc;
+
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde::Deserialize;
+use serde_json::{json, Value};
 
 use self_manager_core::ai_undo::UndoTarget;
+use self_manager_core::error::{AppError, AppResult};
+use self_manager_core::pomodoro::SmallTaskPatch;
+use self_manager_core::service::CoreService;
+use self_manager_core::settings::{deserialize_double_option, SettingsPatch, TimerMode};
+use self_manager_core::tasks::{Quadrant, TaskPatch};
 
 use super::Dialog;
-use self_manager_core::error::{AppError, AppResult};
-use self_manager_core::goals::GoalLevel;
-use self_manager_core::pomodoro::{SmallTaskPatch, TimerPart};
-use self_manager_core::service::CoreService;
-use self_manager_core::settings::{SettingsPatch, TimerMode};
-use self_manager_core::tasks::{Quadrant, TaskPatch};
-use self_manager_core::timetable::EventSaveInput;
+use crate::commands::{dispatch, out, Input, NoArgs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
@@ -569,9 +570,15 @@ later to see it.",
 ];
 
 fn args<T: DeserializeOwned>(value: Value) -> AppResult<T> {
-    let value = if value.is_null() { Value::Object(Map::new()) } else { value };
-    serde_json::from_value(value)
-        .map_err(|e| AppError::validation(format!("Tham số không hợp lệ: {e}"), "invalid_arguments"))
+    serde_json::from_value(or_none(value)).map_err(refused)
+}
+
+fn or_none(arguments: Value) -> Value {
+    if arguments.is_null() { json!({}) } else { arguments }
+}
+
+fn refused(e: serde_json::Error) -> AppError {
+    AppError::validation(format!("Tham số không hợp lệ: {e}"), "invalid_arguments")
 }
 
 fn split_id(value: Value) -> AppResult<(String, Value)> {
@@ -582,33 +589,6 @@ fn split_id(value: Value) -> AppResult<(String, Value)> {
         Some(Value::String(id)) => Ok((id, Value::Object(map))),
         _ => Err(AppError::validation("Tham số không hợp lệ: thiếu id", "invalid_arguments").with_field("id")),
     }
-}
-
-fn out<T: Serialize>(value: T) -> AppResult<Value> {
-    serde_json::to_value(value).map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NoArgs {}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Id {
-    id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DoneCursor {
-    #[serde(default)]
-    done_cursor: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Title {
-    title: String,
 }
 
 #[derive(Deserialize)]
@@ -623,126 +603,14 @@ struct AddTask {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct MoveTask {
-    id: String,
-    quadrant: Quadrant,
-    #[serde(default)]
-    due_at: Option<i64>,
-    #[serde(default)]
-    after_id: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RestoreTask {
-    id: String,
-    #[serde(default)]
-    quadrant: Option<Quadrant>,
-    #[serde(default)]
-    due_at: Option<i64>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SelectPart {
-    part: TimerPart,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SetDone {
-    id: String,
-    done: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Reorder {
-    id: String,
-    after_id: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OptionalName {
-    #[serde(default)]
-    name: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Rename {
-    id: String,
-    name: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SaveEvent {
-    #[serde(default)]
-    id: Option<String>,
-    timetable_id: String,
-    category_id: String,
-    weekday: i64,
-    start: String,
-    end: String,
-    #[serde(default)]
-    note: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SaveCategory {
-    #[serde(default)]
-    id: Option<String>,
-    name: String,
-    color: i64,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SaveRoadmap {
-    #[serde(default)]
-    id: Option<String>,
-    title: String,
-    priority: i64,
-    session_minutes: i64,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SaveGoal {
-    #[serde(default)]
-    id: Option<String>,
-    level: GoalLevel,
-    parent_id: Option<String>,
-    title: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SetAchieved {
-    id: String,
-    achieved: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DeleteGoal {
-    id: String,
-    confirmed_count: i64,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct UpdateSettings {
-    #[serde(default, deserialize_with = "self_manager_core::settings::deserialize_double_option")]
+    #[serde(default, deserialize_with = "deserialize_double_option")]
     owner_name: Option<Option<String>>,
-    #[serde(default, deserialize_with = "self_manager_core::settings::deserialize_double_option")]
+    #[serde(default, deserialize_with = "deserialize_double_option")]
     default_reward_pomodoro: Option<Option<String>>,
-    #[serde(default, deserialize_with = "self_manager_core::settings::deserialize_double_option")]
+    #[serde(default, deserialize_with = "deserialize_double_option")]
     default_penalty_overdue: Option<Option<String>>,
-    #[serde(default, deserialize_with = "self_manager_core::settings::deserialize_double_option")]
+    #[serde(default, deserialize_with = "deserialize_double_option")]
     default_penalty_pomodoro: Option<Option<String>>,
     #[serde(default)]
     night_enabled: Option<bool>,
@@ -782,7 +650,7 @@ pub fn no_arguments(input: Value) -> AppResult<()> {
     Ok(())
 }
 
-pub async fn call(svc: &CoreService, client: &str, name: &str, input: Value) -> AppResult<Value> {
+pub async fn call(svc: &Arc<CoreService>, client: &str, name: &str, input: Value) -> AppResult<Value> {
     let Some(target) = undo_target(name, &input) else {
         return run(svc, name, input).await;
     };
@@ -802,7 +670,51 @@ pub async fn call(svc: &CoreService, client: &str, name: &str, input: Value) -> 
     result
 }
 
-async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
+/// For the tools that are an app command under another name.
+fn command(tool: &str) -> Option<&'static str> {
+    Some(match tool {
+        "list_tasks" => "task.list",
+        "move_task" => "task.move",
+        "complete_task" => "task.complete",
+        "restore_task" => "task.restore",
+        "delete_task" => "task.delete",
+        "serve_penalty" => "penalty.serve",
+        "add_small_task" => "smallTask.create",
+        "set_small_task_done" => "smallTask.setDone",
+        "undo_last_tick" => "smallTask.undoLastTick",
+        "reorder_small_task" => "smallTask.reorder",
+        "delete_small_task" => "smallTask.delete",
+        "start_timer" => "timer.start",
+        "select_timer_part" => "timer.select",
+        "pause_timer" => "timer.pause",
+        "reset_timer_phase" => "timer.resetPhase",
+        "list_timetables" => "timetable.list",
+        "get_timetable" => "timetable.get",
+        "get_week" => "timetable.week",
+        "create_timetable" => "timetable.create",
+        "rename_timetable" => "timetable.rename",
+        "activate_timetable" => "timetable.activate",
+        "delete_timetable" => "timetable.delete",
+        "save_event" => "event.save",
+        "delete_event" => "event.delete",
+        "list_categories" => "category.list",
+        "save_category" => "category.save",
+        "delete_category" => "category.delete",
+        "list_roadmap" => "roadmap.list",
+        "save_roadmap_item" => "roadmap.save",
+        "place_roadmap_item" => "roadmap.place",
+        "delete_roadmap_item" => "roadmap.delete",
+        "list_goals" => "goal.tree",
+        "save_goal" => "goal.save",
+        "set_goal_achieved" => "goal.setAchieved",
+        "goal_to_task" => "goal.toTask",
+        "delete_goal" => "goal.delete",
+        "get_settings" => "settings.get",
+        _ => return None,
+    })
+}
+
+async fn run(svc: &Arc<CoreService>, name: &str, input: Value) -> AppResult<Value> {
     match name {
         "get_current_time" => {
             let _: NoArgs = args(input)?;
@@ -814,11 +726,6 @@ async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
                 "local": local.to_rfc3339(),
                 "weekday": local.format("%A").to_string(),
             }))
-        }
-
-        "list_tasks" => {
-            let a: DoneCursor = args(input)?;
-            out(svc.task_list(a.done_cursor.as_deref()).await?)
         }
         "add_task" => {
             let a: AddTask = args(input)?;
@@ -842,28 +749,6 @@ async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
             let patch: TaskPatch = args(rest)?;
             out(svc.task_update(&id, patch).await?)
         }
-        "move_task" => {
-            let a: MoveTask = args(input)?;
-            out(svc.task_move(&a.id, a.quadrant, a.due_at, a.after_id.as_deref()).await?)
-        }
-        "complete_task" => {
-            let a: Id = args(input)?;
-            out(svc.task_complete(&a.id).await?)
-        }
-        "restore_task" => {
-            let a: RestoreTask = args(input)?;
-            out(svc.task_restore(&a.id, a.quadrant, a.due_at).await?)
-        }
-        "delete_task" => {
-            let a: Id = args(input)?;
-            svc.task_delete(&a.id).await?;
-            Ok(json!({ "deleted": true }))
-        }
-        "serve_penalty" => {
-            let a: Id = args(input)?;
-            out(svc.penalty_serve(&a.id).await?)
-        }
-
         "get_pomodoro" => {
             let _: NoArgs = args(input)?;
             Ok(json!({
@@ -871,152 +756,10 @@ async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
                 "small_tasks": out(svc.small_task_list().await?)?,
             }))
         }
-        "add_small_task" => {
-            let a: Title = args(input)?;
-            out(svc.small_task_create(&a.title).await?)
-        }
         "update_small_task" => {
             let (id, rest) = split_id(input)?;
             let patch: SmallTaskPatch = args(rest)?;
             out(svc.small_task_update(&id, patch).await?)
-        }
-        "set_small_task_done" => {
-            let a: SetDone = args(input)?;
-            out(svc.small_task_set_done(&a.id, a.done).await?)
-        }
-        "undo_last_tick" => {
-            let _: NoArgs = args(input)?;
-            out(svc.small_task_undo_last_tick().await?)
-        }
-        "reorder_small_task" => {
-            let a: Reorder = args(input)?;
-            out(svc.small_task_reorder(&a.id, a.after_id.as_deref()).await?)
-        }
-        "delete_small_task" => {
-            let a: Id = args(input)?;
-            out(svc.small_task_delete(&a.id).await?)
-        }
-        "start_timer" => {
-            let _: NoArgs = args(input)?;
-            out(svc.timer_start().await?)
-        }
-        "select_timer_part" => {
-            let a: SelectPart = args(input)?;
-            out(svc.timer_select(a.part).await?)
-        }
-        "pause_timer" => {
-            let _: NoArgs = args(input)?;
-            out(svc.timer_pause().await?)
-        }
-        "reset_timer_phase" => {
-            let _: NoArgs = args(input)?;
-            out(svc.timer_reset_phase().await?)
-        }
-
-        "list_timetables" => {
-            let _: NoArgs = args(input)?;
-            Ok(json!({ "timetables": out(svc.timetable_list().await?)? }))
-        }
-        "get_timetable" => {
-            let a: Id = args(input)?;
-            out(svc.timetable_get(&a.id).await?)
-        }
-        "get_week" => {
-            let _: NoArgs = args(input)?;
-            out(svc.timetable_week().await?)
-        }
-        "create_timetable" => {
-            let a: OptionalName = args(input)?;
-            out(svc.timetable_create(a.name.as_deref()).await?)
-        }
-        "rename_timetable" => {
-            let a: Rename = args(input)?;
-            out(svc.timetable_rename(&a.id, &a.name).await?)
-        }
-        "activate_timetable" => {
-            let a: Id = args(input)?;
-            out(svc.timetable_activate(&a.id).await?)
-        }
-        "delete_timetable" => {
-            let a: Id = args(input)?;
-            svc.timetable_delete(&a.id).await?;
-            Ok(json!({ "deleted": true }))
-        }
-        "save_event" => {
-            let a: SaveEvent = args(input)?;
-            out(svc
-                .event_save(EventSaveInput {
-                    id: a.id,
-                    timetable_id: a.timetable_id,
-                    category_id: a.category_id,
-                    weekday: a.weekday,
-                    start: a.start,
-                    end: a.end,
-                    note: a.note,
-                })
-                .await?)
-        }
-        "delete_event" => {
-            let a: Id = args(input)?;
-            svc.event_delete(&a.id).await?;
-            Ok(json!({ "deleted": true }))
-        }
-        "list_categories" => {
-            let _: NoArgs = args(input)?;
-            Ok(json!({ "categories": out(svc.category_list().await?)? }))
-        }
-        "save_category" => {
-            let a: SaveCategory = args(input)?;
-            out(svc.category_save(a.id.as_deref(), &a.name, a.color).await?)
-        }
-        "delete_category" => {
-            let a: Id = args(input)?;
-            svc.category_delete(&a.id).await?;
-            Ok(json!({ "deleted": true }))
-        }
-
-        "list_roadmap" => {
-            let _: NoArgs = args(input)?;
-            out(svc.roadmap_list().await?)
-        }
-        "save_roadmap_item" => {
-            let a: SaveRoadmap = args(input)?;
-            out(svc.roadmap_save(a.id.as_deref(), &a.title, a.priority, a.session_minutes).await?)
-        }
-        "place_roadmap_item" => {
-            let a: Id = args(input)?;
-            out(svc.roadmap_place(&a.id).await?)
-        }
-        "delete_roadmap_item" => {
-            let a: Id = args(input)?;
-            svc.roadmap_delete(&a.id).await?;
-            Ok(json!({ "deleted": true }))
-        }
-
-        "list_goals" => {
-            let _: NoArgs = args(input)?;
-            Ok(json!({ "goals": out(svc.goal_tree().await?)? }))
-        }
-        "save_goal" => {
-            let a: SaveGoal = args(input)?;
-            out(svc.goal_save(a.id.as_deref(), a.level, a.parent_id.as_deref(), &a.title).await?)
-        }
-        "set_goal_achieved" => {
-            let a: SetAchieved = args(input)?;
-            out(svc.goal_set_achieved(&a.id, a.achieved).await?)
-        }
-        "goal_to_task" => {
-            let a: Id = args(input)?;
-            out(svc.goal_to_task(&a.id).await?)
-        }
-        "delete_goal" => {
-            let a: DeleteGoal = args(input)?;
-            Ok(json!({ "deleted": svc.goal_delete(&a.id, a.confirmed_count).await? }))
-        }
-
-        "get_settings" => {
-            let _: NoArgs = args(input)?;
-            out(svc.settings_get().await?)
         }
         "update_settings" => {
             let a: UpdateSettings = args(input)?;
@@ -1038,7 +781,14 @@ async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
                 })
                 .await?)
         }
-
-        _ => Err(AppError::unsupported(format!("Công cụ '{name}' không tồn tại"), "unknown_tool")),
+        _ => {
+            let command = command(name).ok_or_else(|| {
+                AppError::unsupported(format!("Công cụ '{name}' không tồn tại"), "unknown_tool")
+            })?;
+            let input = Input { value: or_none(input), refused: |e, _| refused(e) };
+            let done = dispatch(svc, command, input).await?;
+            // The page needs no answer to a delete; an AI does.
+            Ok(if done == json!({}) { json!({ "deleted": true }) } else { done })
+        }
     }
 }

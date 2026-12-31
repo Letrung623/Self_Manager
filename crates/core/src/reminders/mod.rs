@@ -1,7 +1,7 @@
 use serde::Serialize;
 use sqlx::{Sqlite, Transaction};
 
-use crate::db::{get_meta, set_meta};
+use crate::db::{get_meta_number, set_meta};
 use crate::error::AppResult;
 use crate::platform::Clock;
 use crate::settings::{get_active_timetable_id, load_settings, Settings};
@@ -185,7 +185,7 @@ pub(crate) async fn upcoming(
 
 pub(crate) async fn due(tx: &mut Transaction<'_, Sqlite>, clock: &dyn Clock) -> AppResult<Vec<Reminder>> {
     let now = clock.now_ms();
-    let checked = get_meta(tx, META_CHECKED_AT).await?.and_then(|v| v.parse::<i64>().ok());
+    let checked = get_meta_number(tx, META_CHECKED_AT).await?;
     set_meta(tx, META_CHECKED_AT, &now.to_string()).await?;
     let Some(checked) = checked.filter(|c| *c < now) else {
         return Ok(Vec::new());

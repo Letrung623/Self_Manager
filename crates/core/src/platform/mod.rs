@@ -4,7 +4,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, FixedOffset, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, Local, NaiveDate, NaiveTime, Offset, TimeZone, Utc};
 use rand::RngExt;
 use zeroize::Zeroizing;
 
@@ -15,12 +15,16 @@ pub trait Clock: Send + Sync {
     fn now_ms(&self) -> i64;
     fn local_offset_secs(&self) -> i32;
 
+    fn local_offset(&self) -> FixedOffset {
+        FixedOffset::east_opt(self.local_offset_secs()).unwrap_or(Utc.fix())
+    }
+
     fn local_datetime(&self) -> DateTime<FixedOffset> {
-        let offset = FixedOffset::east_opt(self.local_offset_secs())
-            .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
-        let dt = DateTime::<Utc>::from_timestamp_millis(self.now_ms())
-            .unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap());
-        dt.with_timezone(&offset)
+        self.datetime_of_ms(self.now_ms())
+    }
+
+    fn datetime_of_ms(&self, utc_ms: i64) -> DateTime<FixedOffset> {
+        DateTime::from_timestamp_millis(utc_ms).unwrap_or_default().with_timezone(&self.local_offset())
     }
 
     fn today(&self) -> NaiveDate {
@@ -32,11 +36,7 @@ pub trait Clock: Send + Sync {
     }
 
     fn date_of_ms(&self, utc_ms: i64) -> NaiveDate {
-        let offset = FixedOffset::east_opt(self.local_offset_secs())
-            .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
-        let dt = DateTime::<Utc>::from_timestamp_millis(utc_ms)
-            .unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap());
-        dt.with_timezone(&offset).date_naive()
+        self.datetime_of_ms(utc_ms).date_naive()
     }
 
     fn date_str_of_ms(&self, utc_ms: i64) -> String {
@@ -44,9 +44,8 @@ pub trait Clock: Send + Sync {
     }
 
     fn midnight_ms(&self, date: NaiveDate) -> i64 {
-        let offset = FixedOffset::east_opt(self.local_offset_secs())
-            .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
-        let naive = NaiveDateTime::new(date, NaiveTime::from_hms_opt(0, 0, 0).unwrap());
+        let offset = self.local_offset();
+        let naive = date.and_time(NaiveTime::MIN);
         offset
             .from_local_datetime(&naive)
             .earliest()
@@ -82,13 +81,9 @@ impl FakeClock {
     }
 
     pub fn spec_default() -> Self {
-        let offset = 7 * 3600;
-        let fixed = FixedOffset::east_opt(offset).unwrap();
-        let dt = fixed
-            .with_ymd_and_hms(2026, 12, 16, 13, 0, 0)
-            .single()
-            .unwrap();
-        Self::new(dt.timestamp_millis(), offset)
+        let clock = Self::new(0, 7 * 3600);
+        clock.set_local(2026, 12, 16, 13, 0, 0);
+        clock
     }
 
     pub fn set_ms(&self, ms: i64) {
@@ -179,13 +174,7 @@ impl RandomSource for FakeRandom {
     fn new_uuid_v7(&self, now_ms: i64) -> String {
         let seq = self.counter.fetch_add(1, Ordering::SeqCst);
         let mut bytes = [0u8; 16];
-        let ts = now_ms.max(0) as u64;
-        bytes[0] = ((ts >> 40) & 0xff) as u8;
-        bytes[1] = ((ts >> 32) & 0xff) as u8;
-        bytes[2] = ((ts >> 24) & 0xff) as u8;
-        bytes[3] = ((ts >> 16) & 0xff) as u8;
-        bytes[4] = ((ts >> 8) & 0xff) as u8;
-        bytes[5] = (ts & 0xff) as u8;
+        bytes[..6].copy_from_slice(&now_ms.max(0).to_be_bytes()[2..]);
         bytes[6] = 0x70 | (((seq >> 8) & 0x0f) as u8);
         bytes[7] = (seq & 0xff) as u8;
         bytes[8] = 0x80;

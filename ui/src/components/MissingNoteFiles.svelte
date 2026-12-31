@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
+  import { api, errorMessage, onEvents } from '../lib/api';
   import { askConfirm, confirmState, showToast } from '../lib/uiState.svelte';
   import type { NoteFolderStatus } from '../lib/types';
 
@@ -44,13 +44,7 @@
   });
 
   onMount(() => {
-    let gone = false;
-    let unlisten: (() => void) | undefined;
-    api.onEvent('note_folder_changed', (p) => follow(p as NoteFolderStatus)).then((u) => (gone ? u() : (unlisten = u)));
     api.noteFolder().then(follow).catch(() => {});
-    return () => {
-      gone = true;
-      unlisten?.();
-    };
+    return onEvents({ note_folder_changed: (p) => follow(p as NoteFolderStatus) });
   });
 </script>

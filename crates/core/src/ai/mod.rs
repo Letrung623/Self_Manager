@@ -6,19 +6,18 @@ pub mod rows;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, Transaction};
 use ts_rs::TS;
 use zeroize::Zeroizing;
 
 use crate::crypto::{self, KdfParams};
-use crate::db::{device_id, get_meta, make_stamp, next_local_seq, set_meta, stamp_map};
-use crate::diary::{keys::check_pin, wait_secs};
+use crate::db::{get_meta, set_meta, stamp_map};
+use crate::diary::{keys::{check_pin, secret_id}, wait_secs};
 use crate::error::{AppError, AppResult};
 use crate::import::{self, sources::Kind, TimetableImportResponse};
 use crate::platform::{Platform, Secrets};
 use crate::service::CoreService;
-use crate::sync::merge::{stamp_update, AI_UNIT};
+use crate::sync::merge::{new_stamp, stamp_update, AI_UNIT};
 pub use providers::{AiProvider, AiProviderInfo, AiRegion};
 
 const WIPE_AFTER: i64 = 10;
@@ -84,10 +83,6 @@ async fn current(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Option<KeyRow>> 
 
 fn secret_name(id: &str) -> String {
     format!("ai_secret:{id}")
-}
-
-fn secret_id(secret: &[u8]) -> String {
-    crypto::hex(&Sha256::digest(secret)[..8])
 }
 
 fn device_secret(secrets: &dyn Secrets, row: &KeyRow) -> AppResult<Option<Vec<u8>>> {
@@ -235,18 +230,13 @@ impl CoreService {
         let wrap = crypto::seal_blob(&kek, api_key.as_bytes(), &aad(&id, provider), plat.random.as_ref())?;
         let kdf = Kdf { params, salt: BASE64_STANDARD.encode(salt), secret_id: secret_id(secret.as_ref()) };
         let kdf = serde_json::to_string(&kdf).map_err(|_| AppError::io("Không lưu được khóa", "kdf_json"))?;
-        let hint: String = {
-            let chars: Vec<char> = api_key.chars().collect();
-            chars[chars.len() - 4..].iter().collect()
-        };
+        let hint = &api_key[api_key.len() - 4..];
 
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
         delete_all(&mut tx, plat).await?;
         plat.secrets.set_secret(&secret_name(&id), secret.as_ref())?;
-        let dev = device_id(&mut tx).await?;
-        let seq = next_local_seq(&mut tx).await?;
-        let stamp = make_stamp(&mut tx, now, seq, &dev).await?;
+        let (dev, seq, stamp) = new_stamp(&mut tx, now).await?;
         sqlx::query(
             "INSERT INTO ai_key (id, created_at, updated_at, updated_by, deleted_at, versions, local_seq, provider, region, model, key_hint, wrap, kdf)
              VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -273,27 +263,18 @@ impl CoreService {
 
     pub async fn ai_update(&self, model: &str, region: Option<&str>) -> AppResult<AiStatus> {
         let model = check_model(model)?;
-        {
-            let _guard = self.write_lock.lock().await;
-            let mut tx = self.pool.begin().await?;
-            let row = current(&mut tx).await?.ok_or_else(not_set_up)?;
+        self.write(&["settings"], async |tx| {
+            let row = current(tx).await?.ok_or_else(not_set_up)?;
             let region = row.provider.check_region(region)?;
-            let sets = [("model", model.into()), ("region", region.map_or(Value::Null, Value::from))];
-            stamp_update(&mut tx, "ai_key", &row.id, &sets, self.plat.clock.now_ms()).await?;
-            tx.commit().await?;
-        }
-        self.emit_data_changed(&["settings"]);
+            let sets = [("model", model.into()), ("region", region.into())];
+            stamp_update(tx, "ai_key", &row.id, &sets, self.plat.clock.now_ms()).await
+        })
+        .await?;
         self.ai_status().await
     }
 
     pub async fn ai_forget(&self) -> AppResult<AiStatus> {
-        {
-            let _guard = self.write_lock.lock().await;
-            let mut tx = self.pool.begin().await?;
-            delete_all(&mut tx, &self.plat).await?;
-            tx.commit().await?;
-        }
-        self.emit_data_changed(&["settings"]);
+        self.write(&["settings"], async |tx| delete_all(tx, &self.plat).await).await?;
         self.ai_status().await
     }
 
@@ -360,17 +341,21 @@ impl CoreService {
     }
 
     pub async fn timetable_import_ai(&self, source: &str, pin: &str) -> AppResult<TimetableImportResponse> {
-        let (bytes, kind) = import::read_source(source).await?;
-        if kind != Kind::Image {
-            return Err(AppError::unsupported("AI chỉ đọc ảnh .png hoặc .jpg", "unsupported_type")
-                .with_field("source"));
-        }
-        let jpeg = tokio::task::spawn_blocking(move || picture::prepare(&bytes))
-            .await
-            .map_err(|_| AppError::io("Không đọc được ảnh", "image_failed"))??;
+        let jpeg = read_picture(source).await?;
         let answer = self.ai_call(pin, rows::SYSTEM, rows::ASK, Some(&jpeg)).await?;
         self.save_import(rows::parse(&answer)?).await
     }
+}
+
+async fn read_picture(source: &str) -> AppResult<Vec<u8>> {
+    let (bytes, kind) = import::read_source(source).await?;
+    if kind != Kind::Image {
+        return Err(AppError::unsupported("AI chỉ đọc ảnh .png hoặc .jpg", "unsupported_type")
+            .with_field("source"));
+    }
+    tokio::task::spawn_blocking(move || picture::prepare(&bytes))
+        .await
+        .map_err(|_| AppError::io("Không đọc được ảnh", "image_failed"))?
 }
 
 async fn chosen_agent(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Option<&'static agents::Known>> {
@@ -424,10 +409,7 @@ impl CoreService {
                 return Err(agents::no_images());
             }
         }
-        let mut tx = self.pool.begin().await?;
-        set_meta(&mut tx, AGENT_META, id.unwrap_or("")).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["settings"]);
+        self.write(&["settings"], async |tx| set_meta(tx, AGENT_META, id.unwrap_or("")).await).await?;
         self.ai_status().await
     }
 
@@ -441,14 +423,7 @@ impl CoreService {
     }
 
     pub async fn timetable_import_agent(&self, source: &str) -> AppResult<TimetableImportResponse> {
-        let (bytes, kind) = import::read_source(source).await?;
-        if kind != Kind::Image {
-            return Err(AppError::unsupported("AI chỉ đọc ảnh .png hoặc .jpg", "unsupported_type")
-                .with_field("source"));
-        }
-        let jpeg = tokio::task::spawn_blocking(move || picture::prepare(&bytes))
-            .await
-            .map_err(|_| AppError::io("Không đọc được ảnh", "image_failed"))??;
+        let jpeg = read_picture(source).await?;
         let answer = self.agent_call(rows::SYSTEM, rows::ASK, Some(&jpeg)).await?;
         self.save_import(rows::parse(&answer)?).await
     }

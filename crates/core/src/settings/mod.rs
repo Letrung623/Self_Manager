@@ -1,34 +1,20 @@
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use sqlx::{Sqlite, Transaction};
 use ts_rs::TS;
 
 use crate::db::{self, device_name, make_stamp, next_local_seq, stamp_map};
 use crate::error::{AppError, AppResult};
 use crate::platform::Platform;
-use crate::util::clean_optional_text;
+use crate::util::{clean_optional_text, clean_required_text};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
 #[ts(export)]
 pub enum TimerMode {
     Continuous,
     Stepwise,
-}
-
-impl TimerMode {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Continuous => "continuous",
-            Self::Stepwise => "stepwise",
-        }
-    }
-
-    pub fn from_str(s: &str) -> Self {
-        match s {
-            "stepwise" => Self::Stepwise,
-            _ => Self::Continuous,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -78,65 +64,47 @@ where
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-#[ts(export)]
+#[serde(default, deny_unknown_fields)]
+#[ts(export, optional_fields)]
 pub struct SettingsPatch {
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    #[ts(optional)]
+    #[serde(deserialize_with = "deserialize_double_option")]
     pub owner_name: Option<Option<String>>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    #[ts(optional)]
+    #[serde(deserialize_with = "deserialize_double_option")]
     pub default_reward_pomodoro: Option<Option<String>>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    #[ts(optional)]
+    #[serde(deserialize_with = "deserialize_double_option")]
     pub default_penalty_overdue: Option<Option<String>>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    #[ts(optional)]
+    #[serde(deserialize_with = "deserialize_double_option")]
     pub default_penalty_pomodoro: Option<Option<String>>,
-    #[serde(default)]
-    #[ts(optional)]
     pub night_enabled: Option<bool>,
-    #[serde(default)]
-    #[ts(optional)]
     pub prep_minutes: Option<i64>,
-    #[serde(default)]
-    #[ts(optional)]
     pub work_minutes: Option<i64>,
-    #[serde(default)]
-    #[ts(optional)]
     pub rest_minutes: Option<i64>,
-    #[serde(default)]
-    #[ts(optional)]
     pub timer_mode: Option<TimerMode>,
-    #[serde(default)]
-    #[ts(optional)]
     pub first_launch_done: Option<bool>,
-    #[serde(default)]
-    #[ts(optional)]
     pub remind_events: Option<bool>,
-    #[serde(default)]
-    #[ts(optional)]
     pub remind_events_minutes: Option<i64>,
-    #[serde(default)]
-    #[ts(optional)]
     pub remind_deadlines: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
 #[ts(export)]
 pub enum DeviceType {
     Phone,
     Computer,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::FromRow)]
 #[ts(export)]
 pub struct Device {
+    #[sqlx(rename = "device_id")]
     pub id: String,
     pub name: String,
     #[serde(rename = "type")]
+    #[sqlx(rename = "type")]
     pub device_type: DeviceType,
+    #[sqlx(skip)]
     pub connected: bool,
     pub last_synced_at: Option<i64>,
 }
@@ -187,29 +155,25 @@ pub struct AppState {
 pub async fn get_raw_setting(
     tx: &mut Transaction<'_, Sqlite>,
     key: &str,
-) -> AppResult<Option<serde_json::Value>> {
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT value FROM setting WHERE id = ? AND deleted_at IS NULL")
+) -> AppResult<Option<Value>> {
+    let raw: Option<String> =
+        sqlx::query_scalar("SELECT value FROM setting WHERE id = ? AND deleted_at IS NULL")
             .bind(key)
             .fetch_optional(&mut **tx)
             .await?;
-    match row {
-        Some((raw,)) => Ok(Some(serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null))),
-        None => Ok(None),
-    }
+    Ok(raw.map(|raw| serde_json::from_str(&raw).unwrap_or(Value::Null)))
 }
 
 pub async fn set_raw_setting(
     tx: &mut Transaction<'_, Sqlite>,
     key: &str,
-    value: &serde_json::Value,
+    value: &Value,
     now_ms: i64,
 ) -> AppResult<()> {
     let dev_id = db::device_id(tx).await?;
     let seq = next_local_seq(tx).await?;
     let stamp = make_stamp(tx, now_ms, seq, &dev_id).await?;
     let versions = stamp_map(&["value"], &stamp);
-    let json_val = serde_json::to_string(value).unwrap_or_else(|_| "null".to_string());
 
     sqlx::query(
         "INSERT INTO setting (id, created_at, updated_at, updated_by, deleted_at, versions, local_seq, value)
@@ -228,7 +192,7 @@ pub async fn set_raw_setting(
     .bind(&dev_id)
     .bind(&versions)
     .bind(seq)
-    .bind(&json_val)
+    .bind(value.to_string())
     .execute(&mut **tx)
     .await?;
 
@@ -237,7 +201,7 @@ pub async fn set_raw_setting(
 
 pub async fn get_active_timetable_id(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Option<String>> {
     match get_raw_setting(tx, "active_timetable_id").await? {
-        Some(serde_json::Value::String(s)) if !s.is_empty() => Ok(Some(s)),
+        Some(Value::String(s)) if !s.is_empty() => Ok(Some(s)),
         _ => Ok(None),
     }
 }
@@ -247,11 +211,7 @@ pub async fn set_active_timetable_id(
     timetable_id: Option<&str>,
     now_ms: i64,
 ) -> AppResult<()> {
-    let val = match timetable_id {
-        Some(id) => serde_json::Value::String(id.to_string()),
-        None => serde_json::Value::Null,
-    };
-    set_raw_setting(tx, "active_timetable_id", &val, now_ms).await
+    set_raw_setting(tx, "active_timetable_id", &json!(timetable_id), now_ms).await
 }
 
 pub async fn load_settings(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Settings> {
@@ -264,57 +224,24 @@ pub async fn load_settings(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Settin
             .await?;
 
     for (key, raw) in rows {
-        let v: serde_json::Value = serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null);
+        let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        let text = v.as_str().map(str::to_string);
         match key.as_str() {
-            "owner_name" => s.owner_name = v.as_str().map(|x| x.to_string()),
-            "default_reward_pomodoro" => s.default_reward_pomodoro = v.as_str().map(|x| x.to_string()),
-            "default_penalty_overdue" => s.default_penalty_overdue = v.as_str().map(|x| x.to_string()),
-            "default_penalty_pomodoro" => s.default_penalty_pomodoro = v.as_str().map(|x| x.to_string()),
-            "night_enabled" => {
-                if let Some(b) = v.as_bool() {
-                    s.night_enabled = b;
-                }
-            }
-            "prep_minutes" => {
-                if let Some(n) = v.as_i64() {
-                    s.prep_minutes = n;
-                }
-            }
-            "work_minutes" => {
-                if let Some(n) = v.as_i64() {
-                    s.work_minutes = n;
-                }
-            }
-            "rest_minutes" => {
-                if let Some(n) = v.as_i64() {
-                    s.rest_minutes = n;
-                }
-            }
-            "timer_mode" => {
-                if let Some(m) = v.as_str() {
-                    s.timer_mode = TimerMode::from_str(m);
-                }
-            }
-            "first_launch_done" => {
-                if let Some(b) = v.as_bool() {
-                    s.first_launch_done = b;
-                }
-            }
-            "remind_events" => {
-                if let Some(b) = v.as_bool() {
-                    s.remind_events = b;
-                }
-            }
+            "owner_name" => s.owner_name = text,
+            "default_reward_pomodoro" => s.default_reward_pomodoro = text,
+            "default_penalty_overdue" => s.default_penalty_overdue = text,
+            "default_penalty_pomodoro" => s.default_penalty_pomodoro = text,
+            "night_enabled" => s.night_enabled = v.as_bool().unwrap_or(s.night_enabled),
+            "prep_minutes" => s.prep_minutes = v.as_i64().unwrap_or(s.prep_minutes),
+            "work_minutes" => s.work_minutes = v.as_i64().unwrap_or(s.work_minutes),
+            "rest_minutes" => s.rest_minutes = v.as_i64().unwrap_or(s.rest_minutes),
+            "timer_mode" => s.timer_mode = serde_json::from_value(v).unwrap_or(s.timer_mode),
+            "first_launch_done" => s.first_launch_done = v.as_bool().unwrap_or(s.first_launch_done),
+            "remind_events" => s.remind_events = v.as_bool().unwrap_or(s.remind_events),
             "remind_events_minutes" => {
-                if let Some(n) = v.as_i64() {
-                    s.remind_events_minutes = n;
-                }
+                s.remind_events_minutes = v.as_i64().unwrap_or(s.remind_events_minutes);
             }
-            "remind_deadlines" => {
-                if let Some(b) = v.as_bool() {
-                    s.remind_deadlines = b;
-                }
-            }
+            "remind_deadlines" => s.remind_deadlines = v.as_bool().unwrap_or(s.remind_deadlines),
             _ => {}
         }
     }
@@ -329,182 +256,64 @@ pub async fn update_settings(
     let now_ms = plat.clock.now_ms();
     let mut current = load_settings(tx).await?;
 
-    if let Some(opt) = patch.owner_name {
-        let cleaned = clean_optional_text(opt, 60, "owner_name")?;
-        set_raw_setting(
-            tx,
-            "owner_name",
-            &cleaned
-                .as_ref()
-                .map(|v| serde_json::Value::String(v.clone()))
-                .unwrap_or(serde_json::Value::Null),
-            now_ms,
-        )
-        .await?;
-        current.owner_name = cleaned;
-    }
-
-    if let Some(opt) = patch.default_reward_pomodoro {
-        let cleaned = clean_optional_text(opt, 300, "default_reward_pomodoro")?;
-        set_raw_setting(
-            tx,
-            "default_reward_pomodoro",
-            &cleaned
-                .as_ref()
-                .map(|v| serde_json::Value::String(v.clone()))
-                .unwrap_or(serde_json::Value::Null),
-            now_ms,
-        )
-        .await?;
-        current.default_reward_pomodoro = cleaned;
-    }
-
-    if let Some(opt) = patch.default_penalty_overdue {
-        let cleaned = clean_optional_text(opt, 300, "default_penalty_overdue")?;
-        set_raw_setting(
-            tx,
-            "default_penalty_overdue",
-            &cleaned
-                .as_ref()
-                .map(|v| serde_json::Value::String(v.clone()))
-                .unwrap_or(serde_json::Value::Null),
-            now_ms,
-        )
-        .await?;
-        current.default_penalty_overdue = cleaned;
-    }
-
-    if let Some(opt) = patch.default_penalty_pomodoro {
-        let cleaned = clean_optional_text(opt, 300, "default_penalty_pomodoro")?;
-        set_raw_setting(
-            tx,
-            "default_penalty_pomodoro",
-            &cleaned
-                .as_ref()
-                .map(|v| serde_json::Value::String(v.clone()))
-                .unwrap_or(serde_json::Value::Null),
-            now_ms,
-        )
-        .await?;
-        current.default_penalty_pomodoro = cleaned;
-    }
-
-    if let Some(b) = patch.night_enabled {
-        set_raw_setting(tx, "night_enabled", &serde_json::Value::Bool(b), now_ms).await?;
-        current.night_enabled = b;
-    }
-
-    if let Some(m) = patch.prep_minutes {
-        if !(0..=60).contains(&m) {
-            return Err(AppError::validation(
-                "Thời gian chuẩn bị phải từ 0 đến 60 phút",
-                "invalid_prep_minutes",
-            )
-            .with_field("prep_minutes"));
+    for (key, text, max_chars, field) in [
+        ("owner_name", patch.owner_name, 60, &mut current.owner_name),
+        ("default_reward_pomodoro", patch.default_reward_pomodoro, 300, &mut current.default_reward_pomodoro),
+        ("default_penalty_overdue", patch.default_penalty_overdue, 300, &mut current.default_penalty_overdue),
+        ("default_penalty_pomodoro", patch.default_penalty_pomodoro, 300, &mut current.default_penalty_pomodoro),
+    ] {
+        if let Some(text) = text {
+            *field = clean_optional_text(text, max_chars, key)?;
+            set_raw_setting(tx, key, &json!(field), now_ms).await?;
         }
-        set_raw_setting(tx, "prep_minutes", &serde_json::Value::Number(m.into()), now_ms).await?;
-        current.prep_minutes = m;
     }
 
-    if let Some(m) = patch.work_minutes {
-        if !(1..=180).contains(&m) {
+    for (key, minutes, allowed, what, field) in [
+        ("prep_minutes", patch.prep_minutes, 0..=60, "chuẩn bị", &mut current.prep_minutes),
+        ("work_minutes", patch.work_minutes, 1..=180, "làm", &mut current.work_minutes),
+        ("rest_minutes", patch.rest_minutes, 1..=60, "nghỉ", &mut current.rest_minutes),
+        (
+            "remind_events_minutes",
+            patch.remind_events_minutes,
+            1..=180,
+            "báo trước",
+            &mut current.remind_events_minutes,
+        ),
+    ] {
+        let Some(minutes) = minutes else { continue };
+        if !allowed.contains(&minutes) {
             return Err(AppError::validation(
-                "Thời gian làm phải từ 1 đến 180 phút",
-                "invalid_work_minutes",
+                format!("Thời gian {what} phải từ {} đến {} phút", allowed.start(), allowed.end()),
+                format!("invalid_{key}"),
             )
-            .with_field("work_minutes"));
+            .with_field(key));
         }
-        set_raw_setting(tx, "work_minutes", &serde_json::Value::Number(m.into()), now_ms).await?;
-        current.work_minutes = m;
+        set_raw_setting(tx, key, &json!(minutes), now_ms).await?;
+        *field = minutes;
     }
 
-    if let Some(m) = patch.rest_minutes {
-        if !(1..=60).contains(&m) {
-            return Err(AppError::validation(
-                "Thời gian nghỉ phải từ 1 đến 60 phút",
-                "invalid_rest_minutes",
-            )
-            .with_field("rest_minutes"));
+    for (key, on, field) in [
+        ("night_enabled", patch.night_enabled, &mut current.night_enabled),
+        ("first_launch_done", patch.first_launch_done, &mut current.first_launch_done),
+        ("remind_events", patch.remind_events, &mut current.remind_events),
+        ("remind_deadlines", patch.remind_deadlines, &mut current.remind_deadlines),
+    ] {
+        if let Some(on) = on {
+            set_raw_setting(tx, key, &json!(on), now_ms).await?;
+            *field = on;
         }
-        set_raw_setting(tx, "rest_minutes", &serde_json::Value::Number(m.into()), now_ms).await?;
-        current.rest_minutes = m;
     }
 
     if let Some(mode) = patch.timer_mode {
-        set_raw_setting(
-            tx,
-            "timer_mode",
-            &serde_json::Value::String(mode.as_str().to_string()),
-            now_ms,
-        )
-        .await?;
+        set_raw_setting(tx, "timer_mode", &json!(mode), now_ms).await?;
         sqlx::query("UPDATE timer_state SET mode = ? WHERE id = 1")
-            .bind(mode.as_str())
+            .bind(mode)
             .execute(&mut **tx)
             .await?;
         current.timer_mode = mode;
     }
 
-    if let Some(b) = patch.first_launch_done {
-        set_raw_setting(tx, "first_launch_done", &serde_json::Value::Bool(b), now_ms).await?;
-        current.first_launch_done = b;
-    }
-
-    if let Some(b) = patch.remind_events {
-        set_raw_setting(tx, "remind_events", &serde_json::Value::Bool(b), now_ms).await?;
-        current.remind_events = b;
-    }
-
-    if let Some(m) = patch.remind_events_minutes {
-        if !(1..=180).contains(&m) {
-            return Err(AppError::validation(
-                "Thời gian báo trước phải từ 1 đến 180 phút",
-                "invalid_remind_events_minutes",
-            )
-            .with_field("remind_events_minutes"));
-        }
-        set_raw_setting(tx, "remind_events_minutes", &serde_json::Value::Number(m.into()), now_ms).await?;
-        current.remind_events_minutes = m;
-    }
-
-    if let Some(b) = patch.remind_deadlines {
-        set_raw_setting(tx, "remind_deadlines", &serde_json::Value::Bool(b), now_ms).await?;
-        current.remind_deadlines = b;
-    }
-
-    let timer_row: (String, Option<String>, i64, i64) = sqlx::query_as(
-        "SELECT status, phase, phase_total_ms, remaining_ms FROM timer_state WHERE id = 1",
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-
-    let (status, phase, total_ms, rem_ms) = timer_row;
-    if (status == "paused" && total_ms == rem_ms) || status == "waiting" {
-        if phase.as_deref() == Some("prep") && current.prep_minutes == 0 {
-            sqlx::query(
-                "UPDATE timer_state SET run_id = NULL, status = 'idle', phase = NULL, cycle = 1,
-                 phase_total_ms = 0, phase_ends_at = NULL, remaining_ms = 0 WHERE id = 1",
-            )
-            .execute(&mut **tx)
-            .await?;
-        } else if let Some(p) = phase {
-            let new_mins = match p.as_str() {
-                "prep" => current.prep_minutes,
-                "work" => current.work_minutes,
-                "rest" => current.rest_minutes,
-                _ => 0,
-            };
-            let new_ms = new_mins * 60_000;
-            sqlx::query(
-                "UPDATE timer_state SET phase_total_ms = ?, remaining_ms = ? WHERE id = 1",
-            )
-            .bind(new_ms)
-            .bind(new_ms)
-            .execute(&mut **tx)
-            .await?;
-        }
-    }
-
+    crate::pomodoro::apply_new_lengths(tx, &current).await?;
     Ok(current)
 }
 
@@ -524,27 +333,10 @@ pub fn app_state(plat: &Platform) -> AppState {
 
 pub async fn get_sync_status(tx: &mut Transaction<'_, Sqlite>) -> AppResult<SyncStatus> {
     let this_device_name = device_name(tx).await?;
-    let rows: Vec<(String, String, String, Option<i64>)> = sqlx::query_as(
-        "SELECT device_id, name, type, last_synced_at FROM paired_device WHERE revoked_at IS NULL ORDER BY paired_at ASC",
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-
-    let devices: Vec<Device> = rows
-        .into_iter()
-        .map(|(id, name, typ, last_synced_at)| Device {
-            id,
-            name,
-            device_type: if typ == "phone" {
-                DeviceType::Phone
-            } else {
-                DeviceType::Computer
-            },
-            connected: false,
-            last_synced_at,
-        })
-        .collect();
-
+    let devices: Vec<Device> =
+        sqlx::query_as("SELECT * FROM paired_device WHERE revoked_at IS NULL ORDER BY paired_at ASC")
+            .fetch_all(&mut **tx)
+            .await?;
     let state = if devices.is_empty() {
         SyncState::Unpaired
     } else {
@@ -560,11 +352,7 @@ pub async fn get_sync_status(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Sync
     })
 }
 
-pub async fn rename_device(
-    tx: &mut Transaction<'_, Sqlite>,
-    name: &str,
-) -> AppResult<SyncStatus> {
-    let cleaned = crate::util::clean_required_text(name, 60, "name")?;
-    db::set_meta(tx, "device_name", &cleaned).await?;
-    get_sync_status(tx).await
+pub async fn rename_device(tx: &mut Transaction<'_, Sqlite>, name: &str) -> AppResult<()> {
+    let cleaned = clean_required_text(name, 60, "name")?;
+    db::set_meta(tx, "device_name", &cleaned).await
 }

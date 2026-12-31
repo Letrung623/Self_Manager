@@ -4,8 +4,9 @@ use std::time::Duration;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
-use self_manager_core::db;
 use self_manager_core::error::{AppError, AppResult};
+
+use crate::background::windows::swap_meta;
 
 use super::connect::{AiApp, Connector, Places, SystemClaude};
 
@@ -39,22 +40,6 @@ fn link_key(target: AiApp) -> String {
     format!("mcp_link:{}", serde_json::to_value(target).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default())
 }
 
-async fn was_linked(app: &AppHandle, target: AiApp) -> AppResult<bool> {
-    let svc = app.state::<crate::commands::AppCoreState>().svc.clone();
-    let mut tx = svc.pool.begin().await?;
-    let value = db::get_meta(&mut tx, &link_key(target)).await?;
-    tx.commit().await?;
-    Ok(value.as_deref() == Some("1"))
-}
-
-async fn remember_link(app: &AppHandle, target: AiApp) -> AppResult<()> {
-    let svc = app.state::<crate::commands::AppCoreState>().svc.clone();
-    let mut tx = svc.pool.begin().await?;
-    db::set_meta(&mut tx, &link_key(target), "1").await?;
-    tx.commit().await?;
-    Ok(())
-}
-
 pub async fn keep_connecting(app: AppHandle) {
     if cfg!(debug_assertions) && crate::test_data_dir().is_none() {
         return;
@@ -80,8 +65,8 @@ async fn connect_new(app: &AppHandle, failed: &mut Vec<AiApp>) -> AppResult<()> 
     for (target, result) in results {
         match result {
             Ok(changed) => {
-                if !was_linked(app, target).await? {
-                    remember_link(app, target).await?;
+                let core = app.state::<crate::commands::AppCoreState>();
+                if swap_meta(&core.svc, &link_key(target), "1").await?.as_deref() != Some("1") {
                     linked.push(target.label());
                     if changed.restart {
                         restart.push(target.label());

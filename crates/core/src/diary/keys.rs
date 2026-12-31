@@ -5,10 +5,10 @@ use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, Transaction};
 
 use crate::crypto::{self, KdfParams, Key};
-use crate::db::{device_id, make_stamp, next_local_seq, stamp_map};
+use crate::db::stamp_map;
 use crate::error::{AppError, AppResult};
 use crate::platform::{Platform, RandomSource, Secrets};
-use crate::sync::merge::{stamp_update, TableRow, WRAPS_UNIT};
+use crate::sync::merge::{new_stamp, stamp_update, TableRow, WRAPS_UNIT};
 
 const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -182,9 +182,7 @@ pub async fn create(
     let rw = recovery_wrap(&id, &key, &code, &mut kdf, plat).await?;
     plat.secrets.set_secret(&secret_name(&id), secret.as_ref())?;
 
-    let dev = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, now, seq, &dev).await?;
+    let (dev, seq, stamp) = new_stamp(tx, now).await?;
     sqlx::query(
         "INSERT INTO diary_key (id, created_at, updated_at, updated_by, deleted_at, versions, local_seq, status, pin_wrap, recovery_wrap, kdf)
          VALUES (?, ?, ?, ?, NULL, ?, ?, 'active', ?, ?, ?)",

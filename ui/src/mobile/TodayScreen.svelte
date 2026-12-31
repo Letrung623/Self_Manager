@@ -7,7 +7,7 @@
   import { flip } from 'svelte/animate';
   import { glideTo, rowIn, rowMs, rowOut, seen } from '../lib/motion';
   import { fly } from 'svelte/transition';
-  import { api, errorMessage } from '../lib/api';
+  import { api, errorMessage, onEvents } from '../lib/api';
   import {
     formatDueShort,
     formatTimeLeftChip,
@@ -22,11 +22,12 @@
   import BottomSheet from './BottomSheet.svelte';
   import {
     BOARDS,
-    BOARD_IDS,
     DEFAULT_DUE_TIME,
     FLIP_AGAIN_MS,
     FLIP_FIRST_MS,
+    boardBeside,
     checkMove,
+    clickSwallower,
     dropAsksDue,
     edgeStep,
     needsDue,
@@ -82,26 +83,13 @@
   let matrix: HTMLElement;
   let list = $state<HTMLElement>();
   let reloadAfterDrag = false;
-  /** The click that ends a swipe or a drag must not also open a task. A touch that moved may
-   * fire no click at all, so this is a short window rather than a flag. */
-  let swallowClicksUntil = 0;
-  const swallowNextClick = () => (swallowClicksUntil = performance.now() + 400);
+  const { swallowNextClick, onClickCapture } = clickSwallower();
   let finishing = $state<string | null>(null);
 
-  let mvTitle = $state('');
-  let mvTarget = $state<Board>('deadline');
-  let mvDate = $state('');
-  let mvTime = $state(DEFAULT_DUE_TIME);
+  let mv = $state({ title: '', target: 'deadline' as Board, date: '', time: DEFAULT_DUE_TIME });
   let mvError = $state('');
 
-  let dtTitle = $state('');
-  let dtDate = $state('');
-  let dtTime = $state('');
-  let dtLink = $state('');
-  let dtNote = $state('');
-  let dtReward = $state('');
-  let dtPenalty = $state('');
-  let dtDelegate = $state('');
+  let dt = $state({ title: '', date: '', time: '', link: '', note: '', reward: '', penalty: '', delegate: '' });
   let dtError = $state('');
 
   const board = $derived(BOARDS.find((b) => b.key === chosen)!);
@@ -137,14 +125,10 @@
   onMount(() => {
     reload();
     const clock = setInterval(() => (nowMs = Date.now()), 30000);
-    let unlistenData: (() => void) | null = null;
-    let unlistenPenalty: (() => void) | null = null;
-    api.onEvent('data_changed', () => reload()).then((u) => (unlistenData = u));
-    api.onEvent('penalty_created', () => reload()).then((u) => (unlistenPenalty = u));
+    const stopListening = onEvents({ data_changed: reload, penalty_created: reload });
     return () => {
       clearInterval(clock);
-      unlistenData?.();
-      unlistenPenalty?.();
+      stopListening();
     };
   });
 
@@ -293,7 +277,7 @@
     } else if (pull && now >= flipAt) {
       flipAt = now + FLIP_AGAIN_MS;
       const step = pull;
-      const next = typeof step === 'string' ? step : BOARDS[BOARDS.findIndex((b) => b.key === chosen) + step]?.key;
+      const next = typeof step === 'string' ? step : boardBeside(chosen, step);
       if (next) {
         drag.at = { board: next, slot: 0 };
         showBoard(next);
@@ -309,13 +293,14 @@
     return tabUnder(at) ? 0 : edgeStep(at.x, at.startX, matrix.getBoundingClientRect());
   }
 
-  function onHoldUp(e: PointerEvent) {
+  function onHoldEnd(e: PointerEvent) {
     if (press && e.pointerId === press.pointer) dropPress();
     if (!drag || drag.phase === 'placed' || e.pointerId !== dragPointer) return;
     cancelAnimationFrame(frame);
-    swallowNextClick();
     const { task, at } = drag;
-    if (!at) {
+    const cancelled = e.type === 'pointercancel';
+    if (!cancelled) swallowNextClick();
+    if (cancelled || !at) {
       goHome();
       return;
     }
@@ -323,13 +308,6 @@
     if (at.board !== task.quadrant) dropOn(task, at.board);
     else if (data[at.board][at.slot]?.id === task.id) letGo();
     else reorder(task, afterIn(at)).then(letGo);
-  }
-
-  function onHoldCancel(e: PointerEvent) {
-    if (press && e.pointerId === press.pointer) dropPress();
-    if (!drag || drag.phase === 'placed' || e.pointerId !== dragPointer) return;
-    cancelAnimationFrame(frame);
-    goHome();
   }
 
   const afterIn = (at: Place) => data[at.board].filter((t) => t.id !== drag?.task.id)[at.slot - 1]?.id ?? null;
@@ -386,12 +364,6 @@
     await reload();
   }
 
-  function onClickCapture(e: MouseEvent) {
-    if (performance.now() > swallowClicksUntil) return;
-    e.stopPropagation();
-    e.preventDefault();
-  }
-
   async function dropOn(task: Task, target: Board) {
     if (dropAsksDue(target, task.due_at, Date.now())) {
       openMove(task, target);
@@ -441,34 +413,34 @@
     });
   }
 
-  const mvForm = () => JSON.stringify([mvTitle, mvTarget, mvDate, mvTime]);
-  const dtForm = () => JSON.stringify([dtTitle, dtDate, dtTime, dtLink, dtNote, dtReward, dtPenalty, dtDelegate]);
   let formOpened = '';
 
   function openMove(task: Task, target?: Board) {
-    mvTitle = task.title;
-    mvTarget = target ?? (task.quadrant === 'inbox' ? chosen : task.quadrant);
-    mvDate = toLocalInputDate(task.due_at);
-    mvTime = toLocalInputTime(task.due_at) || DEFAULT_DUE_TIME;
+    mv = {
+      title: task.title,
+      target: target ?? (task.quadrant === 'inbox' ? chosen : task.quadrant),
+      date: toLocalInputDate(task.due_at),
+      time: toLocalInputTime(task.due_at) || DEFAULT_DUE_TIME
+    };
     mvError = '';
-    formOpened = mvForm();
+    formOpened = JSON.stringify(mv);
     sheet = { kind: 'move', task };
   }
 
   async function saveMove(task: Task) {
-    const title = mvTitle.trim();
+    const title = mv.title.trim();
     if (!title) {
       mvError = 'Hãy nhập tên việc';
       return;
     }
-    const check = checkMove(mvTarget, mvDate, mvTime, task.due_at, Date.now());
+    const check = checkMove(mv.target, mv.date, mv.time, task.due_at, Date.now());
     if (!check.ok) {
       mvError = check.error;
       return;
     }
     try {
       if (title !== task.title) await api.taskUpdate(task.id, { title });
-      await moveTo(task, mvTarget, check.dueAt);
+      await moveTo(task, mv.target, check.dueAt);
     } catch (e) {
       mvError = errorMessage(e);
     }
@@ -480,31 +452,33 @@
   }
 
   function openDetail(task: Task) {
-    dtTitle = task.title;
-    dtDate = toLocalInputDate(task.due_at);
-    dtTime = toLocalInputTime(task.due_at);
-    dtLink = task.link ?? '';
-    dtNote = task.note ?? '';
-    dtReward = task.reward ?? '';
-    dtPenalty = task.penalty ?? '';
-    dtDelegate = task.delegate_name ?? '';
+    dt = {
+      title: task.title,
+      date: toLocalInputDate(task.due_at),
+      time: toLocalInputTime(task.due_at),
+      link: task.link ?? '',
+      note: task.note ?? '',
+      reward: task.reward ?? '',
+      penalty: task.penalty ?? '',
+      delegate: task.delegate_name ?? ''
+    };
     dtError = '';
-    formOpened = dtForm();
+    formOpened = JSON.stringify(dt);
     sheet = { kind: 'detail', task };
   }
 
   async function saveDetail(task: Task) {
-    const dueAt = dtDate ? fromLocalDateAndTime(dtDate, dtTime || DEFAULT_DUE_TIME) : null;
+    const dueAt = dt.date ? fromLocalDateAndTime(dt.date, dt.time || DEFAULT_DUE_TIME) : null;
     const after = placeOf(task);
     try {
       const res = await api.taskUpdate(task.id, {
-        title: dtTitle,
+        title: dt.title,
         due_at: dueAt,
-        link: dtLink || null,
-        note: dtNote || null,
-        reward: dtReward || null,
-        penalty: dtPenalty || null,
-        ...(task.quadrant === 'delegated' ? { delegate_name: dtDelegate || null } : {})
+        link: dt.link || null,
+        note: dt.note || null,
+        reward: dt.reward || null,
+        penalty: dt.penalty || null,
+        ...(task.quadrant === 'delegated' ? { delegate_name: dt.delegate || null } : {})
       });
       sheet = null;
       if (res.quadrant !== task.quadrant) tellPushed(task, task.quadrant as Board, after);
@@ -579,15 +553,6 @@
       showToast(errorMessage(e));
     }
   }
-
-  function penaltyReason(p: Penalty): string {
-    return p.kind.startsWith('pomodoro') ? p.source_title : `“${p.source_title}” quá hạn`;
-  }
-
-  function canOpenHttp(link: string | null): boolean {
-    const low = (link ?? '').trim().toLowerCase();
-    return low.startsWith('http://') || low.startsWith('https://');
-  }
 </script>
 
 <section
@@ -600,8 +565,8 @@
   bind:this={section}
   onclickcapture={onClickCapture}
   onpointermove={onHoldMove}
-  onpointerup={onHoldUp}
-  onpointercancel={onHoldCancel}
+  onpointerup={onHoldEnd}
+  onpointercancel={onHoldEnd}
   oncontextmenu={(e) => (press || drag) && e.preventDefault()}
 >
   <div class="tieu-de"><h1>Actually Output</h1><p>Chỉ ghi việc có đầu ra kiểm chứng được.</p></div>
@@ -646,7 +611,7 @@
           class:chon={b.key === chosen}
           class:tha-vao={drag?.phase === 'moving' && drag.at?.board === b.key}
           style="--mau:{b.color}"
-          data-id="tab-o-{BOARD_IDS[b.key]}"
+          data-id="tab-o-{b.id}"
           data-board={b.key}
           onclick={() => showBoard(b.key)}
         ><i>{countIn(b.key)}</i>{b.short}</button>
@@ -764,46 +729,54 @@
   {/if}
 </section>
 
+{#snippet field<K extends string>(form: Record<K, string>, key: K, id: string, label: string, placeholder?: string)}
+  <div>
+    <label class="nhan-o" for={id}>{label}</label>
+    <input class="o" {id} data-id={id} {placeholder} bind:value={form[key]} />
+  </div>
+{/snippet}
+
+{#snippet due(form: { date: string; time: string }, id: string, dataId: string)}
+  <div class="hai">
+    <div>
+      <label class="nhan-o" for="{id}-ngay">Hạn chót</label>
+      <input class="o" id="{id}-ngay" type="date" data-id="{dataId}-ngay" bind:value={form.date} />
+    </div>
+    <div>
+      <label class="nhan-o" for="{id}-gio">Giờ</label>
+      <input class="o" id="{id}-gio" type="time" data-id="{dataId}-gio" bind:value={form.time} />
+    </div>
+  </div>
+{/snippet}
+
 {#if sheet?.kind === 'move'}
   {@const task = sheet.task}
   <BottomSheet
     id="sheet-chuyen-o"
     title={task.quadrant === 'inbox' ? 'Xếp vào ô nào?' : 'Chuyển sang ô nào?'}
     onClose={closeMove}
-    dirty={() => mvForm() !== formOpened}
+    dirty={() => JSON.stringify(mv) !== formOpened}
   >
-    <div>
-      <label class="nhan-o" for="s-ten">Tên việc</label>
-      <input class="o" id="s-ten" data-id="s-ten" placeholder="Có đầu ra kiểm chứng được" bind:value={mvTitle} />
-    </div>
+    {@render field(mv, 'title', 's-ten', 'Tên việc', 'Có đầu ra kiểm chứng được')}
     <div>
       <span class="nhan-o">Ô</span>
       <div class="chon-o">
         {#each BOARDS as b (b.key)}
           <button
             style="--mau:{b.color}"
-            class:chon={b.key === mvTarget}
-            aria-pressed={b.key === mvTarget}
-            data-id="s-o-{BOARD_IDS[b.key]}"
+            class:chon={b.key === mv.target}
+            aria-pressed={b.key === mv.target}
+            data-id="s-o-{b.id}"
             onclick={() => {
-              mvTarget = b.key;
+              mv.target = b.key;
               mvError = '';
             }}
           >{b.label}</button>
         {/each}
       </div>
     </div>
-    <div class="hai">
-      <div>
-        <label class="nhan-o" for="s-ngay">Hạn chót</label>
-        <input class="o" id="s-ngay" type="date" data-id="s-ngay" bind:value={mvDate} />
-      </div>
-      <div>
-        <label class="nhan-o" for="s-gio">Giờ</label>
-        <input class="o" id="s-gio" type="time" data-id="s-gio" bind:value={mvTime} />
-      </div>
-    </div>
-    {#if needsDue(mvTarget)}
+    {@render due(mv, 's', 's')}
+    {#if needsDue(mv.target)}
       <p class="goi-y">Ô này bắt buộc có hạn chót. Còn dưới 3 ngày thì việc vào thẳng ô Deadline.</p>
     {/if}
     {#if mvError}<p class="loi" role="alert" data-id="s-loi">{mvError}</p>{/if}
@@ -815,48 +788,27 @@
   </BottomSheet>
 {:else if sheet?.kind === 'detail'}
   {@const task = sheet.task}
-  <BottomSheet id="sheet-chi-tiet-viec" title="Chi tiết việc" onClose={() => (sheet = null)} dirty={() => dtForm() !== formOpened}>
-    <div>
-      <label class="nhan-o" for="ct-ten">Tên việc</label>
-      <input class="o" id="ct-ten" data-id="ct-ten" bind:value={dtTitle} />
-    </div>
-    <div class="hai">
-      <div>
-        <label class="nhan-o" for="ct-ngay">Hạn chót</label>
-        <input class="o" id="ct-ngay" type="date" data-id="ct-han-ngay" bind:value={dtDate} />
-      </div>
-      <div>
-        <label class="nhan-o" for="ct-gio">Giờ</label>
-        <input class="o" id="ct-gio" type="time" data-id="ct-han-gio" bind:value={dtTime} />
-      </div>
-    </div>
+  <BottomSheet id="sheet-chi-tiet-viec" title="Chi tiết việc" onClose={() => (sheet = null)} dirty={() => JSON.stringify(dt) !== formOpened}>
+    {@render field(dt, 'title', 'ct-ten', 'Tên việc')}
+    {@render due(dt, 'ct', 'ct-han')}
     {#if task.quadrant === 'delegated'}
-      <div>
-        <label class="nhan-o" for="ct-nho-ai">Nhờ ai</label>
-        <input class="o" id="ct-nho-ai" data-id="ct-nho-ai" placeholder="Tên người nhận việc" bind:value={dtDelegate} />
-      </div>
+      {@render field(dt, 'delegate', 'ct-nho-ai', 'Nhờ ai', 'Tên người nhận việc')}
     {/if}
     <div>
       <label class="nhan-o" for="ct-link">Địa chỉ / Link</label>
       <div class="nhap">
-        <input class="o" id="ct-link" data-id="ct-link" bind:value={dtLink} />
-        {#if canOpenHttp(task.link)}
+        <input class="o" id="ct-link" data-id="ct-link" bind:value={dt.link} />
+        {#if /^\s*https?:\/\//i.test(task.link ?? '')}
           <button class="nut-phu" data-id="ct-mo-link" onclick={() => openLink(task)}>Mở</button>
         {/if}
       </div>
     </div>
     <div>
       <label class="nhan-o" for="ct-ghi-chu">Ghi chú</label>
-      <textarea class="o" id="ct-ghi-chu" rows="3" data-id="ct-ghi-chu" bind:value={dtNote}></textarea>
+      <textarea class="o" id="ct-ghi-chu" rows="3" data-id="ct-ghi-chu" bind:value={dt.note}></textarea>
     </div>
-    <div>
-      <label class="nhan-o" for="ct-thuong">🎁 Thưởng nếu xong</label>
-      <input class="o" id="ct-thuong" data-id="ct-thuong" bind:value={dtReward} />
-    </div>
-    <div>
-      <label class="nhan-o" for="ct-phat">⚡ Phạt nếu trễ</label>
-      <input class="o" id="ct-phat" data-id="ct-phat" placeholder="Để trống nếu không phạt" bind:value={dtPenalty} />
-    </div>
+    {@render field(dt, 'reward', 'ct-thuong', '🎁 Thưởng nếu xong')}
+    {@render field(dt, 'penalty', 'ct-phat', '⚡ Phạt nếu trễ', 'Để trống nếu không phạt')}
     {#if dtError}<p class="loi" role="alert">{dtError}</p>{/if}
     <div class="hai">
       <button class="nut-phu nut-do" data-id="ct-xoa" onclick={() => deleteTask(task)}>Xóa</button>
@@ -870,7 +822,7 @@
       {#if p.due_at}
         “{p.source_title}” đã quá hạn lúc <b>{formatDueShort(p.due_at)}</b>.
       {:else}
-        {penaltyReason(p)}
+        {p.kind.startsWith('pomodoro') ? p.source_title : `“${p.source_title}” quá hạn`}
       {/if}
     </p>
     <div class="the-dt noi-dung-phat" data-id="sp-noi-dung">{p.text}</div>
@@ -883,11 +835,6 @@
 {/if}
 
 <style>
-  .trang-dt {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
   .phat {
     display: flex;
     gap: 10px;
@@ -920,6 +867,7 @@
     gap: 8px;
     box-shadow: 4px 4px 0 var(--m);
     margin-bottom: 6px;
+    touch-action: pan-y;
     transition:
       background 0.2s,
       border-color 0.2s,
@@ -1001,14 +949,27 @@
     border-left: 5px solid var(--mau);
     border-radius: calc(14px * var(--ti-bo));
     padding: 4px 4px 4px 2px;
+    user-select: none;
+    -webkit-user-select: none;
   }
-  .hop {
+  .hop,
+  .hop-xong,
+  .them,
+  .xoa-xong {
     flex: none;
     width: 44px;
     height: 44px;
+  }
+  .hop,
+  .them,
+  .xoa-xong {
     border: 0;
     background: none;
     cursor: pointer;
+  }
+  .hop,
+  .hop-xong,
+  .xoa-xong {
     display: grid;
     place-items: center;
     padding: 0;
@@ -1038,11 +999,6 @@
     transition: clip-path var(--vua) var(--em);
   }
   .hop-xong {
-    flex: none;
-    width: 44px;
-    height: 44px;
-    display: grid;
-    place-items: center;
     color: var(--chinh-dam);
     font-weight: 800;
   }
@@ -1080,19 +1036,9 @@
     align-items: center;
   }
   .them {
-    flex: none;
-    border: 0;
-    background: none;
-    width: 44px;
-    height: 44px;
     border-radius: calc(9px * var(--ti-bo));
     color: var(--phu);
-    cursor: pointer;
     font-size: calc(18px * var(--ti-chu));
-  }
-  .viec {
-    user-select: none;
-    -webkit-user-select: none;
   }
   .nhac-len {
     outline: 2px solid var(--chu);
@@ -1121,17 +1067,6 @@
     }
   }
   .xoa-xong {
-    flex: none;
-    display: grid;
-    place-items: center;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    cursor: pointer;
-  }
-  .xoa-xong {
-    width: 44px;
     color: var(--nguy-hiem);
   }
   .ba {
@@ -1175,9 +1110,6 @@
     flex-wrap: wrap;
     gap: 6px;
     margin-top: 10px;
-  }
-  .ma-tran {
-    touch-action: pan-y;
   }
   .ma-tran.dang-keo {
     outline: 2px dashed var(--m);

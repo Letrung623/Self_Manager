@@ -101,12 +101,16 @@ pub mod windows {
         code == 0 && value == 0
     }
 
-    pub async fn enabled(svc: &CoreService) -> AppResult<bool> {
+    pub(crate) async fn is_on(svc: &CoreService, key: &str) -> AppResult<bool> {
         let mut tx = svc.pool.begin().await?;
-        Ok(get_meta(&mut tx, META_ENABLED).await?.as_deref() != Some("off"))
+        Ok(get_meta(&mut tx, key).await?.as_deref() != Some("off"))
     }
 
-    async fn swap_meta(svc: &CoreService, key: &str, value: &str) -> AppResult<Option<String>> {
+    pub async fn enabled(svc: &CoreService) -> AppResult<bool> {
+        is_on(svc, META_ENABLED).await
+    }
+
+    pub(crate) async fn swap_meta(svc: &CoreService, key: &str, value: &str) -> AppResult<Option<String>> {
         let mut tx = svc.pool.begin().await?;
         let old = get_meta(&mut tx, key).await?;
         set_meta(&mut tx, key, value).await?;

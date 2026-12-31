@@ -1,21 +1,35 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
-  import { formatDdMmYyyy, weekdayLabel, WEEKDAY_NAMES } from '../lib/format';
-  import { askConfirm, showToast } from '../lib/uiState.svelte';
+  import { api, errorMessage, onEvents } from '../lib/api';
+  import Dialog from '../components/Dialog.svelte';
+  import TextField from '../lib/TextField.svelte';
+  import { formatDdMmYyyy, slotsText, toLocalInputDate, weekdayLabel, WEEKDAY_NAMES } from '../lib/format';
+  import { askConfirm, orToast, showToast } from '../lib/uiState.svelte';
   import { confirmAiDialog, takeAiDialog } from '../lib/aiDialog.svelte';
-  import { fadeOut } from '../lib/motion';
   import { gridHours, placedEvents } from '../lib/week';
   import TimeField from '../components/TimeField.svelte';
   import type {
     AiStatus,
     Category,
+    EventIssue,
     SkippedRow,
     Timetable,
     TimetableEvent
   } from '../lib/types';
 
   const CAT_COLORS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+  const SKIP_REASONS: Record<SkippedRow['reason'], string> = {
+    no_time: 'không có thứ hoặc tiết',
+    duplicate: 'trùng dòng khác',
+    unreadable: 'không đọc được'
+  };
+
+  const ISSUES: Record<EventIssue, string> = {
+    incomplete: 'Thiếu thông tin',
+    overlap: 'Trùng giờ',
+    too_short: 'Dưới 15 phút'
+  };
 
   type SubScreen = 'import' | 'edit' | 'view';
 
@@ -97,14 +111,8 @@
   }
 
   export async function reload(forceScreen?: SubScreen) {
-    try {
-      const [ttRes, catRes] = await Promise.all([
-        api.timetableList(),
-        api.categoryList()
-      ]);
-      timetables = ttRes.timetables;
-      categories = catRes.categories;
-      activeTimetable = timetables.find((t) => t.is_active) ?? null;
+    await orToast(async () => {
+      await loadLists();
 
       if (forceScreen) screen = forceScreen;
       else if (firstLoad) screen = 'view';
@@ -114,9 +122,7 @@
 
       if (screen === 'edit') await loadEditTimetable(editTimetable!.id);
       else if (screen === 'view') await loadWeekView();
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   async function loadWeekView() {
@@ -133,34 +139,39 @@
     editTimetable = res.timetable;
     editEvents = res.events;
     canActivate = res.can_activate;
-    const catRes = await api.categoryList();
-    categories = catRes.categories;
-    const ttRes = await api.timetableList();
+    await loadLists();
+  }
+
+  async function loadLists() {
+    const [ttRes, catRes] = await Promise.all([api.timetableList(), api.categoryList()]);
     timetables = ttRes.timetables;
+    categories = catRes.categories;
     activeTimetable = timetables.find((t) => t.is_active) ?? null;
+  }
+
+  async function openEditor(id: string) {
+    await loadEditTimetable(id);
+    screen = 'edit';
+  }
+
+  async function loadTimetables() {
+    timetables = (await api.timetableList()).timetables;
+  }
+
+  async function reloadCategories() {
+    if (editTimetable) await loadEditTimetable(editTimetable.id);
+    else categories = (await api.categoryList()).categories;
   }
 
   onMount(() => {
     reload();
     loadAiState();
-    let unlisten: (() => void) | null = null;
-    let unlistenDay: (() => void) | null = null;
-    api.onEvent('data_changed', () => reload()).then((u) => (unlisten = u));
-    api.onEvent('day_changed', () => reload()).then((u) => (unlistenDay = u));
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        evDialogOpen = false;
-        catDialogOpen = false;
-        listModalOpen = false;
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      unlisten?.();
-      unlistenDay?.();
-      window.removeEventListener('keydown', onKey);
-    };
+    return onEvents({ data_changed: () => reload(), day_changed: () => reload() });
   });
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') evDialogOpen = catDialogOpen = listModalOpen = false;
+  }
 
   $effect(() => {
     const req = takeAiDialog(['timetable_import']);
@@ -172,15 +183,13 @@
   });
 
   async function pickAndImport() {
-    try {
+    await orToast(async () => {
       const selected = await api.pickFile([
         { name: 'Thời khóa biểu', extensions: ['xlsx', 'csv', 'ics', 'pdf'] }
       ]);
-      if (!selected || typeof selected !== 'string') return;
+      if (!selected) return;
       await runImport(selected);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   async function droppedPath(e: DragEvent): Promise<string | null> {
@@ -195,23 +204,19 @@
   }
 
   async function importDropped(e: DragEvent) {
-    try {
+    await orToast(async () => {
       const path = await droppedPath(e);
       if (path) await runImport(path);
-    } catch (err) {
-      showToast(errorMessage(err));
-    }
+    });
   }
 
   async function pickImageForAi() {
     if (!aiReady) return;
-    try {
+    await orToast(async () => {
       const selected = await api.pickFile([{ name: 'Ảnh chụp TKB', extensions: ['png', 'jpg', 'jpeg'] }]);
-      if (!selected || typeof selected !== 'string') return;
+      if (!selected) return;
       readImage(selected);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   async function imageDropped(e: DragEvent) {
@@ -219,12 +224,10 @@
       e.preventDefault();
       return;
     }
-    try {
+    await orToast(async () => {
       const path = await droppedPath(e);
       if (path) readImage(path);
-    } catch (err) {
-      showToast(errorMessage(err));
-    }
+    });
   }
 
   async function readImage(path: string) {
@@ -264,13 +267,9 @@
           ? await api.timetableImportAi(path, aiPinValue)
           : await api.timetableImport(path);
       skippedRows = res.skipped;
-      await loadEditTimetable(res.timetable.id);
-      screen = 'edit';
-      if (res.skipped.length > 0) {
-        showToast(`Đã nhập ${res.events.length} buổi, bỏ qua ${res.skipped.length} dòng chưa rõ`);
-      } else {
-        showToast(`Đã nhập ${res.events.length} buổi, hãy rà soát trước khi xong`);
-      }
+      await openEditor(res.timetable.id);
+      const rest = res.skipped.length ? `bỏ qua ${res.skipped.length} dòng chưa rõ` : 'hãy rà soát trước khi xong';
+      showToast(`Đã nhập ${res.events.length} buổi, ${rest}`);
       return true;
     } catch (e) {
       showToast(errorMessage(e));
@@ -281,20 +280,18 @@
   }
 
   async function startManualTimetable() {
-    try {
+    await orToast(async () => {
       const tt = await api.timetableCreate();
       skippedRows = [];
-      await loadEditTimetable(tt.id);
-      screen = 'edit';
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+      await openEditor(tt.id);
+    });
   }
 
   async function finishAndActivate() {
-    if (!editTimetable) return;
-    try {
-      const res = await api.timetableActivate(editTimetable.id);
+    const id = editTimetable?.id;
+    if (!id) return;
+    await orToast(async () => {
+      const res = await api.timetableActivate(id);
       const placedCount = res.placements.reduce((s, p) => s + p.placed.length, 0);
       const missingCount = res.placements.reduce((s, p) => s + p.missing, 0);
       if (missingCount > 0) {
@@ -304,9 +301,7 @@
       }
       await loadWeekView();
       screen = 'view';
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   function openNewEvent(weekday: number) {
@@ -345,7 +340,7 @@
     }
     try {
       const res = await api.eventSave({
-        ...(evEditId ? { id: evEditId } : {}),
+        id: evEditId ?? undefined,
         timetable_id: editTimetable.id,
         category_id: evCatId,
         weekday: Number(evWeekday),
@@ -358,7 +353,7 @@
         const msg = res.moved
           .map((m) =>
             m.placed.length > 0
-              ? `${m.title} → ${m.placed.map((s) => `${weekdayLabel(s.weekday)} ${s.start}–${s.end}`).join(', ')}`
+              ? `${m.title} → ${slotsText(m.placed)}`
               : `${m.title} thiếu ${m.missing} buổi`
           )
           .join('; ');
@@ -410,14 +405,13 @@
   async function saveCategoryDialog() {
     try {
       await api.categorySave({
-        ...(catEdit ? { id: catEdit.id } : {}),
+        id: catEdit?.id,
         name: catEditName,
         color: catEditColor
       });
       if (!catEdit) showToast('Đã thêm đầu việc');
       catDialogOpen = false;
-      if (editTimetable) await loadEditTimetable(editTimetable.id);
-      else categories = (await api.categoryList()).categories;
+      await reloadCategories();
     } catch (e) {
       catError = errorMessage(e);
     }
@@ -433,8 +427,7 @@
         try {
           await api.categoryDelete(target.id);
           catDialogOpen = false;
-          if (editTimetable) await loadEditTimetable(editTimetable.id);
-          else categories = (await api.categoryList()).categories;
+          await reloadCategories();
           showToast('Đã xóa đầu việc');
         } catch (e) {
           catError = errorMessage(e);
@@ -445,36 +438,25 @@
   }
 
   async function openSavedTimetables() {
-    timetables = (await api.timetableList()).timetables;
+    await loadTimetables();
     renameTargetId = null;
     listModalOpen = true;
   }
 
   async function reopenTimetable(tt: Timetable) {
-    try {
-      await api.timetableActivate(tt.id);
-      listModalOpen = false;
-      await loadEditTimetable(tt.id);
-      screen = 'edit';
-    } catch {
-      listModalOpen = false;
-      await loadEditTimetable(tt.id);
-      screen = 'edit';
-    }
+    await api.timetableActivate(tt.id).catch(() => {});
+    listModalOpen = false;
+    await openEditor(tt.id);
   }
 
   async function commitRename(tt: Timetable) {
     if (!renameText.trim()) return;
-    try {
+    await orToast(async () => {
       await api.timetableRename(tt.id, renameText.trim());
       renameTargetId = null;
-      timetables = (await api.timetableList()).timetables;
-      if (editTimetable?.id === tt.id) {
-        await loadEditTimetable(tt.id);
-      }
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+      await loadTimetables();
+      if (editTimetable?.id === tt.id) await loadEditTimetable(tt.id);
+    });
   }
 
   function deleteSavedTimetable(tt: Timetable) {
@@ -483,61 +465,29 @@
       body: `Bạn chắc chắn muốn xóa “${tt.name}”?`,
       onConfirm: async () => {
         await api.timetableDelete(tt.id);
-        timetables = (await api.timetableList()).timetables;
+        await loadTimetables();
         showToast('Đã xóa thời khóa biểu');
       }
     });
   }
 
-  function weekDates(): { wd: number; label: string; dateStr: string; isToday: boolean }[] {
-    if (!weekStart) {
-      return WEEKDAY_NAMES.map((name, idx) => ({
-        wd: idx + 1,
-        label: name,
-        dateStr: '',
-        isToday: false
-      }));
-    }
+  const weekDays = $derived.by(() => {
     const [y, m, d] = weekStart.split('-').map(Number);
-    const base = new Date(y, m - 1, d);
-    return WEEKDAY_NAMES.map((name, idx) => {
-      const cur = new Date(base);
-      cur.setDate(base.getDate() + idx);
-      const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
-      const ddmm = `${String(cur.getDate()).padStart(2, '0')}/${String(cur.getMonth() + 1).padStart(2, '0')}`;
-      return {
-        wd: idx + 1,
-        label: `${name} · ${ddmm}`,
-        dateStr: iso,
-        isToday: iso === todayStr
-      };
+    return WEEKDAY_NAMES.map((name, i) => {
+      if (!weekStart) return { wd: i + 1, label: name, isToday: false };
+      const day = toLocalInputDate(new Date(y, m - 1, d + i).getTime());
+      return { wd: i + 1, label: `${name} · ${formatDdMmYyyy(day).slice(0, 5)}`, isToday: day === todayStr };
     });
-  }
-
-  function skipReasonLabel(reason: SkippedRow['reason']): string {
-    switch (reason) {
-      case 'no_time':
-        return 'không có thứ hoặc tiết';
-      case 'duplicate':
-        return 'trùng dòng khác';
-      default:
-        return 'không đọc được';
-    }
-  }
-
-  function issueLabel(issue: string): string {
-    switch (issue) {
-      case 'incomplete':
-        return 'Thiếu thông tin';
-      case 'overlap':
-        return 'Trùng giờ';
-      case 'too_short':
-        return 'Dưới 15 phút';
-      default:
-        return issue;
-    }
-  }
+  });
 </script>
+
+<svelte:window onkeydown={onKey} />
+
+{#snippet problem(text: string)}
+  {#if text}
+    <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{text}</p>
+  {/if}
+{/snippet}
 
 {#snippet dayCard(weekday: number | null, name: string)}
   <section class="the the-ngay" data-id="the-ngay-{weekday ?? 'chua-ro'}">
@@ -558,7 +508,7 @@
           {#if ev.needs_review || ev.issues.length > 0}
             <span class="hang" style="gap:4px">
               {#if ev.needs_review}<span class="chip chip-vang">kiểm tra lại giờ</span>{/if}
-              {#each ev.issues as iss}<span class="chip chip-do">{issueLabel(iss)}</span>{/each}
+              {#each ev.issues as iss}<span class="chip chip-do">{ISSUES[iss]}</span>{/each}
             </span>
           {/if}
         </span>
@@ -683,7 +633,7 @@
           <b>Một số dòng trong file chưa xếp được tự động ({skippedRows.length}):</b>
           <ul style="margin:6px 0 0 18px;padding:0;font-size:calc(13px * var(--ti-chu))">
             {#each skippedRows as sr}
-              <li>Dòng {sr.row}: {sr.text} ({skipReasonLabel(sr.reason)})</li>
+              <li>Dòng {sr.row}: {sr.text} ({SKIP_REASONS[sr.reason]})</li>
             {/each}
           </ul>
         </div>
@@ -722,8 +672,7 @@
           data-id="nut-chinh-sua-tkb"
           onclick={async () => {
             if (activeTimetable) {
-              await loadEditTimetable(activeTimetable.id);
-              screen = 'edit';
+              await openEditor(activeTimetable.id);
             } else {
               screen = 'import';
             }
@@ -749,7 +698,7 @@
           <div class="lich-trong">
             <div class="lich-dau">
               <div>Giờ</div>
-              {#each weekDates() as col}
+              {#each weekDays as col}
                 <div class:hom-nay={col.isToday}>
                   {#if col.isToday}
                     <span>{col.label}</span>
@@ -766,7 +715,7 @@
                   <span class:dau={i === 0} style="top:{i === 0 ? 3 : line.top}px">{line.label}</span>
                 {/each}
               </div>
-              {#each weekDates() as col}
+              {#each weekDays as col}
                 <div class="cot-ngay" class:hom-nay={col.isToday} data-id="cot-{col.wd}">
                   {#each hourLines.slice(1) as line}
                     <div class="ke" style="top:{line.top}px"></div>
@@ -795,183 +744,138 @@
 {/if}
 
 {#if aiPinOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-pin-ai">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-pin-ai-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-pin-ai-tieu-de">Nhập mã PIN AI</h2>
-        <button class="nut-icon" aria-label="Đóng" onclick={() => { aiPin = ''; aiPinOpen = false; }}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <p class="mo-ta">Ảnh sẽ được thu nhỏ, bỏ thông tin vị trí/máy chụp, rồi gửi tới AI đã chọn. Chỉ ảnh này được gửi.</p>
-        <input type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="o-pin-ai-o" aria-label="Mã PIN AI" bind:value={aiPin} onkeydown={(e) => e.key === 'Enter' && submitAiPin()} />
-        {#if aiPinErr}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{aiPinErr}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" onclick={() => { aiPin = ''; aiPinOpen = false; }}>Hủy</button>
-        <button class="nut" data-id="o-pin-ai-gui" onclick={submitAiPin}>Đọc ảnh</button>
-      </div>
-    </div>
-  </div>
+  <Dialog id="o-pin-ai" title="Nhập mã PIN AI" closeLabel="Đóng" onClose={() => { aiPin = ''; aiPinOpen = false; }}>
+    <p class="mo-ta">Ảnh sẽ được thu nhỏ, bỏ thông tin vị trí/máy chụp, rồi gửi tới AI đã chọn. Chỉ ảnh này được gửi.</p>
+    <input type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="o-pin-ai-o" aria-label="Mã PIN AI" bind:value={aiPin} onkeydown={(e) => e.key === 'Enter' && submitAiPin()} />
+    {@render problem(aiPinErr)}
+    {#snippet footer()}
+      <button class="nut-phu" onclick={() => { aiPin = ''; aiPinOpen = false; }}>Hủy</button>
+      <button class="nut" data-id="o-pin-ai-gui" onclick={submitAiPin}>Đọc ảnh</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if evDialogOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-su-kien">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-su-kien-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-su-kien-tieu-de">{evEditId ? 'Sửa sự kiện' : 'Thêm sự kiện'}</h2>
-        <button class="nut-icon" data-id="o-su-kien-dong" onclick={() => (evDialogOpen = false)}>✕</button>
+  <Dialog id="o-su-kien" title={evEditId ? 'Sửa sự kiện' : 'Thêm sự kiện'} closeId="o-su-kien-dong" onClose={() => (evDialogOpen = false)}>
+    <div class="nhom-o">
+      <label class="nhan-o" for="sk-o-dau-viec">Đầu việc</label>
+      <select id="sk-o-dau-viec" class="o-dien" data-id="sk-o-dau-viec" bind:value={evCatId}>
+        {#each categories as cat (cat.id)}
+          <option value={cat.id}>{cat.name}</option>
+        {/each}
+      </select>
+    </div>
+    <div class="nhom-o">
+      <label class="nhan-o" for="sk-o-thu">Thứ</label>
+      <select id="sk-o-thu" class="o-dien" data-id="sk-o-thu" bind:value={evWeekday}>
+        {#each WEEKDAY_NAMES as wname, idx}
+          <option value={idx + 1}>{wname}</option>
+        {/each}
+      </select>
+    </div>
+    <div class="luoi luoi-2">
+      <div class="nhom-o">
+        <span class="nhan-o">Bắt đầu</span>
+        <TimeField id="sk-o-bat-dau" label="Bắt đầu" bind:value={evStart} />
       </div>
-      <div class="o-bat-len-noi">
-        <div class="nhom-o">
-          <label class="nhan-o" for="sk-o-dau-viec">Đầu việc</label>
-          <select id="sk-o-dau-viec" class="o-dien" data-id="sk-o-dau-viec" bind:value={evCatId}>
-            {#each categories as cat (cat.id)}
-              <option value={cat.id}>{cat.name}</option>
-            {/each}
-          </select>
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="sk-o-thu">Thứ</label>
-          <select id="sk-o-thu" class="o-dien" data-id="sk-o-thu" bind:value={evWeekday}>
-            {#each WEEKDAY_NAMES as wname, idx}
-              <option value={idx + 1}>{wname}</option>
-            {/each}
-          </select>
-        </div>
-        <div class="luoi luoi-2">
-          <div class="nhom-o">
-            <span class="nhan-o">Bắt đầu</span>
-            <TimeField id="sk-o-bat-dau" label="Bắt đầu" bind:value={evStart} />
-          </div>
-          <div class="nhom-o">
-            <span class="nhan-o">Kết thúc</span>
-            <TimeField id="sk-o-ket-thuc" label="Kết thúc" bind:value={evEnd} />
-          </div>
-        </div>
-        {#if evEnd < evStart}
-          <p class="nho" data-id="sk-o-qua-dem">Xong lúc {evEnd} ngày hôm sau.</p>
-        {/if}
-        <div class="nhom-o">
-          <label class="nhan-o" for="sk-o-ghi-chu">Ghi chú (phòng, link…)</label>
-          <input id="sk-o-ghi-chu" class="o-dien" data-id="sk-o-ghi-chu" bind:value={evNote} />
-        </div>
-        {#if evError}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{evError}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        {#if evEditId}
-          <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="sk-o-xoa" onclick={deleteEventDialog}>Xóa</button>
-        {/if}
-        <button class="nut-phu" data-id="sk-o-huy" onclick={() => (evDialogOpen = false)}>Hủy</button>
-        <button class="nut" data-id="sk-o-luu" onclick={saveEvent}>Lưu sự kiện</button>
+      <div class="nhom-o">
+        <span class="nhan-o">Kết thúc</span>
+        <TimeField id="sk-o-ket-thuc" label="Kết thúc" bind:value={evEnd} />
       </div>
     </div>
-  </div>
+    {#if evEnd < evStart}
+      <p class="nho" data-id="sk-o-qua-dem">Xong lúc {evEnd} ngày hôm sau.</p>
+    {/if}
+    <TextField id="sk-o-ghi-chu" label="Ghi chú (phòng, link…)" bind:value={evNote} />
+    {@render problem(evError)}
+    {#snippet footer()}
+      {#if evEditId}
+        <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="sk-o-xoa" onclick={deleteEventDialog}>Xóa</button>
+      {/if}
+      <button class="nut-phu" data-id="sk-o-huy" onclick={() => (evDialogOpen = false)}>Hủy</button>
+      <button class="nut" data-id="sk-o-luu" onclick={saveEvent}>Lưu sự kiện</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if catDialogOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-danh-muc">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-danh-muc-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-danh-muc-tieu-de">{catEdit ? 'Sửa đầu việc' : 'Đầu việc mới'}</h2>
-        <button class="nut-icon" data-id="o-danh-muc-dong" onclick={() => (catDialogOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <div class="nhom-o">
-          <label class="nhan-o" for="dm-o-ten">Tên đầu việc</label>
-          <input
-            id="dm-o-ten"
-            class="o-dien"
-            placeholder="Ví dụ: Học Rust"
-            data-id="dm-o-ten"
-            bind:value={catEditName}
-            onkeydown={(e) => e.key === 'Enter' && saveCategoryDialog()}
-            {@attach (el) => { if (!catEdit) el.focus(); }}
-          />
-        </div>
-        <div class="nhom-o">
-          <span class="nhan-o">Màu</span>
-          <div class="mau-chon" data-id="dm-o-mau">
-            {#each CAT_COLORS as c}
-              <button
-                class="dm-{c}"
-                class:dang-chon={catEditColor === c}
-                onclick={() => (catEditColor = c)}
-                aria-label="Màu {c}"
-              ></button>
-            {/each}
-          </div>
-        </div>
-        {#if catError}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{catError}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        {#if catEdit}
-          <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="dm-o-xoa" onclick={deleteCategoryDialog}>Xóa</button>
-        {/if}
-        <button class="nut" data-id="dm-o-luu" onclick={saveCategoryDialog}>Lưu</button>
+  <Dialog id="o-danh-muc" title={catEdit ? 'Sửa đầu việc' : 'Đầu việc mới'} closeId="o-danh-muc-dong" onClose={() => (catDialogOpen = false)}>
+    <TextField
+      id="dm-o-ten"
+      label="Tên đầu việc"
+      placeholder="Ví dụ: Học Rust"
+      bind:value={catEditName}
+      onkeydown={(e) => e.key === 'Enter' && saveCategoryDialog()}
+      {@attach (el) => { if (!catEdit) el.focus(); }}
+    />
+    <div class="nhom-o">
+      <span class="nhan-o">Màu</span>
+      <div class="mau-chon" data-id="dm-o-mau">
+        {#each CAT_COLORS as c}
+          <button
+            class="dm-{c}"
+            class:dang-chon={catEditColor === c}
+            onclick={() => (catEditColor = c)}
+            aria-label="Màu {c}"
+          ></button>
+        {/each}
       </div>
     </div>
-  </div>
+    {@render problem(catError)}
+    {#snippet footer()}
+      {#if catEdit}
+        <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="dm-o-xoa" onclick={deleteCategoryDialog}>Xóa</button>
+      {/if}
+      <button class="nut" data-id="dm-o-luu" onclick={saveCategoryDialog}>Lưu</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if listModalOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-cac-lich-da-tao">
-    <div class="o-bat-len-than" style="width:min(620px,100%)" role="dialog" aria-modal="true" aria-labelledby="o-cac-lich-da-tao-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-cac-lich-da-tao-tieu-de">Các lịch đã tạo</h2>
-        <button class="nut-icon" onclick={() => (listModalOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <div class="hang-gian">
-          <p class="mo-ta">Các thời khóa biểu cũ được giữ nguyên để mở lại bất cứ lúc nào.</p>
-          <button
-            class="nut"
-            onclick={() => {
-              listModalOpen = false;
-              screen = 'import';
-            }}
-          >+ Tạo lịch mới</button>
-        </div>
-        {#each timetables as tt (tt.id)}
-          <div class="dong-cai-dat" style="flex-wrap:wrap">
-            <div class="gian" style="min-width:200px">
-              {#if renameTargetId === tt.id}
-                <div class="hang" style="flex-wrap:nowrap">
-                  <input class="o-dien" bind:value={renameText} onkeydown={(e) => { if (e.key === 'Enter') commitRename(tt); }} />
-                  <button class="nut-nho" onclick={() => commitRename(tt)}>Lưu</button>
-                </div>
-              {:else}
-                <b>{tt.name}</b>
-                {#if tt.is_active}<span class="chip chip-xanh" style="margin-left:6px">Đang dùng</span>{/if}
-                <p class="nho">{new Date(tt.created_at).toLocaleString('vi-VN')} · {tt.event_count} sự kiện</p>
-              {/if}
-            </div>
-            <div class="hang">
-              <button class="nut-nho" onclick={() => reopenTimetable(tt)}>Mở lại</button>
-              <button
-                class="nut-nho"
-                onclick={() => {
-                  renameTargetId = tt.id;
-                  renameText = tt.name;
-                }}
-              >Đổi tên</button>
-              <button
-                class="nut-nho nut-nguy"
-                disabled={tt.is_active}
-                onclick={() => deleteSavedTimetable(tt)}
-              >Xóa</button>
-            </div>
-          </div>
-        {/each}
-        {#if timetables.length === 0}
-          <p class="nho">Chưa có thời khóa biểu nào được lưu.</p>
-        {/if}
-      </div>
+  <Dialog id="o-cac-lich-da-tao" title="Các lịch đã tạo" onClose={() => (listModalOpen = false)} style="width:min(620px,100%)">
+    <div class="hang-gian">
+      <p class="mo-ta">Các thời khóa biểu cũ được giữ nguyên để mở lại bất cứ lúc nào.</p>
+      <button
+        class="nut"
+        onclick={() => {
+          listModalOpen = false;
+          screen = 'import';
+        }}
+      >+ Tạo lịch mới</button>
     </div>
-  </div>
+    {#each timetables as tt (tt.id)}
+      <div class="dong-cai-dat" style="flex-wrap:wrap">
+        <div class="gian" style="min-width:200px">
+          {#if renameTargetId === tt.id}
+            <div class="hang" style="flex-wrap:nowrap">
+              <input class="o-dien" bind:value={renameText} onkeydown={(e) => { if (e.key === 'Enter') commitRename(tt); }} />
+              <button class="nut-nho" onclick={() => commitRename(tt)}>Lưu</button>
+            </div>
+          {:else}
+            <b>{tt.name}</b>
+            {#if tt.is_active}<span class="chip chip-xanh" style="margin-left:6px">Đang dùng</span>{/if}
+            <p class="nho">{new Date(tt.created_at).toLocaleString('vi-VN')} · {tt.event_count} sự kiện</p>
+          {/if}
+        </div>
+        <div class="hang">
+          <button class="nut-nho" onclick={() => reopenTimetable(tt)}>Mở lại</button>
+          <button
+            class="nut-nho"
+            onclick={() => {
+              renameTargetId = tt.id;
+              renameText = tt.name;
+            }}
+          >Đổi tên</button>
+          <button
+            class="nut-nho nut-nguy"
+            disabled={tt.is_active}
+            onclick={() => deleteSavedTimetable(tt)}
+          >Xóa</button>
+        </div>
+      </div>
+    {/each}
+    {#if timetables.length === 0}
+      <p class="nho">Chưa có thời khóa biểu nào được lưu.</p>
+    {/if}
+  </Dialog>
 {/if}

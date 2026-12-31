@@ -57,7 +57,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     Build.VERSION.SDK_INT < 37 || getPermissionState("localNetwork") == PermissionState.GRANTED
 
   private fun answerLocalNetwork(invoke: Invoke) {
-    invoke.resolve(JSObject().apply { put("allowed", localNetworkAllowed()) })
+    invoke.resolve(JSObject().put("allowed", localNetworkAllowed()))
   }
 
   @Command
@@ -88,18 +88,18 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun pinnedNotes(invoke: Invoke) {
-    invoke.resolve(JSObject().apply { put("ids", JSONArray(NoteStore.pinned(activity.applicationContext))) })
+    invoke.resolve(JSObject().put("ids", JSONArray(NoteStore.pinned(activity.applicationContext))))
   }
 
   @Command
   fun pinNote(invoke: Invoke) {
     val added = NoteWidget.pin(activity, invoke.getArgs().getJSONObject("note"))
-    invoke.resolve(JSObject().apply { put("added", added) })
+    invoke.resolve(JSObject().put("added", added))
   }
 
   @Command
   fun noteTarget(invoke: Invoke) {
-    invoke.resolve(JSObject().apply { put("target", NoteTarget.take() ?: JSONObject.NULL) })
+    invoke.resolve(JSObject().put("target", NoteTarget.take() ?: JSONObject.NULL))
   }
 
   @Command
@@ -123,16 +123,6 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   fun scheduleReminders(invoke: Invoke) {
     Reminders.replace(activity.applicationContext, invoke.getArgs().getJSONArray("reminders"))
     invoke.resolve()
-  }
-
-  @Command
-  fun saveToDownloads(invoke: Invoke) {
-    saveShared(invoke)
-  }
-
-  @Command
-  fun saveToPictures(invoke: Invoke) {
-    saveShared(invoke)
   }
 
   @Command
@@ -163,14 +153,15 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             to.outputStream().use { input.copyTo(it) }
           }
         }
-        invoke.resolve(JSObject().apply { put("found", uri != null) })
+        invoke.resolve(JSObject().put("found", uri != null))
       } catch (e: Exception) {
         invoke.reject(e.message ?: "cannot read the copied image")
       }
     }.start()
   }
 
-  private fun saveShared(invoke: Invoke) {
+  @Command
+  fun saveShared(invoke: Invoke) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && getPermissionState("downloads") != PermissionState.GRANTED) {
       requestPermissionForAlias("downloads", invoke, "downloadsPermission")
     } else {

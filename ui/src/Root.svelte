@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from './lib/api';
+  import { api } from './lib/api';
   import { chooseShell, readDevOverride, type Shell } from './lib/shell';
   import { isResetShortcut, loadTheme, paint, resetTheme, themeState } from './lib/theme.svelte';
   import { floatingNote } from './lib/noteWindow';
-  import { showToast } from './lib/uiState.svelte';
+  import { orToast, showToast } from './lib/uiState.svelte';
   import type { AppStateInfo } from './lib/types';
   import ThemeBackdrop from './components/ThemeBackdrop.svelte';
   import App from './App.svelte';
@@ -29,15 +29,13 @@
 
   $effect(() => paint(themeState.look));
 
-  async function onKey(e: KeyboardEvent) {
+  function onKey(e: KeyboardEvent) {
     if (!isResetShortcut(e)) return;
     e.preventDefault();
-    try {
+    void orToast(async () => {
       await resetTheme();
       showToast('Đã khôi phục giao diện mặc định');
-    } catch (err) {
-      showToast(errorMessage(err));
-    }
+    });
   }
 
   onMount(async () => {

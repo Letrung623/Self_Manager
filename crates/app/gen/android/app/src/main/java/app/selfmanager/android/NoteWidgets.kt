@@ -25,6 +25,8 @@ import org.json.JSONObject
 
 private const val UNTITLED = "Chưa có tên"
 
+internal fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }
+
 internal object NoteTarget {
   private const val EXTRA_NOTE = "note_id"
   private const val EXTRA_NEW = "note_new"
@@ -82,7 +84,7 @@ internal object NoteStore {
     NoteWidget.ids(context).toList().mapNotNull { note(context, it)?.optString("id") }.distinct()
 
   fun save(context: Context, args: JSONObject) {
-    val notes = args.getJSONArray("notes").let { all -> (0 until all.length()).map { all.getJSONObject(it) } }
+    val notes = args.getJSONArray("notes").objects()
     val gone = args.getJSONArray("gone").let { all -> (0 until all.length()).map { all.getString(it) } }
     prefs(context).edit().apply {
       putString(LIST, args.getJSONArray("list").toString())
@@ -117,7 +119,7 @@ private class NoteLook(json: JSONObject) {
 
 private fun RemoteViews.tint(view: Int, color: Int) = setInt(view, "setColorFilter", color)
 
-private fun RemoteViews.show(view: Int, shown: Boolean) = setViewVisibility(view, if (shown) View.VISIBLE else View.GONE)
+internal fun RemoteViews.show(view: Int, shown: Boolean) = setViewVisibility(view, if (shown) View.VISIBLE else View.GONE)
 
 private fun RemoteViews.dress(context: Context, look: NoteLook?) {
   setInt(R.id.root, "setBackgroundResource", if (look == null) R.drawable.widget_bg else 0)
@@ -133,7 +135,7 @@ private fun RemoteViews.dress(context: Context, look: NoteLook?) {
   setTextColor(R.id.empty, look?.muted ?: context.getColor(R.color.widget_muted))
 }
 
-private fun mutable() =
+internal fun mutable() =
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
   else PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -157,10 +159,7 @@ private fun putRows(context: Context, views: RemoteViews, widget: Int, kind: Str
 private fun rowsOf(context: Context, widget: Int, kind: String): Rows =
   if (kind == NoteRowsService.KIND_LIST) ListRows(context) else NoteLines(context, widget)
 
-private fun activity(context: Context, code: Int, intent: Intent, flags: Int): PendingIntent =
-  PendingIntent.getActivity(context, code, intent, flags)
-
-private const val FIXED = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+internal const val FIXED = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 private const val CODE_ROW = 1
 private const val CODE_NEW = 2
 private const val CODE_NOTE = 1000
@@ -173,8 +172,8 @@ class NoteListWidget : AppWidgetProvider() {
       putRows(context, views, id, NoteRowsService.KIND_LIST)
       views.setEmptyView(R.id.rows, R.id.empty)
       views.setTextViewText(R.id.empty, if (list == null) "Mở app để cập nhật" else "Chưa có ghi chú nào")
-      views.setPendingIntentTemplate(R.id.rows, activity(context, CODE_ROW, NoteTarget.intent(context), mutable()))
-      views.setOnClickPendingIntent(R.id.add, activity(context, CODE_NEW, NoteTarget.newIntent(context), FIXED))
+      views.setPendingIntentTemplate(R.id.rows, PendingIntent.getActivity(context, CODE_ROW, NoteTarget.intent(context), mutable()))
+      views.setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(context, CODE_NEW, NoteTarget.newIntent(context), FIXED))
       views.setOnClickPendingIntent(R.id.root, MatrixWidget.openApp(context))
       manager.updateAppWidget(id, views)
     }
@@ -221,8 +220,8 @@ class NoteWidget : AppWidgetProvider() {
         if (note == null) "Chưa chọn ghi chú" else if (gone) "Ghi chú này đã được xóa" else "",
       )
       val open = if (note == null || gone) NoteTarget.intent(context) else NoteTarget.openIntent(context, note.getString("id"))
-      views.setPendingIntentTemplate(R.id.rows, activity(context, CODE_ROW, NoteTarget.intent(context), mutable()))
-      views.setOnClickPendingIntent(R.id.root, activity(context, CODE_NOTE + id, open, FIXED))
+      views.setPendingIntentTemplate(R.id.rows, PendingIntent.getActivity(context, CODE_ROW, NoteTarget.intent(context), mutable()))
+      views.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, CODE_NOTE + id, open, FIXED))
       manager.updateAppWidget(id, views)
     }
     if (!ROWS_TRAVEL_WITH_VIEWS) manager.notifyAppWidgetViewDataChanged(ids, R.id.rows)
@@ -242,13 +241,12 @@ class NoteWidget : AppWidgetProvider() {
     }
 
     private fun preview(context: Context, note: JSONObject): RemoteViews {
-      val lines = note.getJSONArray("lines")
-      val text = (0 until minOf(lines.length(), PREVIEW_LINES)).joinToString("\n") { lines.getJSONObject(it).getString("text") }
+      val text = note.getJSONArray("lines").objects().take(PREVIEW_LINES).joinToString("\n") { it.getString("text") }
       val look = NoteLook.of(note)
       return RemoteViews(context.packageName, R.layout.widget_note).apply {
         dress(context, look)
         setTextViewText(R.id.title, note.getString("title").ifEmpty { UNTITLED })
-        setViewVisibility(R.id.rows, View.GONE)
+        show(R.id.rows, false)
         setTextViewText(R.id.empty, text)
         setTextColor(R.id.empty, look?.ink ?: context.getColor(R.color.widget_ink))
         setInt(R.id.empty, "setGravity", Gravity.TOP or Gravity.START)
@@ -292,8 +290,7 @@ private abstract class Rows(protected val context: Context) : RemoteViewsService
   override fun onDestroy() {}
 
   override fun onDataSetChanged() {
-    val all = load()
-    items = (0 until (all?.length() ?: 0)).map { all!!.getJSONObject(it) }
+    items = load()?.objects() ?: emptyList()
   }
 
   override fun getCount() = items.size
@@ -317,7 +314,7 @@ private class ListRows(context: Context) : Rows(context) {
     val snippet = item.optString("snippet")
     views.setTextViewText(R.id.name, item.optString("title").ifEmpty { UNTITLED })
     views.setTextViewText(R.id.snippet, snippet)
-    views.setViewVisibility(R.id.snippet, if (snippet.isEmpty()) View.GONE else View.VISIBLE)
+    views.show(R.id.snippet, snippet.isNotEmpty())
     val look = NoteLook.of(item)
     views.show(R.id.color, look != null)
     look?.let {

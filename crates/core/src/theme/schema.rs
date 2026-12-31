@@ -130,62 +130,70 @@ struct Reader<'v> {
     problems: Vec<String>,
 }
 
-fn field<'v>(from: Option<&'v Value>, key: &str) -> Option<&'v Value> {
-    from.and_then(|v| v.get(key)).filter(|v| !v.is_null())
+#[derive(Clone, Copy)]
+struct Section<'v> {
+    at: &'static str,
+    value: &'v Value,
+}
+
+impl<'v> Section<'v> {
+    fn field(self, key: &str) -> Option<&'v Value> {
+        self.value.get(key).filter(|v| !v.is_null())
+    }
 }
 
 impl<'v> Reader<'v> {
-    fn section(&mut self, key: &str) -> Option<&'v Value> {
-        let v = self.root.get(key).filter(|v| !v.is_null())?;
-        if !v.is_object() {
-            self.problems.push(format!("{key} must be an object"));
+    fn section(&mut self, at: &'static str) -> Section<'v> {
+        let value = self.root.get(at).unwrap_or(&Value::Null);
+        if !value.is_object() && !value.is_null() {
+            self.problems.push(format!("{at} must be an object"));
         }
-        Some(v)
+        Section { at, value }
     }
 
-    fn color(&mut self, from: Option<&Value>, at: &str, key: &str) -> Color {
-        match field(from, key).and_then(Value::as_str).and_then(Color::parse) {
+    fn color(&mut self, from: Section, key: &str) -> Color {
+        match from.field(key).and_then(Value::as_str).and_then(Color::parse) {
             Some(c) => c,
             None => {
-                self.problems.push(format!("{at}.{key} must be a hex colour like #1A2B3C"));
+                self.problems.push(format!("{}.{key} must be a hex colour like #1A2B3C", from.at));
                 BLACK
             }
         }
     }
 
-    fn number(&mut self, from: Option<&Value>, at: &str, key: &str, range: (f64, f64), default: f64) -> f64 {
-        match field(from, key) {
+    fn number(&mut self, from: Section, key: &str, range: (f64, f64), default: f64) -> f64 {
+        match from.field(key) {
             None => default,
             Some(v) => match v.as_f64() {
                 Some(n) => (n.clamp(range.0, range.1) * 100.0).round() / 100.0,
                 None => {
-                    self.problems.push(format!("{at}.{key} must be a number from {} to {}", range.0, range.1));
+                    self.problems.push(format!("{}.{key} must be a number from {} to {}", from.at, range.0, range.1));
                     default
                 }
             },
         }
     }
 
-    fn choice<S: AsRef<str>>(&mut self, from: Option<&Value>, at: &str, key: &str, allowed: &[S], default: &str) -> String {
-        match field(from, key) {
+    fn choice<S: AsRef<str>>(&mut self, from: Section, key: &str, allowed: &[S], default: &str) -> String {
+        match from.field(key) {
             None => default.to_string(),
             Some(v) => match v.as_str().filter(|s| allowed.iter().any(|a| a.as_ref() == *s)) {
                 Some(s) => s.to_string(),
                 None => {
                     let names: Vec<&str> = allowed.iter().map(AsRef::as_ref).collect();
-                    self.problems.push(format!("{at}.{key} must be one of: {}", names.join(", ")));
+                    self.problems.push(format!("{}.{key} must be one of: {}", from.at, names.join(", ")));
                     default.to_string()
                 }
             },
         }
     }
 
-    fn flag(&mut self, from: Option<&Value>, at: &str, key: &str) -> bool {
-        match field(from, key) {
+    fn flag(&mut self, from: Section, key: &str) -> bool {
+        match from.field(key) {
             None => false,
             Some(Value::Bool(b)) => *b,
             Some(_) => {
-                self.problems.push(format!("{at}.{key} must be true or false"));
+                self.problems.push(format!("{}.{key} must be true or false", from.at));
                 false
             }
         }
@@ -204,7 +212,8 @@ impl Theme {
         };
 
         let meta = r.section("meta");
-        let name: String = field(meta, "name")
+        let name: String = meta
+            .field("name")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .chars()
@@ -215,48 +224,49 @@ impl Theme {
 
         let c = r.section("colors");
         let mut palette = Palette {
-            background: r.color(c, "colors", "background"),
-            surface: r.color(c, "colors", "surface"),
-            primary: r.color(c, "colors", "primary"),
-            accent: r.color(c, "colors", "accent"),
-            text: r.color(c, "colors", "text"),
-            text_muted: r.color(c, "colors", "text_muted"),
-            danger: r.color(c, "colors", "danger"),
-            success: r.color(c, "colors", "success"),
+            background: r.color(c, "background"),
+            surface: r.color(c, "surface"),
+            primary: r.color(c, "primary"),
+            accent: r.color(c, "accent"),
+            text: r.color(c, "text"),
+            text_muted: r.color(c, "text_muted"),
+            danger: r.color(c, "danger"),
+            success: r.color(c, "success"),
             gradient_to: BLACK,
         };
 
         let b = r.section("background");
-        let mut kind = r.choice(b, "background", "kind", &BACKGROUND_KINDS, "color");
-        let image = known_image(field(b, "image"));
+        let mut kind = r.choice(b, "kind", &BACKGROUND_KINDS, "color");
+        let image = known_image(b.field("image"));
         if kind == "image" && image.is_none() {
             kind = "color".into();
         }
         palette.gradient_to =
-            if kind == "gradient" { r.color(b, "background", "gradient_to") } else { palette.background };
-        let overlay = r.number(b, "background", "overlay", (0.0, 1.0), 0.6);
-        let pattern = r.choice(b, "background", "pattern", &ch.patterns, "none");
+            if kind == "gradient" { r.color(b, "gradient_to") } else { palette.background };
+        let overlay = r.number(b, "overlay", (0.0, 1.0), 0.6);
+        let pattern = r.choice(b, "pattern", &ch.patterns, "none");
 
         let t = r.section("typography");
         let fonts: Vec<&String> = ch.fonts.keys().collect();
         let typography = Typography {
-            font: r.choice(t, "typography", "font", &fonts, "be-vietnam-pro"),
-            base_size: r.number(t, "typography", "base_size", (13.0, 17.0), 15.0),
-            heading_weight: (r.number(t, "typography", "heading_weight", (500.0, 800.0), 800.0) / 100.0).round() * 100.0,
+            font: r.choice(t, "font", &fonts, "be-vietnam-pro"),
+            base_size: r.number(t, "base_size", (13.0, 17.0), 15.0),
+            heading_weight: (r.number(t, "heading_weight", (500.0, 800.0), 800.0) / 100.0).round() * 100.0,
         };
 
         let s = r.section("shape");
         let shape = Shape {
-            radius: r.number(s, "shape", "radius", (0.0, 24.0), 14.0),
-            border_width: r.number(s, "shape", "border_width", (0.0, 3.0), 1.5),
-            border_style: r.choice(s, "shape", "border_style", &BORDER_STYLES, "solid"),
-            shadow: r.choice(s, "shape", "shadow", &SHADOWS, "soft"),
+            radius: r.number(s, "radius", (0.0, 24.0), 14.0),
+            border_width: r.number(s, "border_width", (0.0, 3.0), 1.5),
+            border_style: r.choice(s, "border_style", &BORDER_STYLES, "solid"),
+            shadow: r.choice(s, "shadow", &SHADOWS, "soft"),
         };
 
         let i = r.section("icons");
         let icons = Icons {
-            set: r.choice(i, "icons", "set", &ch.icon_sets, "classic"),
-            areas: field(i, "areas")
+            set: r.choice(i, "set", &ch.icon_sets, "classic"),
+            areas: i
+                .field("areas")
                 .and_then(Value::as_object)
                 .map(|m| {
                     m.iter()
@@ -273,15 +283,16 @@ impl Theme {
                 r.problems.push("decorations must be a list".into());
                 return Err(r.problems);
             };
-            for d in list.iter().take(20) {
-                let slot = r.choice(Some(d), "decorations[]", "slot", &ch.slots, "");
-                let image = known_image(field(Some(d), "image"));
-                let sticker = field(Some(d), "sticker")
+            for d in list.iter().take(20).map(|value| Section { at: "decorations[]", value }) {
+                let slot = r.choice(d, "slot", &ch.slots, "");
+                let image = known_image(d.field("image"));
+                let sticker = d
+                    .field("sticker")
                     .and_then(Value::as_str)
                     .filter(|s| image.is_none() && ch.stickers.contains_key(*s))
                     .map(String::from);
-                let size = r.number(Some(d), "decorations[]", "size", (24.0, 160.0), 64.0);
-                let opacity = r.number(Some(d), "decorations[]", "opacity", (0.1, 1.0), 0.9);
+                let size = r.number(d, "size", (24.0, 160.0), 64.0);
+                let opacity = r.number(d, "opacity", (0.1, 1.0), 0.9);
                 let taken = decorations.iter().any(|x| x.slot == slot);
                 if !slot.is_empty() && !taken && (image.is_some() || sticker.is_some()) {
                     decorations.push(Decoration { slot, image, sticker, size, opacity });
@@ -291,9 +302,9 @@ impl Theme {
 
         let e = r.section("effects");
         let effects = Effects {
-            sparkle: r.flag(e, "effects", "sparkle"),
-            cursor_blink: r.flag(e, "effects", "cursor_blink"),
-            level: r.choice(e, "effects", "level", &LEVELS, "subtle"),
+            sparkle: r.flag(e, "sparkle"),
+            cursor_blink: r.flag(e, "cursor_blink"),
+            level: r.choice(e, "level", &LEVELS, "subtle"),
         };
 
         if !r.problems.is_empty() {
@@ -350,39 +361,6 @@ impl Theme {
         let chinh_nhat = mat.tint(chinh, 0.18, &inks);
         let faint = phu.mix(mat, 0.3);
 
-        let mut t: BTreeMap<&'static str, String> = BTreeMap::new();
-        t.insert("--nen", nen.hex());
-        t.insert("--be-mat", mat.hex());
-        t.insert("--be-mat-2", mat.tint(chu, 0.06, &inks).hex());
-        t.insert("--chu", chu.hex());
-        t.insert("--chu-phu", phu.hex());
-        t.insert("--chu-nhat", faint.readable(&[mat], 3.0).unwrap_or(phu).hex());
-        t.insert("--vien", mat.mix(chu, 0.14).hex());
-        t.insert("--vien-dam", mat.mix(chu, 0.3).hex());
-        t.insert("--chinh", chinh.hex());
-        t.insert("--chinh-dam", chinh.mix(BLACK, 0.2).readable(&[mat, chinh_nhat], AA).unwrap_or(chu).hex());
-        t.insert("--chinh-nhat", chinh_nhat.hex());
-        t.insert("--nhan", nhan.hex());
-        t.insert("--nhan-nhat", mat.tint(nhan, 0.25, &inks).hex());
-        t.insert("--vang-nhat", hue("#FFC93C", 0.25));
-        t.insert("--thanh-cong", c.success.clone());
-        t.insert("--nguy-hiem", danger.hex());
-        t.insert("--tren-chinh", chinh.ink().hex());
-        t.insert("--tren-nhan", nhan.ink().hex());
-        t.insert("--tren-chu", chu.ink().hex());
-        t.insert("--tren-nguy", danger.ink().hex());
-        t.insert("--nhan-tren-chu", nhan.readable(&[chu], AA).unwrap_or(chu.ink()).hex());
-        t.insert("--mo-nen", BLACK.rgba(0.5));
-
-        t.insert("--o-deadline-nhat", hue("#EF4638", 0.16));
-        t.insert("--o-quan-trong-nhat", hue("#F59A0B", 0.18));
-        t.insert("--o-khong-qt-nhat", hue("#3D7FF2", 0.16));
-        t.insert("--o-nho-nhat", hue("#8C949B", 0.16));
-        t.insert("--buoi-sang", hue("#FFC93C", 0.2));
-        t.insert("--buoi-chieu", hue("#0EA593", 0.16));
-        t.insert("--buoi-toi", hue("#8B5CF6", 0.16));
-        t.insert("--buoi-khuya", hue("#4F5BD5", 0.2));
-
         let (small, large) = match self.shape.shadow.as_str() {
             "none" => ("none".to_string(), "none".to_string()),
             "glow" => (format!("0 0 16px -3px {}", chinh.rgba(0.55)), format!("0 0 48px -8px {}", chinh.rgba(0.6))),
@@ -391,18 +369,49 @@ impl Theme {
                 format!("0 24px 60px -20px {}", BLACK.rgba(0.5)),
             ),
         };
-        t.insert("--bong", small);
-        t.insert("--bong-lon", large);
-        t.insert("--ti-bo", format!("{:.4}", self.shape.radius / 14.0));
-        t.insert("--day-vien", format!("{}px", self.shape.border_width));
-        t.insert("--kieu-vien", self.shape.border_style.clone());
-        t.insert("--ti-chu", format!("{:.4}", self.typography.base_size / 15.0));
-        t.insert("--dam-1", self.typography.heading_weight.to_string());
-        t.insert("--dam-2", (self.typography.heading_weight - 100.0).to_string());
-        t.insert("--lop-phu", nen.rgba(self.background.overlay));
-        t.insert("--hoa-tiet", nhan.mix(chinh, 0.5).hex());
-        t.insert("color-scheme", if mat.is_dark() { "dark" } else { "light" }.into());
-        t
+        BTreeMap::from([
+            ("--nen", nen.hex()),
+            ("--be-mat", mat.hex()),
+            ("--be-mat-2", mat.tint(chu, 0.06, &inks).hex()),
+            ("--chu", chu.hex()),
+            ("--chu-phu", phu.hex()),
+            ("--chu-nhat", faint.readable(&[mat], 3.0).unwrap_or(phu).hex()),
+            ("--vien", mat.mix(chu, 0.14).hex()),
+            ("--vien-dam", mat.mix(chu, 0.3).hex()),
+            ("--chinh", chinh.hex()),
+            ("--chinh-dam", chinh.mix(BLACK, 0.2).readable(&[mat, chinh_nhat], AA).unwrap_or(chu).hex()),
+            ("--chinh-nhat", chinh_nhat.hex()),
+            ("--nhan", nhan.hex()),
+            ("--nhan-nhat", mat.tint(nhan, 0.25, &inks).hex()),
+            ("--vang-nhat", hue("#FFC93C", 0.25)),
+            ("--thanh-cong", c.success.clone()),
+            ("--nguy-hiem", danger.hex()),
+            ("--tren-chinh", chinh.ink().hex()),
+            ("--tren-nhan", nhan.ink().hex()),
+            ("--tren-chu", chu.ink().hex()),
+            ("--tren-nguy", danger.ink().hex()),
+            ("--nhan-tren-chu", nhan.readable(&[chu], AA).unwrap_or(chu.ink()).hex()),
+            ("--mo-nen", BLACK.rgba(0.5)),
+            ("--o-deadline-nhat", hue("#EF4638", 0.16)),
+            ("--o-quan-trong-nhat", hue("#F59A0B", 0.18)),
+            ("--o-khong-qt-nhat", hue("#3D7FF2", 0.16)),
+            ("--o-nho-nhat", hue("#8C949B", 0.16)),
+            ("--buoi-sang", hue("#FFC93C", 0.2)),
+            ("--buoi-chieu", hue("#0EA593", 0.16)),
+            ("--buoi-toi", hue("#8B5CF6", 0.16)),
+            ("--buoi-khuya", hue("#4F5BD5", 0.2)),
+            ("--bong", small),
+            ("--bong-lon", large),
+            ("--ti-bo", format!("{:.4}", self.shape.radius / 14.0)),
+            ("--day-vien", format!("{}px", self.shape.border_width)),
+            ("--kieu-vien", self.shape.border_style.clone()),
+            ("--ti-chu", format!("{:.4}", self.typography.base_size / 15.0)),
+            ("--dam-1", self.typography.heading_weight.to_string()),
+            ("--dam-2", (self.typography.heading_weight - 100.0).to_string()),
+            ("--lop-phu", nen.rgba(self.background.overlay)),
+            ("--hoa-tiet", nhan.mix(chinh, 0.5).hex()),
+            ("color-scheme", if mat.is_dark() { "dark" } else { "light" }.into()),
+        ])
     }
 }
 

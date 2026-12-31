@@ -56,11 +56,6 @@
 </section>
 
 <style>
-  .trang-dt {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
   .luoi-them {
     display: grid;
     gap: 10px;

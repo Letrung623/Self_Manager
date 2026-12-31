@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use sqlx::{Sqlite, Transaction};
+use sqlx::SqliteExecutor;
 use tokio::sync::Mutex;
 
 use super::folder_text::{file_stem, named_after, pictures, title_of};
@@ -65,6 +65,18 @@ struct Link {
     file_hash: String,
     body_hash: String,
     version: String,
+}
+
+impl Link {
+    fn of(note: &Note, file_name: &str, file_hash: String) -> Self {
+        Self {
+            note_id: note.id.clone(),
+            file_name: file_name.to_string(),
+            file_hash,
+            body_hash: hash(note.body.as_bytes()),
+            version: note.version.clone(),
+        }
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -149,15 +161,21 @@ fn free_name(title: &str, taken: &HashSet<String>) -> String {
         .unwrap_or_default()
 }
 
-async fn put_link(tx: &mut Transaction<'_, Sqlite>, link: &Link) -> AppResult<()> {
+async fn put_link(db: impl SqliteExecutor<'_>, link: &Link) -> AppResult<()> {
     sqlx::query("INSERT OR REPLACE INTO note_file (note_id, file_name, file_hash, body_hash, version) VALUES (?, ?, ?, ?, ?)")
         .bind(&link.note_id)
         .bind(&link.file_name)
         .bind(&link.file_hash)
         .bind(&link.body_hash)
         .bind(&link.version)
-        .execute(&mut **tx)
+        .execute(db)
         .await?;
+    Ok(())
+}
+
+async fn unlink(svc: &CoreService, id: &str) -> AppResult<()> {
+    let _guard = svc.write_lock.lock().await;
+    sqlx::query("DELETE FROM note_file WHERE note_id = ?").bind(id).execute(&svc.pool).await?;
     Ok(())
 }
 
@@ -166,10 +184,8 @@ fn no_folder() -> AppError {
 }
 
 struct Pass<'a> {
+    owner: &'a NoteFolder,
     svc: &'a CoreService,
-    trash: Trash,
-    settle: Duration,
-    missing_after: Duration,
     folder: PathBuf,
     known: &'a mut Known,
     listing: Listing,
@@ -223,11 +239,12 @@ impl NoteFolder {
         {
             let mut known = self.known.lock().await;
             if self.path().await?.as_deref() != path {
-                let _guard = self.svc.write_lock.lock().await;
-                let mut tx = self.svc.pool.begin().await?;
-                sqlx::query("DELETE FROM note_file").execute(&mut *tx).await?;
-                set_meta(&mut tx, META_FOLDER, path.unwrap_or_default()).await?;
-                tx.commit().await?;
+                self.svc
+                    .locked(async |tx| {
+                        sqlx::query("DELETE FROM note_file").execute(&mut **tx).await?;
+                        set_meta(tx, META_FOLDER, path.unwrap_or_default()).await
+                    })
+                    .await?;
                 *known = Known::default();
             }
         }
@@ -257,8 +274,7 @@ impl NoteFolder {
                     _ => {}
                 }
             }
-            let _guard = self.svc.write_lock.lock().await;
-            sqlx::query("DELETE FROM note_file WHERE note_id = ?").bind(id).execute(&self.svc.pool).await?;
+            unlink(&self.svc, id).await?;
             known.missing_since.remove(id);
         }
         self.run(true).await?;
@@ -321,10 +337,8 @@ impl<'a> Pass<'a> {
                 .fetch_all(&mut *tx)
                 .await?;
         Ok(Self {
+            owner,
             svc: &owner.svc,
-            trash: owner.trash,
-            settle: owner.settle,
-            missing_after: owner.missing_after,
             folder,
             known,
             listing,
@@ -354,7 +368,7 @@ impl<'a> Pass<'a> {
     fn missing(&self) -> Vec<MissingFile> {
         self.links
             .iter()
-            .filter(|l| self.known.missing_since.get(&l.note_id).is_some_and(|t| t.elapsed() >= self.missing_after))
+            .filter(|l| self.known.missing_since.get(&l.note_id).is_some_and(|t| t.elapsed() >= self.owner.missing_after))
             .filter_map(|l| self.heads.get(&l.note_id))
             .map(|h| MissingFile { id: h.id.clone(), title: h.title.clone() })
             .collect()
@@ -366,10 +380,7 @@ impl<'a> Pass<'a> {
 
     async fn keep(&mut self, link: Link) -> AppResult<()> {
         let _guard = self.svc.write_lock.lock().await;
-        let mut tx = self.svc.pool.begin().await?;
-        put_link(&mut tx, &link).await?;
-        tx.commit().await?;
-        drop(_guard);
+        put_link(&self.svc.pool, &link).await?;
         self.remember(link);
         Ok(())
     }
@@ -379,9 +390,18 @@ impl<'a> Pass<'a> {
         self.links.push(link);
     }
 
+    fn remember_note(&mut self, note: &Note) {
+        let head = Head { id: note.id.clone(), title: note.title.clone(), version: note.version.clone(), deleted_at: None };
+        self.heads.insert(note.id.clone(), head);
+    }
+
+    fn unlinked_files(&self) -> Vec<String> {
+        let linked: HashSet<&String> = self.links.iter().map(|l| &l.file_name).collect();
+        self.listing.keys().filter(|n| !linked.contains(n)).cloned().collect()
+    }
+
     async fn drop_link(&mut self, id: &str) -> AppResult<()> {
-        let _guard = self.svc.write_lock.lock().await;
-        sqlx::query("DELETE FROM note_file WHERE note_id = ?").bind(id).execute(&self.svc.pool).await?;
+        unlink(self.svc, id).await?;
         self.links.retain(|l| l.note_id != id);
         self.known.missing_since.remove(id);
         Ok(())
@@ -395,7 +415,7 @@ impl<'a> Pass<'a> {
             }
         }
         let age = SystemTime::now().duration_since(stat.0).unwrap_or(Duration::MAX);
-        if age < self.settle {
+        if age < self.owner.settle {
             self.unsettled = true;
             return None;
         }
@@ -437,8 +457,7 @@ impl<'a> Pass<'a> {
     }
 
     async fn follow_names(&mut self) -> AppResult<()> {
-        let linked: HashSet<String> = self.links.iter().map(|l| l.file_name.clone()).collect();
-        let mut unknown: Vec<String> = self.listing.keys().filter(|n| !linked.contains(*n)).cloned().collect();
+        let mut unknown = self.unlinked_files();
         let absent: Vec<Link> = self.links.iter().filter(|l| !self.listing.contains_key(&l.file_name)).cloned().collect();
         let gone: HashSet<&str> = absent.iter().map(|l| l.note_id.as_str()).collect();
         self.known.missing_since.retain(|id, _| gone.contains(id.as_str()));
@@ -459,7 +478,7 @@ impl<'a> Pass<'a> {
             };
             let Some(name) = new_name else {
                 let since = self.known.missing_since.entry(link.note_id.clone()).or_insert_with(Instant::now);
-                self.unsettled |= since.elapsed() < self.missing_after;
+                self.unsettled |= since.elapsed() < self.owner.missing_after;
                 continue;
             };
             unknown.retain(|n| *n != name);
@@ -485,33 +504,21 @@ impl<'a> Pass<'a> {
         title: &str,
         body: &str,
         version: &str,
-        link: Option<(&str, &str)>,
+        file: Option<(&str, String)>,
     ) -> AppResult<Note> {
-        let guard = self.svc.write_lock.lock().await;
-        let mut tx = self.svc.pool.begin().await?;
-        let saved = super::save(&mut tx, &old.id, title, body, version, &self.svc.plat).await?;
-        let link = link.map(|(file_name, file_hash)| Link {
-            note_id: old.id.clone(),
-            file_name: file_name.to_string(),
-            file_hash: file_hash.to_string(),
-            body_hash: hash(saved.note.body.as_bytes()),
-            version: saved.note.version.clone(),
-        });
-        if let Some(link) = &link {
-            put_link(&mut tx, link).await?;
-        }
-        tx.commit().await?;
-        drop(guard);
+        let (saved, link) = self
+            .svc
+            .locked(async |tx| {
+                let saved = super::save(tx, &old.id, title, body, version, &self.svc.plat).await?;
+                let link = file.map(|(name, hash)| Link::of(&saved.note, name, hash));
+                if let Some(link) = &link {
+                    put_link(&mut **tx, link).await?;
+                }
+                Ok((saved, link))
+            })
+            .await?;
         self.notes_changed |= saved.note.version != old.version;
-        self.heads.insert(
-            old.id.clone(),
-            Head {
-                id: old.id.clone(),
-                title: saved.note.title.clone(),
-                version: saved.note.version.clone(),
-                deleted_at: None,
-            },
-        );
+        self.remember_note(&saved.note);
         if let Some(link) = link {
             self.remember(link);
         }
@@ -534,7 +541,7 @@ impl<'a> Pass<'a> {
                 let gone = Note { id: link.note_id.clone(), title, body: String::new(), version: String::new(), updated_at: 0, color: None };
                 (gone, link.version.clone())
             };
-            return match self.save(&note, &note.title, &body, &base, Some((&link.file_name, &hash_now))).await {
+            return match self.save(&note, &note.title, &body, &base, Some((&link.file_name, hash_now))).await {
                 Ok(saved) if !named_after(&link.file_name, &saved.title) => {
                     match self.links.iter().find(|l| l.note_id == saved.id).cloned() {
                         Some(link) => self.write_changed(link).await,
@@ -551,7 +558,7 @@ impl<'a> Pass<'a> {
         }
         if !live {
             let path = self.folder.join(&link.file_name);
-            if (self.trash)(&path).is_err() || path.exists() {
+            if (self.owner.trash)(&path).is_err() || path.exists() {
                 self.write_failed = true;
                 return Ok(());
             }
@@ -628,9 +635,7 @@ impl<'a> Pass<'a> {
     }
 
     async fn take_new_files(&mut self) -> AppResult<()> {
-        let linked: HashSet<String> = self.links.iter().map(|l| l.file_name.clone()).collect();
-        let new: Vec<String> = self.listing.keys().filter(|n| !linked.contains(*n)).cloned().collect();
-        for name in new {
+        for name in self.unlinked_files() {
             let Some((file_hash, text)) = self.read(&name) else { continue };
             let body = self.with_app_pictures(&text).await;
             let mut same = None;
@@ -644,25 +649,20 @@ impl<'a> Pass<'a> {
                 }
             }
             if let Some(note) = same {
-                let body_hash = hash(note.body.as_bytes());
-                self.keep(Link { note_id: note.id, file_name: name, file_hash, body_hash, version: note.version }).await?;
+                self.keep(Link::of(&note, &name, file_hash)).await?;
                 continue;
             }
-            let guard = self.svc.write_lock.lock().await;
-            let mut tx = self.svc.pool.begin().await?;
-            let note = super::create(&mut tx, &title_of(&name), &body, &self.svc.plat).await?;
-            let link = Link {
-                note_id: note.id.clone(),
-                file_name: name,
-                file_hash,
-                body_hash: hash(note.body.as_bytes()),
-                version: note.version.clone(),
-            };
-            put_link(&mut tx, &link).await?;
-            tx.commit().await?;
-            drop(guard);
+            let (note, link) = self
+                .svc
+                .locked(async |tx| {
+                    let note = super::create(tx, &title_of(&name), &body, &self.svc.plat).await?;
+                    let link = Link::of(&note, &name, file_hash);
+                    put_link(&mut **tx, &link).await?;
+                    Ok((note, link))
+                })
+                .await?;
             self.notes_changed = true;
-            self.heads.insert(note.id.clone(), Head { id: note.id, title: note.title, version: note.version, deleted_at: None });
+            self.remember_note(&note);
             self.remember(link);
         }
         Ok(())
@@ -680,9 +680,7 @@ impl<'a> Pass<'a> {
             };
             let name = free_name(&note.title, &self.taken());
             if self.write(&name, &note.body, None) {
-                let body_hash = hash(note.body.as_bytes());
-                self.keep(Link { note_id: id, file_name: name, file_hash: body_hash.clone(), body_hash, version: note.version })
-                    .await?;
+                self.keep(Link::of(&note, &name, hash(note.body.as_bytes()))).await?;
             }
         }
         Ok(())

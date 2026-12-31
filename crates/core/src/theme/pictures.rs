@@ -27,13 +27,9 @@ fn damaged() -> AppError {
     AppError::unsupported("Ảnh bị hỏng hoặc không đúng định dạng", "file_damaged").with_field("data")
 }
 
-fn too_large() -> AppError {
-    AppError::unsupported("Ảnh lớn hơn 5 MB", "image_too_large").with_field("data")
-}
-
 fn open(bytes: &[u8]) -> AppResult<DynamicImage> {
     if bytes.len() > MAX_INPUT {
-        return Err(too_large());
+        return Err(AppError::unsupported("Ảnh lớn hơn 5 MB", "image_too_large").with_field("data"));
     }
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| damaged())?;
     if !matches!(reader.format(), Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP)) {

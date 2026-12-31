@@ -5,7 +5,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { flip } from 'svelte/animate';
-  import { api, errorMessage } from '../lib/api';
+  import { api, errorMessage, onEvents } from '../lib/api';
+  import Dialog from '../components/Dialog.svelte';
+  import TextField from '../lib/TextField.svelte';
   import {
     formatDueShort,
     formatTimeLeftChip,
@@ -14,19 +16,13 @@
     toLocalInputDate,
     toLocalInputTime
   } from '../lib/format';
-  import { closeOrAsk, dismissOutside } from '../lib/dismiss';
+  import { closeOrAsk } from '../lib/dismiss';
   import { placeAt, placeStep } from '../lib/reorder';
   import { RowDrag, type Spot } from '../lib/rowDrag.svelte';
   import DragCard from '../components/DragCard.svelte';
-  import { askConfirm, showToast } from '../lib/uiState.svelte';
+  import { askConfirm, orToast, showToast } from '../lib/uiState.svelte';
   import type { Penalty, Quadrant, Task, TaskListResponse } from '../lib/types';
-  import { fadeOut, rowIn, rowOut, seen } from '../lib/motion';
-
-  let {
-    onPenaltyChange
-  }: {
-    onPenaltyChange?: (penalties: Penalty[]) => void;
-  } = $props();
+  import { rowIn, rowOut, seen } from '../lib/motion';
 
   let data = $state<TaskListResponse>({
     inbox: [],
@@ -46,13 +42,10 @@
   let finishing = $state<string | null>(null);
 
   let dueDialogOpen = $state(false);
-  let dueDialogTask = $state<Task | null>(null);
-  let dueDialogTarget = $state<'important' | 'minor'>('important');
-  let dueDialogFromDone = $state(false);
+  let due: { task: Task; target: Board; fromDone: boolean; after?: string | null } | null = null;
   let dueDialogDate = $state('');
   let dueDialogTime = $state('21:00');
   let dueDialogError = $state('');
-  let dueDialogAfter: string | null | undefined;
   let dueDone = () => {};
 
   let detailOpen = $state(false);
@@ -72,10 +65,10 @@
 
   type Board = Exclude<Quadrant, 'inbox'>;
   const BOARDS: { key: Board; id: string; cls: string; title: string; hint: string }[] = [
-    { key: 'deadline', id: 'o-deadline', cls: 'mt-deadline', title: 'Deadline', hint: 'Kéo việc vào đây' },
-    { key: 'important', id: 'o-quan-trong', cls: 'mt-quan-trong', title: 'Quan trọng', hint: 'Kéo vào đây · sẽ hỏi hạn chót' },
-    { key: 'minor', id: 'o-khong-qt', cls: 'mt-khong-qt', title: 'Không quan trọng lắm', hint: 'Kéo vào đây · sẽ hỏi hạn chót' },
-    { key: 'delegated', id: 'o-nho', cls: 'mt-nho', title: 'Nhờ người khác', hint: 'Kéo việc vào đây' }
+    { key: 'deadline', id: 'o-deadline', cls: 'deadline', title: 'Deadline', hint: 'Kéo việc vào đây' },
+    { key: 'important', id: 'o-quan-trong', cls: 'quan-trong', title: 'Quan trọng', hint: 'Kéo vào đây · sẽ hỏi hạn chót' },
+    { key: 'minor', id: 'o-khong-qt', cls: 'khong-qt', title: 'Không quan trọng lắm', hint: 'Kéo vào đây · sẽ hỏi hạn chót' },
+    { key: 'delegated', id: 'o-nho', cls: 'nho', title: 'Nhờ người khác', hint: 'Kéo việc vào đây' }
   ];
 
   const drag = new RowDrag<Task>({
@@ -86,17 +79,13 @@
 
   export async function reload() {
     if (drag.holdsBack(reload)) return;
-    try {
-      const res = await api.taskList();
-      data = res;
+    await orToast(async () => {
+      data = await api.taskList();
       nowMs = Date.now();
-      onPenaltyChange?.(res.pending_penalties);
-      announce(res.pending_penalties);
-      const pending = new Set(res.pending_penalties.map((p) => p.id));
+      announce(data.pending_penalties);
+      const pending = new Set(data.pending_penalties.map((p) => p.id));
       penaltyModalItems = penaltyModalItems.filter((p) => pending.has(p.id));
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   function announce(penalties: Penalty[]) {
@@ -112,28 +101,19 @@
     const clock = setInterval(() => {
       nowMs = Date.now();
     }, 30000);
-    let unlistenData: (() => void) | null = null;
-    let unlistenPenalty: (() => void) | null = null;
-    api.onEvent('data_changed', () => reload()).then((u) => (unlistenData = u));
-    api
-      .onEvent('penalty_created', () => reload())
-      .then((u) => (unlistenPenalty = u));
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (penaltyModalOpen) penaltyModalOpen = false;
-        else if (dueDialogOpen) closeDue();
-        else if (detailOpen) closeDetail();
-      }
-    };
-    window.addEventListener('keydown', onKey);
+    const unlisten = onEvents({ data_changed: reload, penalty_created: reload });
     return () => {
       clearInterval(clock);
-      unlistenData?.();
-      unlistenPenalty?.();
-      window.removeEventListener('keydown', onKey);
+      unlisten();
     };
   });
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    if (penaltyModalOpen) penaltyModalOpen = false;
+    else if (dueDialogOpen) closeDue();
+    else if (detailOpen) closeDetail();
+  }
 
   async function addQuickTask() {
     const trimmed = quickTitle.trim();
@@ -155,32 +135,32 @@
     after?: string | null
   ) {
     if (target === 'important' || target === 'minor') {
-      dueDialogTask = task;
-      dueDialogTarget = target;
-      dueDialogFromDone = fromDone;
+      due = { task, target, fromDone, after };
       dueDialogDate = toLocalInputDate(task.due_at);
       dueDialogTime = toLocalInputTime(task.due_at) || '21:00';
       dueDialogError = '';
       dueOpened = dueForm();
-      dueDialogAfter = after;
       dueDialogOpen = true;
       await new Promise<void>((done) => (dueDone = done));
       return;
     }
-    try {
-      const res = fromDone
-        ? await api.taskRestore(task.id, target)
-        : await api.taskMove(task.id, target);
-      if (res.quadrant !== target) {
-        showToast('Còn dưới 3 ngày nên việc vào thẳng ô Deadline');
-      } else {
-        showToast(`Đã chuyển sang ô ${quadrantLabel(target)}`);
-        await putAfter(task, after);
-      }
-      await reload();
-    } catch (e) {
-      showToast(errorMessage(e));
+    await orToast(async () => {
+      const moved = await send(task, target, fromDone);
+      await settle(task, moved, target, after);
+    });
+  }
+
+  const send = (task: Task, target: Board, fromDone: boolean, dueAt?: number) =>
+    fromDone ? api.taskRestore(task.id, target, dueAt) : api.taskMove(task.id, target, dueAt);
+
+  async function settle(task: Task, moved: Task, target: Board, after?: string | null) {
+    if (moved.quadrant !== target) {
+      showToast('Còn dưới 3 ngày nên việc vào thẳng ô Deadline');
+    } else {
+      showToast(`Đã chuyển sang ô ${quadrantLabel(target)}`);
+      await putAfter(task, after);
     }
+    await reload();
   }
 
   const dueForm = () => JSON.stringify([dueDialogDate, dueDialogTime]);
@@ -195,7 +175,8 @@
   const closeDetail = () => closeOrAsk(detailForm() !== detailOpened, () => (detailOpen = false));
 
   async function confirmDueDialog() {
-    if (!dueDialogTask) return;
+    if (!due) return;
+    const { task, target, fromDone, after } = due;
     const dueMs = fromLocalDateAndTime(dueDialogDate, dueDialogTime);
     if (!dueMs) {
       dueDialogError = 'Vui lòng chọn ngày và giờ hạn chót';
@@ -206,17 +187,9 @@
       return;
     }
     try {
-      const res = dueDialogFromDone
-        ? await api.taskRestore(dueDialogTask.id, dueDialogTarget, dueMs)
-        : await api.taskMove(dueDialogTask.id, dueDialogTarget, dueMs);
+      const moved = await send(task, target, fromDone, dueMs);
       dueDialogOpen = false;
-      if (res.quadrant === 'deadline') {
-        showToast('Còn dưới 3 ngày nên việc vào thẳng ô Deadline');
-      } else {
-        showToast(`Đã chuyển sang ô ${quadrantLabel(res.quadrant)}`);
-        await putAfter(dueDialogTask, dueDialogAfter);
-      }
-      await reload();
+      await settle(task, moved, target, after);
       dueDone();
     } catch (e) {
       dueDialogError = errorMessage(e);
@@ -271,60 +244,38 @@
     });
   }
 
-  function confirmDeleteDetail() {
-    if (detailTask) confirmDelete(detailTask);
-  }
-
   async function completeTask(task: Task) {
     finishing = task.id;
-    try {
+    await orToast(async () => {
       await Promise.all([api.taskComplete(task.id), seen()]);
-      if (task.reward) {
-        showToast(`🎁 Thưởng: ${task.reward}`);
-      } else {
-        showToast('Đã hoàn thành việc');
-      }
+      showToast(task.reward ? `🎁 Thưởng: ${task.reward}` : 'Đã hoàn thành việc');
       await reload();
-    } catch (e) {
-      showToast(errorMessage(e));
-    } finally {
-      finishing = null;
-    }
+    });
+    finishing = null;
   }
 
-  async function restoreTask(task: Task) {
-    try {
+  const restoreTask = (task: Task) =>
+    orToast(async () => {
       const back = await api.taskRestore(task.id);
       showToast(`Đã trả “${task.title}” về ô ${quadrantLabel(back.quadrant)}`);
       await reload();
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+    });
 
-  async function servePenalty(id: string) {
-    try {
+  const servePenalty = (id: string) =>
+    orToast(async () => {
       await api.penaltyServe(id);
       penaltyModalItems = penaltyModalItems.filter((p) => p.id !== id);
       showToast('Đã ghi nhận: bạn đã chịu phạt');
       await reload();
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+    });
 
   async function loadMoreDone() {
-    if (!data.done_next) return;
-    try {
-      const more = await api.taskList(data.done_next);
-      data = {
-        ...data,
-        done: [...data.done, ...more.done],
-        done_next: more.done_next
-      };
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    const next = data.done_next;
+    if (!next) return;
+    await orToast(async () => {
+      const more = await api.taskList(next);
+      data = { ...data, done: [...data.done, ...more.done], done_next: more.done_next };
+    });
   }
 
   async function onDrop(task: Task, at: Spot, from: string) {
@@ -336,11 +287,7 @@
 
   async function putAfter(task: Task, after: string | null | undefined) {
     if (after === undefined) return;
-    try {
-      await api.taskReorder(task.id, after);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    await orToast(() => api.taskReorder(task.id, after));
   }
 
   async function reorder(task: Task, afterId: string | null | undefined) {
@@ -358,14 +305,29 @@
     title.focus();
   }
 
-  function canOpenHttp(link: string): boolean {
-    const low = link.trim().toLowerCase();
-    return low.startsWith('http://') || low.startsWith('https://');
-  }
-
   const oldestPenalty = $derived(data.pending_penalties[0] ?? null);
   const extraPenaltyCount = $derived(Math.max(0, data.pending_penalties.length - 1));
 </script>
+
+<svelte:window onkeydown={onKey} />
+
+{#snippet moveButtons(task: Task)}
+  <div class="chuyen-o">
+    {#each BOARDS as { key, cls, title } (key)}
+      <button class="nen-{cls}" title="Chuyển sang {title}" onclick={() => moveTaskTo(task, key)}></button>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet deleteButton(task: Task)}
+  <button
+    class="nut-xoa"
+    data-id="nut-xoa-{task.id}"
+    title="Xóa việc"
+    aria-label="Xóa “{task.title}”"
+    onclick={() => confirmDelete(task)}
+  ><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+{/snippet}
 
 <section data-page data-id="trang-actually-output" data-feature="actually-output" use:drag.root>
   <div class="trang">
@@ -407,7 +369,7 @@
         {#each BOARDS as quad (quad.key)}
           {@const tasks = drag.rows(quad.key, data[quad.key])}
           <div
-            class="o-ma-tran {quad.cls}"
+            class="o-ma-tran mt-{quad.cls}"
             role="region"
             aria-label={quad.title}
             data-id={quad.id}
@@ -480,20 +442,9 @@
                       <span class="chip">↪ tự đẩy từ {quadrantLabel(task.auto_pushed_from)}</span>
                     {/if}
                   </div>
-                  <div class="chuyen-o">
-                    <button class="nen-deadline" title="Chuyển sang Deadline" onclick={() => moveTaskTo(task, 'deadline')}></button>
-                    <button class="nen-quan-trong" title="Chuyển sang Quan trọng" onclick={() => moveTaskTo(task, 'important')}></button>
-                    <button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" onclick={() => moveTaskTo(task, 'minor')}></button>
-                    <button class="nen-nho" title="Chuyển sang Nhờ người khác" onclick={() => moveTaskTo(task, 'delegated')}></button>
-                  </div>
+                  {@render moveButtons(task)}
                 </div>
-<button
-                  class="nut-xoa"
-                  data-id="nut-xoa-{task.id}"
-                  title="Xóa việc"
-                  aria-label="Xóa “{task.title}”"
-                  onclick={() => confirmDelete(task)}
-                ><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+                {@render deleteButton(task)}
                 {#if task.note}
                   <div class="ghi-chu-noi" role="tooltip" id={`ghi-chu-${task.id}`}>{task.note}</div>
                 {/if}
@@ -553,20 +504,9 @@
                     onkeydown={(e) => onTitleKey(e, data.inbox, item)}
                     onclick={() => openDetail(item)}
                   >{item.title}</button>
-                  <div class="chuyen-o">
-                    <button class="nen-deadline" title="Chuyển sang Deadline" onclick={() => moveTaskTo(item, 'deadline')}></button>
-                    <button class="nen-quan-trong" title="Chuyển sang Quan trọng" onclick={() => moveTaskTo(item, 'important')}></button>
-                    <button class="nen-khong-qt" title="Chuyển sang Không quan trọng lắm" onclick={() => moveTaskTo(item, 'minor')}></button>
-                    <button class="nen-nho" title="Chuyển sang Nhờ người khác" onclick={() => moveTaskTo(item, 'delegated')}></button>
-                  </div>
+                  {@render moveButtons(item)}
                 </div>
-                <button
-                  class="nut-xoa"
-                  data-id="nut-xoa-{item.id}"
-                  title="Xóa việc"
-                  aria-label="Xóa “{item.title}”"
-                  onclick={() => confirmDelete(item)}
-                ><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+                {@render deleteButton(item)}
               </div>
             {/each}
           </div>
@@ -607,13 +547,7 @@
                 <span class="chip an-dt">từ {quadrantLabel(task.completed_from)}</span>
               {/if}
               <button class="nut-nho" onclick={() => restoreTask(task)}>↩ Hoàn lại</button>
-              <button
-                class="nut-xoa"
-                data-id="nut-xoa-{task.id}"
-                title="Xóa việc"
-                aria-label="Xóa “{task.title}”"
-                onclick={() => confirmDelete(task)}
-              ><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+              {@render deleteButton(task)}
             </div>
           {/each}
           {#if data.done_next}
@@ -630,144 +564,90 @@
 <DragCard {drag} />
 
 {#if dueDialogOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-chon-han" role="presentation" use:dismissOutside={closeDue}>
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chon-han-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-chon-han-tieu-de">Chọn hạn chót</h2>
-        <button class="nut-icon" data-id="o-chon-han-dong" onclick={closeDue}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <p class="mo-ta">
-          Việc ở ô <b>Quan trọng</b> và <b>Không quan trọng lắm</b> bắt buộc có hạn chót. Còn 3 ngày tới hạn mà chưa xong, việc sẽ tự nhảy sang ô Deadline.
-        </p>
-        <div class="luoi luoi-2">
-          <div class="nhom-o">
-            <label class="nhan-o" for="o-han-ngay">Ngày</label>
-            <input id="o-han-ngay" type="date" class="o-dien" data-id="o-han-ngay" bind:value={dueDialogDate} />
-          </div>
-          <div class="nhom-o">
-            <label class="nhan-o" for="o-han-gio">Giờ (24h)</label>
-            <input id="o-han-gio" type="time" class="o-dien" data-id="o-han-gio" bind:value={dueDialogTime} />
-          </div>
-        </div>
-        {#if dueDialogError}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{dueDialogError}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" data-id="o-chon-han-huy" onclick={cancelDue}>Hủy</button>
-        <button class="nut" data-id="o-chon-han-xong" onclick={confirmDueDialog}>Đưa vào ô</button>
-      </div>
+  <Dialog id="o-chon-han" title="Chọn hạn chót" closeId="o-chon-han-dong" onClose={closeDue} outsideCloses>
+    <p class="mo-ta">
+      Việc ở ô <b>Quan trọng</b> và <b>Không quan trọng lắm</b> bắt buộc có hạn chót. Còn 3 ngày tới hạn mà chưa xong, việc sẽ tự nhảy sang ô Deadline.
+    </p>
+    <div class="luoi luoi-2">
+      <TextField id="o-han-ngay" label="Ngày" type="date" bind:value={dueDialogDate} />
+      <TextField id="o-han-gio" label="Giờ (24h)" type="time" bind:value={dueDialogTime} />
     </div>
-  </div>
+    {#if dueDialogError}
+      <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{dueDialogError}</p>
+    {/if}
+    {#snippet footer()}
+      <button class="nut-phu" data-id="o-chon-han-huy" onclick={cancelDue}>Hủy</button>
+      <button class="nut" data-id="o-chon-han-xong" onclick={confirmDueDialog}>Đưa vào ô</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if detailOpen && detailTask}
-  <div class="o-bat-len" out:fadeOut data-id="o-chi-tiet-viec" role="presentation" use:dismissOutside={closeDetail}>
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-chi-tiet-viec-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-chi-tiet-viec-tieu-de">Chi tiết việc</h2>
-        <button class="nut-icon" data-id="o-chi-tiet-viec-dong" onclick={closeDetail}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <div class="nhom-o">
-          <label class="nhan-o" for="ct-ten">Tên việc</label>
-          <input id="ct-ten" class="o-dien" data-id="ct-ten" bind:value={dtTitle} />
-        </div>
-        <div class="luoi luoi-2">
-          <div class="nhom-o">
-            <label class="nhan-o" for="ct-han-ngay">Hạn chót</label>
-            <input id="ct-han-ngay" type="date" class="o-dien" data-id="ct-han-ngay" bind:value={dtDate} />
-          </div>
-          <div class="nhom-o">
-            <label class="nhan-o" for="ct-han-gio">Giờ</label>
-            <input id="ct-han-gio" type="time" class="o-dien" data-id="ct-han-gio" bind:value={dtTime} />
-          </div>
-        </div>
-        {#if detailTask.quadrant === 'delegated'}
-          <div class="nhom-o">
-            <label class="nhan-o" for="ct-nho-ai">Nhờ ai</label>
-            <input id="ct-nho-ai" class="o-dien" data-id="ct-nho-ai" placeholder="Tên người nhận việc" bind:value={dtDelegate} />
-          </div>
+  <Dialog id="o-chi-tiet-viec" title="Chi tiết việc" closeId="o-chi-tiet-viec-dong" onClose={closeDetail} outsideCloses>
+    <TextField id="ct-ten" label="Tên việc" bind:value={dtTitle} />
+    <div class="luoi luoi-2">
+      <TextField id="ct-han-ngay" label="Hạn chót" type="date" bind:value={dtDate} />
+      <TextField id="ct-han-gio" label="Giờ" type="time" bind:value={dtTime} />
+    </div>
+    {#if detailTask.quadrant === 'delegated'}
+      <TextField id="ct-nho-ai" label="Nhờ ai" placeholder="Tên người nhận việc" bind:value={dtDelegate} />
+    {/if}
+    <div class="nhom-o">
+      <label class="nhan-o" for="ct-link">Địa chỉ / Link</label>
+      <div class="hang" style="flex-wrap:nowrap">
+        <input id="ct-link" class="o-dien" data-id="ct-link" bind:value={dtLink} />
+        {#if /^\s*https?:\/\//i.test(detailTask.link ?? '')}
+          <button
+            class="nut-nho"
+            onclick={() => orToast(() => api.taskOpenLink(detailTask!.id))}
+          >Mở</button>
         {/if}
-        <div class="nhom-o">
-          <label class="nhan-o" for="ct-link">Địa chỉ / Link</label>
-          <div class="hang" style="flex-wrap:nowrap">
-            <input id="ct-link" class="o-dien" data-id="ct-link" bind:value={dtLink} />
-            {#if detailTask.link && canOpenHttp(detailTask.link)}
-              <button
-                class="nut-nho"
-                onclick={async () => {
-                  try {
-                    await api.taskOpenLink(detailTask!.id);
-                  } catch (e) {
-                    showToast(errorMessage(e));
-                  }
-                }}
-              >Mở</button>
-            {/if}
-          </div>
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="ct-ghi-chu">Ghi chú</label>
-          <textarea id="ct-ghi-chu" class="o-dien" data-id="ct-ghi-chu" bind:value={dtNote}></textarea>
-        </div>
-        <div class="luoi luoi-2">
-          <div class="nhom-o">
-            <label class="nhan-o" for="ct-thuong">🎁 Thưởng nếu xong</label>
-            <input id="ct-thuong" class="o-dien" data-id="ct-thuong" bind:value={dtReward} />
-          </div>
-          <div class="nhom-o">
-            <label class="nhan-o" for="ct-phat">⚡ Phạt nếu trễ</label>
-            <input id="ct-phat" class="o-dien" data-id="ct-phat" placeholder="Để trống nếu không phạt" bind:value={dtPenalty} />
-          </div>
-        </div>
-        {#if detailError}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{detailError}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="ct-xoa" onclick={confirmDeleteDetail}>Xóa</button>
-        <button class="nut" data-id="ct-luu" onclick={saveDetail}>Lưu</button>
       </div>
     </div>
-  </div>
+    <div class="nhom-o">
+      <label class="nhan-o" for="ct-ghi-chu">Ghi chú</label>
+      <textarea id="ct-ghi-chu" class="o-dien" data-id="ct-ghi-chu" bind:value={dtNote}></textarea>
+    </div>
+    <div class="luoi luoi-2">
+      <TextField id="ct-thuong" label="🎁 Thưởng nếu xong" bind:value={dtReward} />
+      <TextField id="ct-phat" label="⚡ Phạt nếu trễ" placeholder="Để trống nếu không phạt" bind:value={dtPenalty} />
+    </div>
+    {#if detailError}
+      <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{detailError}</p>
+    {/if}
+    {#snippet footer()}
+      <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="ct-xoa" onclick={() => confirmDelete(detailTask!)}>Xóa</button>
+      <button class="nut" data-id="ct-luu" onclick={saveDetail}>Lưu</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if penaltyModalOpen && penaltyModalItems.length > 0}
   {@const p0 = penaltyModalItems[0]}
-  <div class="o-bat-len" out:fadeOut data-id="o-phat-kich-hoat" role="presentation" use:dismissOutside={() => (penaltyModalOpen = false)}>
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-phat-kich-hoat-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-phat-kich-hoat-tieu-de">⚡ Hình phạt đã kích hoạt</h2>
-        <button class="nut-icon" data-id="o-phat-kich-hoat-dong" onclick={() => (penaltyModalOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <div class="dai dai-phat" data-id="pk-viec">
-          <span class="bieu">!</span>
-          <div class="gian">
-            {#if p0.due_at}
-              “{p0.source_title}” đã quá hạn lúc <b>{formatDueShort(p0.due_at)}</b>.
-            {:else}
-              {p0.source_title}
-            {/if}
-          </div>
-        </div>
-        <div class="nhom-o">
-          <span class="nhan-o">Hình phạt của bạn</span>
-          <div class="the" style="padding:14px;font-size:calc(17px * var(--ti-chu));font-weight:700" data-id="pk-noi-dung">{p0.text}</div>
-          {#if penaltyModalItems.length > 1}
-            <span class="nho">Còn {penaltyModalItems.length - 1} hình phạt nữa.</span>
-          {/if}
-        </div>
-        <p class="nho">Phạt chỉ kích hoạt 1 lần cho việc này, tới khi bạn làm xong hoặc tự xóa việc.</p>
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" data-id="pk-de-sau" onclick={() => (penaltyModalOpen = false)}>Để sau</button>
-        <button class="nut" data-id="pk-da-chiu" onclick={() => servePenalty(p0.id)}>Đã chịu phạt</button>
+  <Dialog id="o-phat-kich-hoat" title="⚡ Hình phạt đã kích hoạt" closeId="o-phat-kich-hoat-dong" onClose={() => (penaltyModalOpen = false)} outsideCloses>
+    <div class="dai dai-phat" data-id="pk-viec">
+      <span class="bieu">!</span>
+      <div class="gian">
+        {#if p0.due_at}
+          “{p0.source_title}” đã quá hạn lúc <b>{formatDueShort(p0.due_at)}</b>.
+        {:else}
+          {p0.source_title}
+        {/if}
       </div>
     </div>
-  </div>
+    <div class="nhom-o">
+      <span class="nhan-o">Hình phạt của bạn</span>
+      <div class="the" style="padding:14px;font-size:calc(17px * var(--ti-chu));font-weight:700" data-id="pk-noi-dung">{p0.text}</div>
+      {#if penaltyModalItems.length > 1}
+        <span class="nho">Còn {penaltyModalItems.length - 1} hình phạt nữa.</span>
+      {/if}
+    </div>
+    <p class="nho">Phạt chỉ kích hoạt 1 lần cho việc này, tới khi bạn làm xong hoặc tự xóa việc.</p>
+    {#snippet footer()}
+      <button class="nut-phu" data-id="pk-de-sau" onclick={() => (penaltyModalOpen = false)}>Để sau</button>
+      <button class="nut" data-id="pk-da-chiu" onclick={() => servePenalty(p0.id)}>Đã chịu phạt</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 <style>

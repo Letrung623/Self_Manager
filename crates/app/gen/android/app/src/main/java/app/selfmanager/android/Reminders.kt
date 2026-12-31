@@ -37,8 +37,7 @@ object Reminders {
   }
 
   private fun saved(context: Context): List<JSONObject> {
-    val plan = JSONArray(context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(PLAN, null) ?: "[]")
-    return List(plan.length()) { plan.getJSONObject(it) }
+    return JSONArray(context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(PLAN, null) ?: "[]").objects()
   }
 
   /** The key is part of the intent's address, which is what tells one alarm from another. */
@@ -49,7 +48,7 @@ object Reminders {
       .putExtra("key", key)
       .putExtra("title", r.getString("title"))
       .putExtra("body", r.getString("body"))
-    return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    return PendingIntent.getBroadcast(context, 0, intent, FIXED)
   }
 
   private fun arm(context: Context, alarms: AlarmManager, r: JSONObject) {
@@ -80,11 +79,6 @@ class ReminderReceiver : BroadcastReceiver() {
         NotificationChannel(CHANNEL, "Nhắc nhở", NotificationManager.IMPORTANCE_HIGH),
       )
     }
-    val open = PendingIntent.getActivity(
-      context, 0,
-      Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-      PendingIntent.FLAG_IMMUTABLE,
-    )
     val notification = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.ic_launcher_foreground)
       .setContentTitle(intent.getStringExtra("title"))
@@ -93,7 +87,7 @@ class ReminderReceiver : BroadcastReceiver() {
       .setDefaults(NotificationCompat.DEFAULT_ALL)
       .setOnlyAlertOnce(true)
       .setAutoCancel(true)
-      .setContentIntent(open)
+      .setContentIntent(MatrixWidget.openApp(context))
       .build()
     NotificationManagerCompat.from(context).notify(key, 0, notification)
   }

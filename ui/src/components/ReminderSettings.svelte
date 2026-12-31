@@ -57,6 +57,16 @@
   }
 </script>
 
+{#snippet switchRow(id: string, label: string, note: string, on: boolean, change: (e: Event) => void, disabled = false)}
+  <div class="dong-cai-dat">
+    <div class="gian">
+      <b>{label}</b>
+      <p class="nho">{note}</p>
+    </div>
+    <input type="checkbox" class="cong-tac" data-id={id} aria-label={label} checked={on} {disabled} onchange={change} />
+  </div>
+{/snippet}
+
 <section class="the" data-id="cd-nhac-nho" data-feature="cai-dat">
   <div class="the-tieu-de"><h2>Nhắc nhở</h2></div>
   {#if background?.notifications_blocked}
@@ -74,20 +84,13 @@
       {/if}
     </div>
   {/if}
-  <div class="dong-cai-dat">
-    <div class="gian">
-      <b>Nhắc lịch trong thời khoá biểu</b>
-      <p class="nho">Báo trước khi mỗi sự kiện của lịch đang dùng bắt đầu.</p>
-    </div>
-    <input
-      type="checkbox"
-      class="cong-tac"
-      data-id="cd-cong-tac-nhac-lich"
-      aria-label="Nhắc lịch trong thời khoá biểu"
-      checked={settings.remind_events}
-      onchange={(e) => saveSwitch(e, 'remind_events')}
-    />
-  </div>
+  {@render switchRow(
+    'cd-cong-tac-nhac-lich',
+    'Nhắc lịch trong thời khoá biểu',
+    'Báo trước khi mỗi sự kiện của lịch đang dùng bắt đầu.',
+    settings.remind_events,
+    (e) => saveSwitch(e, 'remind_events')
+  )}
   <div class="dong-cai-dat">
     <label class="gian" for="cd-nhac-truoc-phut"><b>Báo trước (phút)</b></label>
     <input
@@ -103,36 +106,18 @@
       onchange={saveMinutes}
     />
   </div>
-  <div class="dong-cai-dat">
-    <div class="gian">
-      <b>Nhắc hạn chót</b>
-      <p class="nho">Trước 1 ngày và 1 giờ.</p>
-    </div>
-    <input
-      type="checkbox"
-      class="cong-tac"
-      data-id="cd-cong-tac-nhac-han"
-      aria-label="Nhắc hạn chót"
-      checked={settings.remind_deadlines}
-      onchange={(e) => saveSwitch(e, 'remind_deadlines')}
-    />
-  </div>
+  {@render switchRow('cd-cong-tac-nhac-han', 'Nhắc hạn chót', 'Trước 1 ngày và 1 giờ.', settings.remind_deadlines, (e) =>
+    saveSwitch(e, 'remind_deadlines')
+  )}
   {#if background?.available}
-    <div class="dong-cai-dat">
-      <div class="gian">
-        <b>Chạy ngầm và tự mở cùng Windows</b>
-        <p class="nho">Đóng cửa sổ thì app vẫn ở khay để nhắc bạn. Muốn tắt hẳn, bấm chuột phải biểu tượng ở khay rồi chọn “Thoát”.</p>
-      </div>
-      <input
-        type="checkbox"
-        class="cong-tac"
-        data-id="cd-cong-tac-chay-ngam"
-        aria-label="Chạy ngầm và tự mở cùng Windows"
-        checked={background.enabled}
-        disabled={busy}
-        onchange={toggleBackground}
-      />
-    </div>
+    {@render switchRow(
+      'cd-cong-tac-chay-ngam',
+      'Chạy ngầm và tự mở cùng Windows',
+      'Đóng cửa sổ thì app vẫn ở khay để nhắc bạn. Muốn tắt hẳn, bấm chuột phải biểu tượng ở khay rồi chọn “Thoát”.',
+      background.enabled,
+      toggleBackground,
+      busy
+    )}
   {/if}
 </section>
 

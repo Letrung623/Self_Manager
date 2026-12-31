@@ -1,24 +1,21 @@
 #![allow(non_snake_case)]
+use std::marker::PhantomData;
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use tauri::{Manager, State};
 
 use self_manager_core::errlog::{self, ErrorEvent, ErrorLog, ErrorSource};
 use self_manager_core::error::{AppError, AppResult, ErrorCode};
-use self_manager_core::goals::{Goal, GoalLevel};
-use self_manager_core::penalties::Penalty;
-use self_manager_core::pomodoro::{SmallTaskList, SmallTaskPatch, Timer, TimerPart};
-use self_manager_core::roadmap::{Placement, RoadmapListResponse, RoadmapSaveResponse};
+use self_manager_core::goals::GoalLevel;
+use self_manager_core::pomodoro::{SmallTaskPatch, TimerPart};
 use self_manager_core::service::CoreService;
-use self_manager_core::settings::{deserialize_double_option, AppState, Settings, SettingsPatch, SyncStatus};
+use self_manager_core::settings::{deserialize_double_option, SettingsPatch};
+use self_manager_core::tasks::{Quadrant, TaskPatch};
 use self_manager_core::theme::Device;
-use self_manager_core::tasks::{Quadrant, Task, TaskListResponse, TaskPatch};
-use self_manager_core::timetable::{
-    Category, EventSaveInput, EventSaveResponse, Timetable, TimetableActivateResponse,
-    TimetableGetResponse, WeekViewResponse,
-};
+use self_manager_core::timetable::EventSaveInput;
 
 pub struct AppCoreState {
     pub svc: Arc<CoreService>,
@@ -26,16 +23,18 @@ pub struct AppCoreState {
     pub db_path: std::path::PathBuf,
 }
 
+// An AI that calls a tool wrongly can be told the names of the types below, so they are part of what it sees.
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TaskListInput {
+pub struct DoneCursor {
     #[serde(default)]
     pub done_cursor: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TaskCreateInput {
+pub struct Title {
     pub title: String,
 }
 
@@ -48,7 +47,7 @@ pub struct TaskUpdateInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TaskMoveInput {
+pub struct MoveTask {
     pub id: String,
     pub quadrant: Quadrant,
     #[serde(default)]
@@ -93,13 +92,13 @@ pub struct PairRevokeInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct IdInput {
+pub struct Id {
     pub id: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TaskRestoreInput {
+pub struct RestoreTask {
     pub id: String,
     #[serde(default)]
     pub quadrant: Option<Quadrant>,
@@ -116,41 +115,41 @@ pub struct SmallTaskUpdateInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SmallTaskSetDoneInput {
+pub struct SetDone {
     pub id: String,
     pub done: bool,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ReorderInput {
+pub struct Reorder {
     pub id: String,
     pub after_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TimerSelectInput {
+pub struct SelectPart {
     pub part: TimerPart,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TimetableCreateInput {
+pub struct OptionalName {
     #[serde(default)]
     pub name: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TimetableRenameInput {
+pub struct Rename {
     pub id: String,
     pub name: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct EventSaveCmdInput {
+pub struct SaveEvent {
     #[serde(default)]
     pub id: Option<String>,
     pub timetable_id: String,
@@ -164,7 +163,7 @@ pub struct EventSaveCmdInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CategorySaveInput {
+pub struct SaveCategory {
     #[serde(default)]
     pub id: Option<String>,
     pub name: String,
@@ -173,7 +172,7 @@ pub struct CategorySaveInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RoadmapSaveInput {
+pub struct SaveRoadmap {
     #[serde(default)]
     pub id: Option<String>,
     pub title: String,
@@ -183,7 +182,7 @@ pub struct RoadmapSaveInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct GoalSaveInput {
+pub struct SaveGoal {
     #[serde(default)]
     pub id: Option<String>,
     pub level: GoalLevel,
@@ -193,14 +192,14 @@ pub struct GoalSaveInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct GoalSetAchievedInput {
+pub struct SetAchieved {
     pub id: String,
     pub achieved: bool,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct GoalDeleteInput {
+pub struct DeleteGoal {
     pub id: String,
     pub confirmed_count: i64,
 }
@@ -213,7 +212,7 @@ pub struct SettingsUpdateInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct DeviceRenameInput {
+pub struct NameInput {
     pub name: String,
 }
 
@@ -225,434 +224,7 @@ pub struct SystemOpenSettingsInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct EmptyInput {}
-
-#[tauri::command]
-pub async fn task_list(
-    state: State<'_, AppCoreState>,
-    input: TaskListInput,
-) -> Result<TaskListResponse, AppError> {
-    state.svc.task_list(input.done_cursor.as_deref()).await
-}
-
-#[tauri::command]
-pub async fn task_create(
-    state: State<'_, AppCoreState>,
-    input: TaskCreateInput,
-) -> Result<Task, AppError> {
-    state.svc.task_create(&input.title).await
-}
-
-#[tauri::command]
-pub async fn task_update(
-    state: State<'_, AppCoreState>,
-    input: TaskUpdateInput,
-) -> Result<Task, AppError> {
-    state.svc.task_update(&input.id, input.patch).await
-}
-
-#[tauri::command]
-pub async fn task_move(
-    state: State<'_, AppCoreState>,
-    input: TaskMoveInput,
-) -> Result<Task, AppError> {
-    state
-        .svc
-        .task_move(&input.id, input.quadrant, input.due_at, input.after_id.as_deref())
-        .await
-}
-
-#[tauri::command]
-pub async fn task_keepInBoard(
-    state: State<'_, AppCoreState>,
-    input: TaskKeepInput,
-) -> Result<Task, AppError> {
-    let after = input.after_id.as_ref().map(Option::as_deref);
-    state.svc.task_keep_in_board(&input.id, after).await
-}
-
-#[tauri::command]
-pub async fn task_reorder(
-    state: State<'_, AppCoreState>,
-    input: ReorderInput,
-) -> Result<Task, AppError> {
-    state.svc.task_reorder(&input.id, input.after_id.as_deref()).await
-}
-
-#[tauri::command]
-pub async fn task_complete(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Task, AppError> {
-    state.svc.task_complete(&input.id).await
-}
-
-#[tauri::command]
-pub async fn task_restore(
-    state: State<'_, AppCoreState>,
-    input: TaskRestoreInput,
-) -> Result<Task, AppError> {
-    state
-        .svc
-        .task_restore(&input.id, input.quadrant, input.due_at)
-        .await
-}
-
-#[tauri::command]
-pub async fn penalty_serve(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Penalty, AppError> {
-    state.svc.penalty_serve(&input.id).await
-}
-
-#[tauri::command]
-pub async fn task_delete(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Value, AppError> {
-    state.svc.task_delete(&input.id).await?;
-    Ok(json!({}))
-}
-
-#[tauri::command]
-pub async fn task_openLink(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Value, AppError> {
-    state.svc.task_open_link(&input.id).await?;
-    Ok(json!({}))
-}
-
-#[tauri::command]
-pub async fn smallTask_list(state: State<'_, AppCoreState>) -> Result<SmallTaskList, AppError> {
-    state.svc.small_task_list().await
-}
-
-#[tauri::command]
-pub async fn smallTask_create(
-    state: State<'_, AppCoreState>,
-    input: TaskCreateInput,
-) -> Result<SmallTaskList, AppError> {
-    state.svc.small_task_create(&input.title).await
-}
-
-#[tauri::command]
-pub async fn smallTask_update(
-    state: State<'_, AppCoreState>,
-    input: SmallTaskUpdateInput,
-) -> Result<SmallTaskList, AppError> {
-    state.svc.small_task_update(&input.id, input.patch).await
-}
-
-#[tauri::command]
-pub async fn smallTask_setDone(
-    state: State<'_, AppCoreState>,
-    input: SmallTaskSetDoneInput,
-) -> Result<SmallTaskList, AppError> {
-    state.svc.small_task_set_done(&input.id, input.done).await
-}
-
-#[tauri::command]
-pub async fn smallTask_undoLastTick(
-    state: State<'_, AppCoreState>,
-) -> Result<SmallTaskList, AppError> {
-    state.svc.small_task_undo_last_tick().await
-}
-
-#[tauri::command]
-pub async fn smallTask_reorder(
-    state: State<'_, AppCoreState>,
-    input: ReorderInput,
-) -> Result<SmallTaskList, AppError> {
-    state
-        .svc
-        .small_task_reorder(&input.id, input.after_id.as_deref())
-        .await
-}
-
-#[tauri::command]
-pub async fn smallTask_delete(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<SmallTaskList, AppError> {
-    state.svc.small_task_delete(&input.id).await
-}
-
-#[tauri::command]
-pub async fn timer_start(state: State<'_, AppCoreState>) -> Result<Timer, AppError> {
-    state.svc.timer_start().await
-}
-
-#[tauri::command]
-pub async fn timer_select(
-    state: State<'_, AppCoreState>,
-    input: TimerSelectInput,
-) -> Result<Timer, AppError> {
-    state.svc.timer_select(input.part).await
-}
-
-#[tauri::command]
-pub async fn timer_pause(state: State<'_, AppCoreState>) -> Result<Timer, AppError> {
-    state.svc.timer_pause().await
-}
-
-#[tauri::command]
-pub async fn timer_resetPhase(state: State<'_, AppCoreState>) -> Result<Timer, AppError> {
-    state.svc.timer_reset_phase().await
-}
-
-#[tauri::command]
-pub async fn timer_get(state: State<'_, AppCoreState>) -> Result<Timer, AppError> {
-    state.svc.timer_get().await
-}
-
-#[tauri::command]
-pub async fn timetable_create(
-    state: State<'_, AppCoreState>,
-    input: TimetableCreateInput,
-) -> Result<Timetable, AppError> {
-    state.svc.timetable_create(input.name.as_deref()).await
-}
-
-#[tauri::command]
-pub async fn timetable_list(state: State<'_, AppCoreState>) -> Result<Value, AppError> {
-    let timetables = state.svc.timetable_list().await?;
-    Ok(json!({ "timetables": timetables }))
-}
-
-#[tauri::command]
-pub async fn timetable_get(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<TimetableGetResponse, AppError> {
-    state.svc.timetable_get(&input.id).await
-}
-
-#[tauri::command]
-pub async fn timetable_rename(
-    state: State<'_, AppCoreState>,
-    input: TimetableRenameInput,
-) -> Result<Timetable, AppError> {
-    state.svc.timetable_rename(&input.id, &input.name).await
-}
-
-#[tauri::command]
-pub async fn timetable_delete(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Value, AppError> {
-    state.svc.timetable_delete(&input.id).await?;
-    Ok(json!({}))
-}
-
-#[tauri::command]
-pub async fn timetable_activate(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<TimetableActivateResponse, AppError> {
-    state.svc.timetable_activate(&input.id).await
-}
-
-#[tauri::command]
-pub async fn timetable_week(
-    state: State<'_, AppCoreState>,
-) -> Result<WeekViewResponse, AppError> {
-    state.svc.timetable_week().await
-}
-
-#[tauri::command]
-pub async fn event_save(
-    state: State<'_, AppCoreState>,
-    input: EventSaveCmdInput,
-) -> Result<EventSaveResponse, AppError> {
-    state
-        .svc
-        .event_save(EventSaveInput {
-            id: input.id,
-            timetable_id: input.timetable_id,
-            category_id: input.category_id,
-            weekday: input.weekday,
-            start: input.start,
-            end: input.end,
-            note: input.note,
-        })
-        .await
-}
-
-#[tauri::command]
-pub async fn event_delete(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Value, AppError> {
-    state.svc.event_delete(&input.id).await?;
-    Ok(json!({}))
-}
-
-#[tauri::command]
-pub async fn aiUndo_list(state: State<'_, AppCoreState>) -> Result<Value, AppError> {
-    let undos = state.svc.ai_undo_list().await?;
-    Ok(json!({ "undos": undos }))
-}
-
-#[tauri::command]
-pub async fn aiUndo_restore(state: State<'_, AppCoreState>, input: IdInput) -> Result<Value, AppError> {
-    let result = state.svc.ai_undo_restore(&input.id).await?;
-    serde_json::to_value(result).map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))
-}
-
-#[tauri::command]
-pub async fn category_list(state: State<'_, AppCoreState>) -> Result<Value, AppError> {
-    let categories = state.svc.category_list().await?;
-    Ok(json!({ "categories": categories }))
-}
-
-#[tauri::command]
-pub async fn category_save(
-    state: State<'_, AppCoreState>,
-    input: CategorySaveInput,
-) -> Result<Category, AppError> {
-    state
-        .svc
-        .category_save(input.id.as_deref(), &input.name, input.color)
-        .await
-}
-
-#[tauri::command]
-pub async fn category_delete(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Value, AppError> {
-    state.svc.category_delete(&input.id).await?;
-    Ok(json!({}))
-}
-
-#[tauri::command]
-pub async fn roadmap_list(
-    state: State<'_, AppCoreState>,
-) -> Result<RoadmapListResponse, AppError> {
-    state.svc.roadmap_list().await
-}
-
-#[tauri::command]
-pub async fn roadmap_save(
-    state: State<'_, AppCoreState>,
-    input: RoadmapSaveInput,
-) -> Result<RoadmapSaveResponse, AppError> {
-    state
-        .svc
-        .roadmap_save(
-            input.id.as_deref(),
-            &input.title,
-            input.priority,
-            input.session_minutes,
-        )
-        .await
-}
-
-#[tauri::command]
-pub async fn roadmap_delete(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Value, AppError> {
-    state.svc.roadmap_delete(&input.id).await?;
-    Ok(json!({}))
-}
-
-#[tauri::command]
-pub async fn roadmap_place(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Placement, AppError> {
-    state.svc.roadmap_place(&input.id).await
-}
-
-#[tauri::command]
-pub async fn goal_tree(state: State<'_, AppCoreState>) -> Result<Value, AppError> {
-    let goals: Vec<Goal> = state.svc.goal_tree().await?;
-    Ok(json!({ "goals": goals }))
-}
-
-#[tauri::command]
-pub async fn goal_save(
-    state: State<'_, AppCoreState>,
-    input: GoalSaveInput,
-) -> Result<Goal, AppError> {
-    state
-        .svc
-        .goal_save(
-            input.id.as_deref(),
-            input.level,
-            input.parent_id.as_deref(),
-            &input.title,
-        )
-        .await
-}
-
-#[tauri::command]
-pub async fn goal_setAchieved(
-    state: State<'_, AppCoreState>,
-    input: GoalSetAchievedInput,
-) -> Result<Goal, AppError> {
-    state.svc.goal_set_achieved(&input.id, input.achieved).await
-}
-
-#[tauri::command]
-pub async fn goal_delete(
-    state: State<'_, AppCoreState>,
-    input: GoalDeleteInput,
-) -> Result<Value, AppError> {
-    let deleted = state.svc.goal_delete(&input.id, input.confirmed_count).await?;
-    Ok(json!({ "deleted": deleted }))
-}
-
-#[tauri::command]
-pub async fn goal_toTask(
-    state: State<'_, AppCoreState>,
-    input: IdInput,
-) -> Result<Task, AppError> {
-    state.svc.goal_to_task(&input.id).await
-}
-
-#[tauri::command]
-pub async fn settings_get(state: State<'_, AppCoreState>) -> Result<Settings, AppError> {
-    state.svc.settings_get().await
-}
-
-#[tauri::command]
-pub async fn settings_update(
-    state: State<'_, AppCoreState>,
-    input: SettingsUpdateInput,
-) -> Result<Settings, AppError> {
-    state.svc.settings_update(input.patch).await
-}
-
-#[tauri::command]
-pub async fn app_state(state: State<'_, AppCoreState>) -> Result<AppState, AppError> {
-    Ok(state.svc.app_state())
-}
-
-#[tauri::command]
-pub async fn sync_status(state: State<'_, AppCoreState>) -> Result<SyncStatus, AppError> {
-    state.svc.sync_status().await
-}
-
-#[tauri::command]
-pub async fn device_rename(
-    state: State<'_, AppCoreState>,
-    input: DeviceRenameInput,
-) -> Result<SyncStatus, AppError> {
-    state.svc.device_rename(&input.name).await
-}
-
-#[tauri::command]
-pub async fn system_openSettings(
-    state: State<'_, AppCoreState>,
-    input: SystemOpenSettingsInput,
-) -> Result<Value, AppError> {
-    state.svc.system_open_settings(&input.kind)?;
-    Ok(json!({}))
-}
+pub struct NoArgs {}
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -713,7 +285,8 @@ pub async fn errors_export(
     input: ErrorsExportInput,
 ) -> Result<Value, AppError> {
     let text = crate::errors::report(&state.errors, app.package_info().version.to_string());
-    crate::errors::write_report(&app, &input.destination, &text)?;
+    crate::errors::write_text(&app, &input.destination, &text)
+        .map_err(|()| AppError::io("Không lưu được báo cáo lỗi vào nơi đã chọn", "error_report_write_failed"))?;
     Ok(json!({}))
 }
 
@@ -774,7 +347,7 @@ pub async fn backup_restore(
 pub async fn note_imageSave(
     app: tauri::AppHandle,
     state: State<'_, AppCoreState>,
-    input: NoteIdInput,
+    input: Id,
 ) -> Result<crate::note_images::Saved, AppError> {
     crate::note_images::save(&app, &state.svc, &input.id).await
 }
@@ -783,7 +356,7 @@ pub async fn note_imageSave(
 pub async fn note_imageCopy(
     app: tauri::AppHandle,
     state: State<'_, AppCoreState>,
-    input: NoteIdInput,
+    input: Id,
 ) -> Result<Value, AppError> {
     crate::note_images::copy(&app, &state.svc, &input.id).await?;
     Ok(json!({}))
@@ -798,7 +371,7 @@ pub async fn note_imagePasted(app: tauri::AppHandle) -> Result<Value, AppError> 
 pub async fn note_pin(
     app: tauri::AppHandle,
     state: State<'_, AppCoreState>,
-    input: NoteIdInput,
+    input: Id,
 ) -> Result<Value, AppError> {
     #[cfg(windows)]
     let added = crate::note_windows::pin(&app, &state.svc, &input.id).await.map(|()| true)?;
@@ -817,7 +390,7 @@ fn no_note_window() -> AppError {
 pub async fn note_unpin(
     app: tauri::AppHandle,
     state: State<'_, AppCoreState>,
-    input: NoteIdInput,
+    input: Id,
 ) -> Result<Value, AppError> {
     #[cfg(target_os = "android")]
     return Err(no_note_window());
@@ -878,7 +451,6 @@ fn no_note_folder() -> AppError {
 
 #[cfg(windows)]
 fn folder_of(app: &tauri::AppHandle) -> std::sync::Arc<self_manager_core::notes::folder::NoteFolder> {
-    use tauri::Manager;
     app.state::<std::sync::Arc<self_manager_core::notes::folder::NoteFolder>>().inner().clone()
 }
 
@@ -918,18 +490,6 @@ pub async fn note_folderMissing(app: tauri::AppHandle, input: NoteFolderMissingI
     Ok(json!(folder_of(&app).settle_missing(&input.ids, input.delete).await?))
 }
 
-macro_rules! dispatched {
-    ($($fn_name:ident => $wire:literal,)*) => {$(
-        #[tauri::command]
-        pub async fn $fn_name(
-            state: State<'_, AppCoreState>,
-            input: Option<Value>,
-        ) -> Result<Value, AppError> {
-            dispatch_json(&state.svc, $wire, input.unwrap_or_else(|| json!({}))).await
-        }
-    )*};
-}
-
 const MAX_DROPPED_FILE: usize = 20 * 1024 * 1024;
 
 #[tauri::command]
@@ -948,21 +508,14 @@ pub async fn stash_dropped_file(
         .rsplit_once('.')
         .map(|(_, e)| e.chars().filter(char::is_ascii_alphanumeric).take(8).collect())
         .unwrap_or_default();
-    let io = |e: std::io::Error| AppError::io(format!("Không lưu tạm được file: {e}"), "stash_failed");
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| AppError::io(format!("Không lưu tạm được file: {e}"), "stash_failed"))?;
+    fn io(e: impl std::fmt::Display) -> AppError {
+        AppError::io(format!("Không lưu tạm được file: {e}"), "stash_failed")
+    }
+    let dir = app.path().app_cache_dir().map_err(io)?;
     std::fs::create_dir_all(&dir).map_err(io)?;
     let path = dir.join(format!("dropped.{}", extension.to_ascii_lowercase()));
     std::fs::write(&path, bytes).map_err(io)?;
     Ok(path.to_string_lossy().into_owned())
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CopyInput {
-    pub name: String,
 }
 
 #[tauri::command]
@@ -977,7 +530,7 @@ pub async fn copies_offer(
 pub async fn copies_restore(
     app: tauri::AppHandle,
     state: State<'_, AppCoreState>,
-    input: CopyInput,
+    input: NameInput,
 ) -> Result<(), AppError> {
     crate::copies::restore(&app, &state.svc, &state.db_path, &input.name).await
 }
@@ -1101,57 +654,142 @@ pub async fn background_set(
     background_status(app, state).await
 }
 
+/// An input that must read as `T`. Tauri refuses any other one with its own words, before the command runs.
+pub struct Checked<T>(Value, PhantomData<T>);
+
+impl<'de, T: DeserializeOwned> Deserialize<'de> for Checked<T> {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(from)?;
+        T::deserialize(&value).map_err(serde::de::Error::custom)?;
+        Ok(Self(value, PhantomData))
+    }
+}
+
+impl<T> From<Checked<T>> for Option<Value> {
+    fn from(input: Checked<T>) -> Self {
+        Some(input.0)
+    }
+}
+
+/// `area_verb` is the Tauri command for the `area.verb` arm of `dispatch_json`.
+macro_rules! dispatched {
+    (as $($fn_name:ident: $input:ty,)*) => {$(
+        #[tauri::command]
+        pub async fn $fn_name(state: State<'_, AppCoreState>, input: $input) -> AppResult<Value> {
+            let input = Option::<Value>::from(input).unwrap_or_else(|| json!({}));
+            dispatch_json(&state.svc, &stringify!($fn_name).replacen('_', ".", 1), input).await
+        }
+    )*};
+    ($($fn_name:ident($input:ty),)*) => { dispatched! { as $($fn_name: Checked<$input>,)* } };
+    ($($fn_name:ident,)*) => { dispatched! { as $($fn_name: Option<Value>,)* } };
+}
+
 dispatched! {
-    timetable_import => "timetable.import",
-    diary_status => "diary.status",
-    diary_setup => "diary.setup",
-    diary_unlock => "diary.unlock",
-    diary_lock => "diary.lock",
-    diary_changePin => "diary.changePin",
-    diary_newRecoveryCode => "diary.newRecoveryCode",
-    diary_recover => "diary.recover",
-    diary_erase => "diary.erase",
-    diary_list => "diary.list",
-    diary_get => "diary.get",
-    diary_save => "diary.save",
-    diary_unify => "diary.unify",
-    note_list => "note.list",
-    note_get => "note.get",
-    note_create => "note.create",
-    note_save => "note.save",
-    note_setColor => "note.setColor",
-    note_delete => "note.delete",
-    note_imageAdd => "note.imageAdd",
-    note_imageGet => "note.imageGet",
-    sync_now => "sync.now",
-    sync_log => "sync.log",
-    pair_offer => "pair.offer",
-    pair_stopOffer => "pair.stopOffer",
-    pair_accept => "pair.accept",
-    pair_resolveDiary => "pair.resolveDiary",
-    pair_cancel => "pair.cancel",
-    pair_revoke => "pair.revoke",
-    timetable_importAi => "timetable.importAi",
-    ai_status => "ai.status",
-    ai_save => "ai.save",
-    ai_update => "ai.update",
-    ai_test => "ai.test",
-    ai_forget => "ai.forget",
-    ai_agents => "ai.agents",
-    ai_chooseAgent => "ai.chooseAgent",
-    timetable_importAgent => "timetable.importAgent",
-    theme_get => "theme.get",
-    theme_presets => "theme.presets",
-    theme_check => "theme.check",
-    theme_apply => "theme.apply",
-    theme_reset => "theme.reset",
-    theme_restore => "theme.restore",
-    theme_design => "theme.design",
-    theme_import => "theme.import",
-    theme_images => "theme.images",
-    theme_imageData => "theme.imageData",
-    theme_imageAdd => "theme.imageAdd",
-    theme_imageDelete => "theme.imageDelete",
+    task_list(DoneCursor),
+    task_create(Title),
+    task_update(TaskUpdateInput),
+    task_move(MoveTask),
+    task_keepInBoard(TaskKeepInput),
+    task_reorder(Reorder),
+    task_complete(Id),
+    task_restore(RestoreTask),
+    penalty_serve(Id),
+    task_delete(Id),
+    task_openLink(Id),
+    smallTask_create(Title),
+    smallTask_update(SmallTaskUpdateInput),
+    smallTask_setDone(SetDone),
+    smallTask_reorder(Reorder),
+    smallTask_delete(Id),
+    timer_select(SelectPart),
+    timetable_create(OptionalName),
+    timetable_get(Id),
+    timetable_rename(Rename),
+    timetable_delete(Id),
+    timetable_activate(Id),
+    event_save(SaveEvent),
+    event_delete(Id),
+    aiUndo_restore(Id),
+    category_save(SaveCategory),
+    category_delete(Id),
+    roadmap_save(SaveRoadmap),
+    roadmap_delete(Id),
+    roadmap_place(Id),
+    goal_save(SaveGoal),
+    goal_setAchieved(SetAchieved),
+    goal_delete(DeleteGoal),
+    goal_toTask(Id),
+    settings_update(SettingsUpdateInput),
+    device_rename(NameInput),
+    system_openSettings(SystemOpenSettingsInput),
+}
+
+dispatched! {
+    smallTask_list,
+    smallTask_undoLastTick,
+    timer_start,
+    timer_pause,
+    timer_resetPhase,
+    timer_get,
+    timetable_list,
+    timetable_week,
+    aiUndo_list,
+    category_list,
+    roadmap_list,
+    goal_tree,
+    settings_get,
+    app_state,
+    sync_status,
+    timetable_import,
+    diary_status,
+    diary_setup,
+    diary_unlock,
+    diary_lock,
+    diary_changePin,
+    diary_newRecoveryCode,
+    diary_recover,
+    diary_erase,
+    diary_list,
+    diary_get,
+    diary_save,
+    diary_unify,
+    note_list,
+    note_get,
+    note_create,
+    note_save,
+    note_setColor,
+    note_delete,
+    note_imageAdd,
+    note_imageGet,
+    sync_now,
+    sync_log,
+    pair_offer,
+    pair_stopOffer,
+    pair_accept,
+    pair_resolveDiary,
+    pair_cancel,
+    pair_revoke,
+    timetable_importAi,
+    ai_status,
+    ai_save,
+    ai_update,
+    ai_test,
+    ai_forget,
+    ai_agents,
+    ai_chooseAgent,
+    timetable_importAgent,
+    theme_get,
+    theme_presets,
+    theme_check,
+    theme_apply,
+    theme_reset,
+    theme_restore,
+    theme_design,
+    theme_import,
+    theme_images,
+    theme_imageData,
+    theme_imageAdd,
+    theme_imageDelete,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1273,12 +911,6 @@ struct UnifyInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct NoteIdInput {
-    id: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 #[cfg_attr(target_os = "android", allow(dead_code))]
 pub struct NoteOnTopInput {
     id: String,
@@ -1357,533 +989,488 @@ pub struct BackupRestoreInput {
     recovery_code: Option<String>,
 }
 
-fn parse_input<T: for<'de> Deserialize<'de>>(val: Value, default_field: &str) -> AppResult<T> {
-    serde_json::from_value::<T>(val).map_err(|e| {
-        AppError::validation(
-            format!("Dữ liệu đầu vào không hợp lệ: {e}"),
-            "invalid_input",
-        )
-        .with_field(default_field)
-    })
+pub(crate) fn out<T: Serialize>(value: T) -> AppResult<Value> {
+    serde_json::to_value(value).map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))
+}
+
+/// What a command was sent, and how its sender is told that it cannot be read.
+pub(crate) struct Input {
+    pub value: Value,
+    pub refused: fn(serde_json::Error, &str) -> AppError,
+}
+
+impl Input {
+    fn read<T: DeserializeOwned>(self, default_field: &str) -> AppResult<T> {
+        serde_json::from_value(self.value).map_err(|e| (self.refused)(e, default_field))
+    }
+
+    fn id(self) -> AppResult<String> {
+        self.read::<Id>("id").map(|input| input.id)
+    }
+
+    fn none(self) -> AppResult<()> {
+        self.read::<NoArgs>("input").map(drop)
+    }
 }
 
 pub async fn dispatch_json(svc: &Arc<CoreService>, name: &str, input: Value) -> AppResult<Value> {
-    let to_val = |r: serde_json::Result<Value>| {
-        r.map_err(|_| AppError::io("Lỗi tuần tự hóa JSON", "serialize_error"))
+    let refused = |e, field: &str| {
+        AppError::validation(format!("Dữ liệu đầu vào không hợp lệ: {e}"), "invalid_input").with_field(field)
     };
+    dispatch(svc, name, Input { value: input, refused }).await
+}
 
+pub(crate) async fn dispatch(svc: &Arc<CoreService>, name: &str, input: Input) -> AppResult<Value> {
     match name {
         "task.list" => {
-            let inp: TaskListInput = parse_input(input, "done_cursor")?;
-            to_val(serde_json::to_value(
-                svc.task_list(inp.done_cursor.as_deref()).await?,
-            ))
+            let inp: DoneCursor = input.read("done_cursor")?;
+            out(svc.task_list(inp.done_cursor.as_deref()).await?)
         }
         "task.create" => {
-            let inp: TaskCreateInput = parse_input(input, "title")?;
-            to_val(serde_json::to_value(svc.task_create(&inp.title).await?))
+            let inp: Title = input.read("title")?;
+            out(svc.task_create(&inp.title).await?)
         }
         "task.update" => {
-            let inp: TaskUpdateInput = parse_input(input, "patch")?;
-            to_val(serde_json::to_value(
-                svc.task_update(&inp.id, inp.patch).await?,
-            ))
+            let inp: TaskUpdateInput = input.read("patch")?;
+            out(svc.task_update(&inp.id, inp.patch).await?)
         }
         "task.move" => {
-            let inp: TaskMoveInput = parse_input(input, "quadrant")?;
-            to_val(serde_json::to_value(
-                svc.task_move(&inp.id, inp.quadrant, inp.due_at, inp.after_id.as_deref())
-                    .await?,
-            ))
+            let inp: MoveTask = input.read("quadrant")?;
+            out(svc.task_move(&inp.id, inp.quadrant, inp.due_at, inp.after_id.as_deref()).await?)
         }
         "task.keepInBoard" => {
-            let inp: TaskKeepInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(
-                svc.task_keep_in_board(&inp.id, inp.after_id.as_ref().map(Option::as_deref))
-                    .await?,
-            ))
+            let inp: TaskKeepInput = input.read("id")?;
+            out(svc.task_keep_in_board(&inp.id, inp.after_id.as_ref().map(Option::as_deref)).await?)
         }
         "task.reorder" => {
-            let inp: ReorderInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(
-                svc.task_reorder(&inp.id, inp.after_id.as_deref()).await?,
-            ))
+            let inp: Reorder = input.read("id")?;
+            out(svc.task_reorder(&inp.id, inp.after_id.as_deref()).await?)
         }
         "task.complete" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.task_complete(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.task_complete(&id).await?)
         }
         "task.restore" => {
-            let inp: TaskRestoreInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(
-                svc.task_restore(&inp.id, inp.quadrant, inp.due_at).await?,
-            ))
+            let inp: RestoreTask = input.read("id")?;
+            out(svc.task_restore(&inp.id, inp.quadrant, inp.due_at).await?)
         }
         "penalty.serve" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.penalty_serve(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.penalty_serve(&id).await?)
         }
         "task.delete" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            svc.task_delete(&inp.id).await?;
+            let id = input.id()?;
+            svc.task_delete(&id).await?;
             Ok(json!({}))
         }
         "task.openLink" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            svc.task_open_link(&inp.id).await?;
+            let id = input.id()?;
+            svc.task_open_link(&id).await?;
             Ok(json!({}))
         }
         "smallTask.list" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.small_task_list().await?))
+            input.none()?;
+            out(svc.small_task_list().await?)
         }
         "smallTask.create" => {
-            let inp: TaskCreateInput = parse_input(input, "title")?;
-            to_val(serde_json::to_value(
-                svc.small_task_create(&inp.title).await?,
-            ))
+            let inp: Title = input.read("title")?;
+            out(svc.small_task_create(&inp.title).await?)
         }
         "smallTask.update" => {
-            let inp: SmallTaskUpdateInput = parse_input(input, "patch")?;
-            to_val(serde_json::to_value(
-                svc.small_task_update(&inp.id, inp.patch).await?,
-            ))
+            let inp: SmallTaskUpdateInput = input.read("patch")?;
+            out(svc.small_task_update(&inp.id, inp.patch).await?)
         }
         "smallTask.setDone" => {
-            let inp: SmallTaskSetDoneInput = parse_input(input, "done")?;
-            to_val(serde_json::to_value(
-                svc.small_task_set_done(&inp.id, inp.done).await?,
-            ))
+            let inp: SetDone = input.read("done")?;
+            out(svc.small_task_set_done(&inp.id, inp.done).await?)
         }
         "smallTask.undoLastTick" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.small_task_undo_last_tick().await?))
+            input.none()?;
+            out(svc.small_task_undo_last_tick().await?)
         }
         "smallTask.reorder" => {
-            let inp: ReorderInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(
-                svc.small_task_reorder(&inp.id, inp.after_id.as_deref())
-                    .await?,
-            ))
+            let inp: Reorder = input.read("id")?;
+            out(svc.small_task_reorder(&inp.id, inp.after_id.as_deref()).await?)
         }
         "smallTask.delete" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.small_task_delete(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.small_task_delete(&id).await?)
         }
         "timer.start" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.timer_start().await?))
+            input.none()?;
+            out(svc.timer_start().await?)
         }
         "timer.select" => {
-            let inp: TimerSelectInput = parse_input(input, "part")?;
-            to_val(serde_json::to_value(svc.timer_select(inp.part).await?))
+            let inp: SelectPart = input.read("part")?;
+            out(svc.timer_select(inp.part).await?)
         }
         "timer.pause" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.timer_pause().await?))
+            input.none()?;
+            out(svc.timer_pause().await?)
         }
         "timer.resetPhase" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.timer_reset_phase().await?))
+            input.none()?;
+            out(svc.timer_reset_phase().await?)
         }
         "timer.get" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.timer_get().await?))
+            input.none()?;
+            out(svc.timer_get().await?)
         }
         "timetable.import" => {
-            let inp: ImportInput = parse_input(input, "source")?;
-            to_val(serde_json::to_value(svc.timetable_import(&inp.source).await?))
+            let inp: ImportInput = input.read("source")?;
+            out(svc.timetable_import(&inp.source).await?)
         }
         "timetable.importAi" => {
-            let inp: ImportAiInput = parse_input(input, "source")?;
-            to_val(serde_json::to_value(svc.timetable_import_ai(&inp.source, &inp.pin).await?))
+            let inp: ImportAiInput = input.read("source")?;
+            out(svc.timetable_import_ai(&inp.source, &inp.pin).await?)
         }
         "ai.status" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.ai_status().await?))
+            input.none()?;
+            out(svc.ai_status().await?)
         }
         "ai.save" => {
-            let inp: AiSaveInput = parse_input(input, "api_key")?;
+            let inp: AiSaveInput = input.read("api_key")?;
             let api_key = zeroize::Zeroizing::new(inp.api_key);
-            to_val(serde_json::to_value(
-                svc.ai_save(&inp.provider, inp.region.as_deref(), inp.model.as_deref(), &api_key, &inp.pin)
-                    .await?,
-            ))
+            out(svc.ai_save(&inp.provider, inp.region.as_deref(), inp.model.as_deref(), &api_key, &inp.pin).await?)
         }
         "ai.update" => {
-            let inp: AiUpdateInput = parse_input(input, "model")?;
-            to_val(serde_json::to_value(svc.ai_update(&inp.model, inp.region.as_deref()).await?))
+            let inp: AiUpdateInput = input.read("model")?;
+            out(svc.ai_update(&inp.model, inp.region.as_deref()).await?)
         }
         "ai.test" => {
-            let inp: PinInput = parse_input(input, "pin")?;
+            let inp: PinInput = input.read("pin")?;
             svc.ai_test(&inp.pin).await?;
             Ok(json!({}))
         }
         "ai.forget" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.ai_forget().await?))
+            input.none()?;
+            out(svc.ai_forget().await?)
         }
         "ai.agents" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.ai_agents().await?))
+            input.none()?;
+            out(svc.ai_agents().await?)
         }
         "ai.chooseAgent" => {
-            let inp: AiChooseAgentInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.ai_choose_agent(inp.id.as_deref()).await?))
+            let inp: AiChooseAgentInput = input.read("id")?;
+            out(svc.ai_choose_agent(inp.id.as_deref()).await?)
         }
         "timetable.importAgent" => {
-            let inp: ImportInput = parse_input(input, "source")?;
-            to_val(serde_json::to_value(svc.timetable_import_agent(&inp.source).await?))
+            let inp: ImportInput = input.read("source")?;
+            out(svc.timetable_import_agent(&inp.source).await?)
         }
         "theme.get" => {
-            let inp: ThemeDeviceInput = parse_input(input, "device")?;
-            to_val(serde_json::to_value(svc.theme_get(inp.device).await?))
+            let inp: ThemeDeviceInput = input.read("device")?;
+            out(svc.theme_get(inp.device).await?)
         }
         "theme.presets" => {
-            let inp: ThemeDeviceInput = parse_input(input, "device")?;
+            let inp: ThemeDeviceInput = input.read("device")?;
             Ok(json!({ "looks": svc.theme_presets(inp.device) }))
         }
         "theme.check" => {
-            let inp: ThemeCheckInput = parse_input(input, "theme")?;
-            to_val(serde_json::to_value(svc.theme_check(inp.device, &inp.theme).await?))
+            let inp: ThemeCheckInput = input.read("theme")?;
+            out(svc.theme_check(inp.device, &inp.theme).await?)
         }
         "theme.apply" => {
-            let inp: ThemeApplyInput = parse_input(input, "theme")?;
+            let inp: ThemeApplyInput = input.read("theme")?;
             svc.theme_apply(&inp.devices, &inp.theme).await?;
             Ok(json!({}))
         }
         "theme.reset" => {
-            let inp: ThemeDeviceInput = parse_input(input, "device")?;
-            to_val(serde_json::to_value(svc.theme_reset(inp.device).await?))
+            let inp: ThemeDeviceInput = input.read("device")?;
+            out(svc.theme_reset(inp.device).await?)
         }
         "theme.restore" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            svc.theme_restore(&inp.id).await?;
+            let id = input.id()?;
+            svc.theme_restore(&id).await?;
             Ok(json!({}))
         }
         "theme.design" => {
-            let inp: ThemeDesignInput = parse_input(input, "wish")?;
-            to_val(serde_json::to_value(
-                svc.theme_design(inp.device, &inp.wish, &inp.images, inp.current.as_ref(), inp.pin.as_deref()).await?,
-            ))
+            let inp: ThemeDesignInput = input.read("wish")?;
+            out(svc.theme_design(inp.device, &inp.wish, &inp.images, inp.current.as_ref(), inp.pin.as_deref()).await?)
         }
         "theme.import" => {
-            let inp: ThemeImportInput = parse_input(input, "file")?;
-            to_val(serde_json::to_value(svc.theme_import(inp.device, &inp.file).await?))
+            let inp: ThemeImportInput = input.read("file")?;
+            out(svc.theme_import(inp.device, &inp.file).await?)
         }
         "theme.images" => {
-            let _: EmptyInput = parse_input(input, "input")?;
+            input.none()?;
             Ok(json!({ "images": svc.theme_images().await? }))
         }
         "theme.imageData" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            Ok(json!({ "url": svc.theme_image_data(&inp.id).await? }))
+            let id = input.id()?;
+            Ok(json!({ "url": svc.theme_image_data(&id).await? }))
         }
         "theme.imageAdd" => {
-            let inp: ThemeImageAddInput = parse_input(input, "data")?;
-            to_val(serde_json::to_value(svc.theme_image_add(&inp.name, &inp.data).await?))
+            let inp: ThemeImageAddInput = input.read("data")?;
+            out(svc.theme_image_add(&inp.name, &inp.data).await?)
         }
         "theme.imageDelete" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            svc.theme_image_delete(&inp.id).await?;
+            let id = input.id()?;
+            svc.theme_image_delete(&id).await?;
             Ok(json!({}))
         }
         "timetable.create" => {
-            let inp: TimetableCreateInput = parse_input(input, "name")?;
-            to_val(serde_json::to_value(
-                svc.timetable_create(inp.name.as_deref()).await?,
-            ))
+            let inp: OptionalName = input.read("name")?;
+            out(svc.timetable_create(inp.name.as_deref()).await?)
         }
         "timetable.list" => {
-            let _: EmptyInput = parse_input(input, "input")?;
+            input.none()?;
             Ok(json!({ "timetables": svc.timetable_list().await? }))
         }
         "timetable.get" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.timetable_get(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.timetable_get(&id).await?)
         }
         "timetable.rename" => {
-            let inp: TimetableRenameInput = parse_input(input, "name")?;
-            to_val(serde_json::to_value(
-                svc.timetable_rename(&inp.id, &inp.name).await?,
-            ))
+            let inp: Rename = input.read("name")?;
+            out(svc.timetable_rename(&inp.id, &inp.name).await?)
         }
         "timetable.delete" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            svc.timetable_delete(&inp.id).await?;
+            let id = input.id()?;
+            svc.timetable_delete(&id).await?;
             Ok(json!({}))
         }
         "timetable.activate" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.timetable_activate(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.timetable_activate(&id).await?)
         }
         "timetable.week" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.timetable_week().await?))
+            input.none()?;
+            out(svc.timetable_week().await?)
         }
         "event.save" => {
-            let inp: EventSaveCmdInput = parse_input(input, "event")?;
-            to_val(serde_json::to_value(
-                svc.event_save(EventSaveInput {
-                    id: inp.id,
-                    timetable_id: inp.timetable_id,
-                    category_id: inp.category_id,
-                    weekday: inp.weekday,
-                    start: inp.start,
-                    end: inp.end,
-                    note: inp.note,
-                })
-                .await?,
-            ))
+            let inp: SaveEvent = input.read("event")?;
+            out(svc.event_save(EventSaveInput {
+                id: inp.id,
+                timetable_id: inp.timetable_id,
+                category_id: inp.category_id,
+                weekday: inp.weekday,
+                start: inp.start,
+                end: inp.end,
+                note: inp.note,
+            })
+            .await?)
         }
         "event.delete" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            svc.event_delete(&inp.id).await?;
+            let id = input.id()?;
+            svc.event_delete(&id).await?;
             Ok(json!({}))
         }
         "aiUndo.list" => {
-            let _: EmptyInput = parse_input(input, "input")?;
+            input.none()?;
             Ok(json!({ "undos": svc.ai_undo_list().await? }))
         }
         "aiUndo.restore" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.ai_undo_restore(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.ai_undo_restore(&id).await?)
         }
         "category.list" => {
-            let _: EmptyInput = parse_input(input, "input")?;
+            input.none()?;
             Ok(json!({ "categories": svc.category_list().await? }))
         }
         "category.save" => {
-            let inp: CategorySaveInput = parse_input(input, "name")?;
-            to_val(serde_json::to_value(
-                svc.category_save(inp.id.as_deref(), &inp.name, inp.color)
-                    .await?,
-            ))
+            let inp: SaveCategory = input.read("name")?;
+            out(svc.category_save(inp.id.as_deref(), &inp.name, inp.color).await?)
         }
         "category.delete" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            svc.category_delete(&inp.id).await?;
+            let id = input.id()?;
+            svc.category_delete(&id).await?;
             Ok(json!({}))
         }
         "roadmap.list" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.roadmap_list().await?))
+            input.none()?;
+            out(svc.roadmap_list().await?)
         }
         "roadmap.save" => {
-            let inp: RoadmapSaveInput = parse_input(input, "title")?;
-            to_val(serde_json::to_value(
-                svc.roadmap_save(
-                    inp.id.as_deref(),
-                    &inp.title,
-                    inp.priority,
-                    inp.session_minutes,
-                )
-                .await?,
-            ))
+            let inp: SaveRoadmap = input.read("title")?;
+            out(svc.roadmap_save(inp.id.as_deref(), &inp.title, inp.priority, inp.session_minutes).await?)
         }
         "roadmap.delete" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            svc.roadmap_delete(&inp.id).await?;
+            let id = input.id()?;
+            svc.roadmap_delete(&id).await?;
             Ok(json!({}))
         }
         "roadmap.place" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.roadmap_place(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.roadmap_place(&id).await?)
         }
         "goal.tree" => {
-            let _: EmptyInput = parse_input(input, "input")?;
+            input.none()?;
             Ok(json!({ "goals": svc.goal_tree().await? }))
         }
         "goal.save" => {
-            let inp: GoalSaveInput = parse_input(input, "title")?;
-            to_val(serde_json::to_value(
-                svc.goal_save(
-                    inp.id.as_deref(),
-                    inp.level,
-                    inp.parent_id.as_deref(),
-                    &inp.title,
-                )
-                .await?,
-            ))
+            let inp: SaveGoal = input.read("title")?;
+            out(svc.goal_save(inp.id.as_deref(), inp.level, inp.parent_id.as_deref(), &inp.title).await?)
         }
         "goal.setAchieved" => {
-            let inp: GoalSetAchievedInput = parse_input(input, "achieved")?;
-            to_val(serde_json::to_value(
-                svc.goal_set_achieved(&inp.id, inp.achieved).await?,
-            ))
+            let inp: SetAchieved = input.read("achieved")?;
+            out(svc.goal_set_achieved(&inp.id, inp.achieved).await?)
         }
         "goal.delete" => {
-            let inp: GoalDeleteInput = parse_input(input, "confirmed_count")?;
+            let inp: DeleteGoal = input.read("confirmed_count")?;
             let deleted = svc.goal_delete(&inp.id, inp.confirmed_count).await?;
             Ok(json!({ "deleted": deleted }))
         }
         "goal.toTask" => {
-            let inp: IdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.goal_to_task(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.goal_to_task(&id).await?)
         }
         "settings.get" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.settings_get().await?))
+            input.none()?;
+            out(svc.settings_get().await?)
         }
         "settings.update" => {
-            let inp: SettingsUpdateInput = parse_input(input, "patch")?;
-            to_val(serde_json::to_value(svc.settings_update(inp.patch).await?))
+            let inp: SettingsUpdateInput = input.read("patch")?;
+            out(svc.settings_update(inp.patch).await?)
         }
         "app.state" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.app_state()))
+            input.none()?;
+            out(svc.app_state())
         }
         "sync.status" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.sync_status().await?))
+            input.none()?;
+            out(svc.sync_status().await?)
         }
         "device.rename" => {
-            let inp: DeviceRenameInput = parse_input(input, "name")?;
-            to_val(serde_json::to_value(svc.device_rename(&inp.name).await?))
+            let inp: NameInput = input.read("name")?;
+            out(svc.device_rename(&inp.name).await?)
         }
         "system.openSettings" => {
-            let inp: SystemOpenSettingsInput = parse_input(input, "kind")?;
+            let inp: SystemOpenSettingsInput = input.read("kind")?;
             svc.system_open_settings(&inp.kind)?;
             Ok(json!({}))
         }
         "diary.status" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.diary_status().await?))
+            input.none()?;
+            out(svc.diary_status().await?)
         }
         "diary.setup" => {
-            let inp: PinInput = parse_input(input, "pin")?;
+            let inp: PinInput = input.read("pin")?;
             Ok(json!({ "recovery_code": svc.diary_setup(&inp.pin).await? }))
         }
         "diary.unlock" => {
-            let inp: PinInput = parse_input(input, "pin")?;
+            let inp: PinInput = input.read("pin")?;
             Ok(json!({ "today": svc.diary_unlock(&inp.pin).await? }))
         }
         "diary.lock" => {
-            let _: EmptyInput = parse_input(input, "input")?;
+            input.none()?;
             svc.diary_lock("user").await;
             Ok(json!({}))
         }
         "diary.changePin" => {
-            let inp: ChangePinInput = parse_input(input, "new_pin")?;
+            let inp: ChangePinInput = input.read("new_pin")?;
             svc.diary_change_pin(&inp.current_pin, &inp.new_pin).await?;
             Ok(json!({}))
         }
         "diary.newRecoveryCode" => {
-            let inp: PinInput = parse_input(input, "pin")?;
+            let inp: PinInput = input.read("pin")?;
             Ok(json!({ "recovery_code": svc.diary_new_recovery_code(&inp.pin).await? }))
         }
         "diary.recover" => {
-            let inp: RecoverInput = parse_input(input, "code")?;
+            let inp: RecoverInput = input.read("code")?;
             Ok(json!({ "today": svc.diary_recover(&inp.code, &inp.new_pin).await? }))
         }
         "diary.erase" => {
-            let inp: EraseInput = parse_input(input, "phrase")?;
+            let inp: EraseInput = input.read("phrase")?;
             Ok(json!({ "recovery_code": svc.diary_erase(&inp.phrase, &inp.new_pin).await? }))
         }
         "diary.list" => {
-            let inp: DiaryListInput = parse_input(input, "cursor")?;
-            to_val(serde_json::to_value(svc.diary_list(inp.cursor.as_deref()).await?))
+            let inp: DiaryListInput = input.read("cursor")?;
+            out(svc.diary_list(inp.cursor.as_deref()).await?)
         }
         "diary.get" => {
-            let inp: DateInput = parse_input(input, "date")?;
-            to_val(serde_json::to_value(svc.diary_get(&inp.date).await?))
+            let inp: DateInput = input.read("date")?;
+            out(svc.diary_get(&inp.date).await?)
         }
         "diary.save" => {
-            let inp: DiarySaveInput = parse_input(input, "text")?;
+            let inp: DiarySaveInput = input.read("text")?;
             Ok(json!({ "saved_at": svc.diary_save(&inp.date, &inp.text).await? }))
         }
         "diary.unify" => {
-            let inp: UnifyInput = parse_input(input, "own_pin")?;
+            let inp: UnifyInput = input.read("own_pin")?;
             svc.diary_unify(&inp.own_pin, &inp.other_pin).await?;
             Ok(json!({}))
         }
         "note.list" => {
-            let _: EmptyInput = parse_input(input, "input")?;
+            input.none()?;
             Ok(json!({ "notes": svc.note_list().await? }))
         }
         "note.get" => {
-            let inp: NoteIdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.note_get(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.note_get(&id).await?)
         }
         "note.create" => {
-            let inp: NoteCreateInput = parse_input(input, "body")?;
-            to_val(serde_json::to_value(svc.note_create(&inp.title, &inp.body).await?))
+            let inp: NoteCreateInput = input.read("body")?;
+            out(svc.note_create(&inp.title, &inp.body).await?)
         }
         "note.save" => {
-            let inp: NoteSaveInput = parse_input(input, "body")?;
-            to_val(serde_json::to_value(
-                svc.note_save(&inp.id, &inp.title, &inp.body, &inp.version).await?,
-            ))
+            let inp: NoteSaveInput = input.read("body")?;
+            out(svc.note_save(&inp.id, &inp.title, &inp.body, &inp.version).await?)
         }
         "note.setColor" => {
-            let inp: NoteColorInput = parse_input(input, "color")?;
-            to_val(serde_json::to_value(svc.note_set_color(&inp.id, inp.color.as_deref()).await?))
+            let inp: NoteColorInput = input.read("color")?;
+            out(svc.note_set_color(&inp.id, inp.color.as_deref()).await?)
         }
         "note.delete" => {
-            let inp: NoteIdInput = parse_input(input, "id")?;
-            svc.note_delete(&inp.id).await?;
+            let id = input.id()?;
+            svc.note_delete(&id).await?;
             Ok(json!({}))
         }
         "note.imageAdd" => {
-            let inp: NoteImageInput = parse_input(input, "data")?;
+            let inp: NoteImageInput = input.read("data")?;
             Ok(json!({ "name": svc.note_image_add(&inp.data).await? }))
         }
         "note.imageGet" => {
-            let inp: NoteIdInput = parse_input(input, "id")?;
-            to_val(serde_json::to_value(svc.note_image_get(&inp.id).await?))
+            let id = input.id()?;
+            out(svc.note_image_get(&id).await?)
         }
         "sync.now" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.sync_now().await?))
+            input.none()?;
+            out(svc.sync_now().await?)
         }
         "sync.log" => {
-            let _: EmptyInput = parse_input(input, "input")?;
+            input.none()?;
             Ok(json!({ "entries": svc.sync_log().await? }))
         }
         "pair.offer" => {
-            let _: EmptyInput = parse_input(input, "input")?;
-            to_val(serde_json::to_value(svc.pair_offer().await?))
+            input.none()?;
+            out(svc.pair_offer().await?)
         }
         "pair.stopOffer" => {
-            let _: EmptyInput = parse_input(input, "input")?;
+            input.none()?;
             svc.pair_stop_offer().await;
             Ok(json!({}))
         }
         "pair.accept" => {
-            let inp: PairAcceptInput = parse_input(input, "qr")?;
-            to_val(serde_json::to_value(svc.pair_accept(&inp.qr).await?))
+            let inp: PairAcceptInput = input.read("qr")?;
+            out(svc.pair_accept(&inp.qr).await?)
         }
         "pair.resolveDiary" => {
-            let inp: PairResolveInput = parse_input(input, "own_pin")?;
-            to_val(serde_json::to_value(
-                svc.pair_resolve_diary(&inp.pairing_id, &inp.own_pin, &inp.other_pin).await?,
-            ))
+            let inp: PairResolveInput = input.read("own_pin")?;
+            out(svc.pair_resolve_diary(&inp.pairing_id, &inp.own_pin, &inp.other_pin).await?)
         }
         "pair.cancel" => {
-            let inp: PairCancelInput = parse_input(input, "pairing_id")?;
+            let inp: PairCancelInput = input.read("pairing_id")?;
             svc.pair_cancel(&inp.pairing_id).await?;
             Ok(json!({}))
         }
         "pair.revoke" => {
-            let inp: PairRevokeInput = parse_input(input, "device_id")?;
+            let inp: PairRevokeInput = input.read("device_id")?;
             svc.pair_revoke(&inp.device_id).await?;
             Ok(json!({}))
         }
         "backup.export" => {
-            let inp: BackupExportInput = parse_input(input, "password")?;
+            let inp: BackupExportInput = input.read("password")?;
             let has_code = svc.backup_export(&inp.password, &inp.destination).await?;
             Ok(json!({ "warning": if has_code { "none" } else { "no_recovery_code" } }))
         }
         "backup.inspect" => {
-            let inp: BackupInspectInput = parse_input(input, "source")?;
-            to_val(serde_json::to_value(svc.backup_inspect(&inp.source, &inp.password).await?))
+            let inp: BackupInspectInput = input.read("source")?;
+            out(svc.backup_inspect(&inp.source, &inp.password).await?)
         }
         "backup.restore" => {
-            let inp: BackupRestoreInput = parse_input(input, "source")?;
-            to_val(serde_json::to_value(
-                svc.backup_restore(&inp.source, &inp.password, inp.recovery_code.as_deref())
-                    .await?,
-            ))
+            let inp: BackupRestoreInput = input.read("source")?;
+            out(svc.backup_restore(&inp.source, &inp.password, inp.recovery_code.as_deref()).await?)
         }
         _ => Err(AppError::unsupported(
             format!("Lệnh '{name}' chưa được hỗ trợ"),

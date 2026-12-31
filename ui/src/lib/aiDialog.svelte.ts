@@ -7,15 +7,14 @@ export interface AiDialogRequest {
   client: string;
 }
 
-const DIALOGS: AiDialog[] = ['backup_export', 'backup_restore', 'error_report', 'timetable_import'];
-
 export const aiDialogState = $state<{ pending: AiDialogRequest | null }>({ pending: null });
 
 export function parseAiDialogRequest(payload: unknown): AiDialogRequest | null {
   const p = payload as { dialog?: unknown; client?: unknown } | null;
-  if (!p || typeof p.dialog !== 'string' || !DIALOGS.includes(p.dialog as AiDialog)) return null;
-  const client = typeof p.client === 'string' && p.client.trim() ? p.client.trim().slice(0, 64) : 'AI';
-  return { dialog: p.dialog as AiDialog, client };
+  const dialog = (Object.keys(ASKS) as AiDialog[]).find((d) => d === p?.dialog);
+  if (!dialog) return null;
+  const client = typeof p?.client === 'string' ? p.client.trim().slice(0, 64) : '';
+  return { dialog, client: client || 'AI' };
 }
 
 export function takeAiDialog(dialogs: AiDialog[]): AiDialogRequest | null {
@@ -51,9 +50,8 @@ const ASKS: Record<AiDialog, { title: string; body: string; confirmLabel: string
 export function confirmAiDialog(req: AiDialogRequest, onConfirm: () => Promise<void> | void) {
   const ask = ASKS[req.dialog];
   askConfirm({
-    title: ask.title,
+    ...ask,
     body: `🤖 ${req.client} ${ask.body}`,
-    confirmLabel: ask.confirmLabel,
     danger: false,
     onConfirm
   });
