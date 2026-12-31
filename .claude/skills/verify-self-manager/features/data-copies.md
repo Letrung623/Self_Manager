@@ -1,6 +1,6 @@
 # Data copies (Windows)
 
-The app saves a copy of its data every hour and keeps the three newest daily copies. When it opens with
+The app saves a copy of its data every hour and keeps the three newest daily copies, plus an older fuller one after a large loss of data. When it opens with
 nothing in it although a copy exists, it offers that copy. A new user has no copy and is asked nothing.
 
 ## Sub-features
@@ -8,7 +8,7 @@ nothing in it although a copy exists, it offers that copy. A new user has no cop
 - `copy-new-user`: a fresh start shows only the welcome dialog.
 - `copy-offer` asks `Tìm thấy dữ liệu cũ của bạn` before the welcome dialog.
 - `copy-decline` (`Hủy`) shows the welcome; the next start asks again while the app is still empty.
-- `copy-restore` (`Khôi phục`) opens the app again with the data. If the copy cannot be read, a toast says why and the welcome shows.
+- `copy-restore` (`Khôi phục`) opens the app again with the data. A copy that cannot be read is not offered. If the restore fails, a toast says why and the welcome shows.
 
 ## How to get to it (user POV)
 

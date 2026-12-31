@@ -242,14 +242,23 @@ p.wait()
   'focus' {
     $s = Get-Content (Get-StateFile $Name) -Raw | ConvertFrom-Json
     if (-not (Test-OurApp $s)) { throw "instance '$Name' is not running this repo's debug app" }
-    $hwnd = (Get-Process -Id $s.appPid).MainWindowHandle
-    if ($hwnd -eq [IntPtr]::Zero) { throw "instance '$Name' has no main window" }
     Add-Type -Namespace Verify -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
 '@
+    # By title, not Process.MainWindowHandle: that can be a floating note.
+    $hwnd = [IntPtr]::Zero
+    do {
+      $owner = 0
+      $hwnd = [Verify.Win]::FindWindowEx([IntPtr]::Zero, $hwnd, [NullString]::Value, 'Self Manager')
+      [Verify.Win]::GetWindowThreadProcessId($hwnd, [ref]$owner) | Out-Null
+    } until ($hwnd -eq [IntPtr]::Zero -or ($owner -eq $s.appPid -and [Verify.Win]::IsWindowVisible($hwnd)))
+    if ($hwnd -eq [IntPtr]::Zero) { throw "instance '$Name' has no main window on screen" }
     $SW_RESTORE = 9
     [Verify.Win]::ShowWindow($hwnd, $SW_RESTORE) | Out-Null
     # Windows only lets the process that last had input change the foreground;

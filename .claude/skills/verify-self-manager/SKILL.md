@@ -77,7 +77,7 @@ It exits 1 on any FAIL. If the binary is stale, `stop` and `start` again.
 ./scripts/verify.ps1 focus            # or: focus -Name b
 ```
 
-`focus` brings this instance's own window to the front (it checks the pid is
+`focus` brings this instance's main window, not a floating note, to the front (it checks the pid is
 this repo's debug exe) and fails if Windows refuses. It changes which window is
 in front on the desktop, so run it only when a step needs a window in front, and
 do not click other windows while driving. Calling it on a window that is
@@ -137,7 +137,7 @@ Act as an AI app through the real MCP bridge (`self-manager-mcp.exe`, built on d
 ```
 
 `calls.jsonl` holds one call per line, `{"tool": "add_task", "arguments": {"title": "…"}}`. The
-output is one JSON line per call with `ok` and `result` or `error`. See [features/ai-apps.md](features/ai-apps.md).
+output starts with two lines (app version, tool count), then one JSON line per call with `ok` and `result` or `error`. See [features/ai-apps.md](features/ai-apps.md).
 
 ## Evidence
 
@@ -196,6 +196,7 @@ All device steps go through `scripts/android.ps1`; from bash send its output to 
 A(){ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 "$@" > target/android.log 2>&1; local r=$?; cat target/android.log; return $r; }
 A build                  # emulator APK (x86_64); prints BUILT … size=…MB
 A build -Target aarch64  # real phone APK, copied to target/android/SelfManager-arm64-debug.apk
+A build -Version 9.9.9   # emulator APK that reports this version, to test the self-update
 A install                # adb install -r of the APK built last, on the one adb device
 A attach                 # opens the app, forwards its WebView, playwright-cli session "phone"
 A detach
