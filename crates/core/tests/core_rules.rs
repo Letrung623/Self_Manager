@@ -689,6 +689,32 @@ async fn an_event_may_take_any_hours() {
     assert_eq!((f.total_min, f.fixed_min, f.free_min), (4865, 695, 4170));
 }
 
+#[tokio::test]
+async fn an_event_is_not_saved_under_another_timetable() {
+    let (svc, _clock, _alarm, _files) = setup().await;
+    let own = svc.timetable_create(Some("Own")).await.unwrap();
+    let other = svc.timetable_create(Some("Other")).await.unwrap();
+    let cat = svc.category_save(None, "Toán", 1).await.unwrap();
+    let input = |id: Option<String>, timetable_id: &str, start: &str| EventSaveInput {
+        id,
+        timetable_id: timetable_id.into(),
+        category_id: cat.id.clone(),
+        weekday: 1,
+        start: start.into(),
+        end: "10:00".into(),
+        note: None,
+    };
+    let event = svc.event_save(input(None, &own.id, "08:00")).await.unwrap().event;
+
+    let err = svc.event_save(input(Some(event.id.clone()), &other.id, "09:00")).await.unwrap_err();
+    assert_eq!((err.code, err.details.reason.as_str()), (ErrorCode::NotFound, "event_not_found"));
+
+    let kept = svc.timetable_get(&own.id).await.unwrap().events;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].start.as_deref(), Some("08:00"));
+    assert!(svc.timetable_get(&other.id).await.unwrap().events.is_empty());
+}
+
 #[test]
 fn a_night_stored_by_an_older_version_moves_to_its_calendar_day() {
     use self_manager_core::timetable::on_calendar_day;

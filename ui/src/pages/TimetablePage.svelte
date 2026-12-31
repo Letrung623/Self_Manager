@@ -446,7 +446,7 @@
   async function reopenTimetable(tt: Timetable) {
     await api.timetableActivate(tt.id).catch(() => {});
     listModalOpen = false;
-    await openEditor(tt.id);
+    await orToast(() => openEditor(tt.id).catch(() => openEditor(tt.id)));
   }
 
   async function commitRename(tt: Timetable) {

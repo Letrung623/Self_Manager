@@ -491,11 +491,14 @@ pub async fn save_event(
 
     let old_source: Option<EventSource> = match &input.id {
         Some(eid) => Some(
-            sqlx::query_scalar("SELECT source FROM event WHERE id = ? AND deleted_at IS NULL")
-                .bind(eid)
-                .fetch_optional(&mut **tx)
-                .await?
-                .ok_or_else(event_not_found)?,
+            sqlx::query_scalar(
+                "SELECT source FROM event WHERE id = ? AND timetable_id = ? AND deleted_at IS NULL",
+            )
+            .bind(eid)
+            .bind(&input.timetable_id)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or_else(event_not_found)?,
         ),
         None => None,
     };

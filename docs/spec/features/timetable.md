@@ -56,6 +56,7 @@ Mọi thay đổi sự kiện/đầu việc lưu ngay vào DB (kể cả khi đa
 ngày giờ tạo, "n sự kiện"; nút "Mở lại", "Đổi tên" (sửa tại chỗ, Enter/Lưu), "Xóa" (tắt với lịch đang dùng;
 hỏi "Bạn chắc chắn muốn xóa “…”?"). "+ Tạo lịch mới" về bước 1. "Mở lại" gọi `timetable.activate` rồi mở bước 2;
 nếu kích hoạt bị từ chối (lịch còn lỗi) thì **im lặng** mở bước 2 mà không kích hoạt.
+Tải lịch thất bại thì tự tải lại một lần; vẫn lỗi thì hiện toast lý do và giữ màn hình đang mở.
 
 **Bước 3 — Thời khóa biểu tuần** (`trang-tkb-xem`). Một hàng tên đầu việc kèm màu (`loc-dau-viec`), chỉ những đầu việc có
 sự kiện trong lịch. Bấm một tên (`loc-{id}`) → mọi sự kiện của đầu việc đó nổi lên, phần còn lại mờ đi; bấm lại để bỏ.
@@ -98,7 +99,7 @@ Mỗi thay đổi hiện một toast 🤖, không có nút hoàn lại. App AI c
   ([`place_item_in_timetable`](../../../crates/core/src/roadmap/mod.rs)); kết quả trả về trong `moved`, UI toast
   "Đã dời lịch Lộ trình: {việc} → Thứ x hh:mm–hh:mm; {việc} thiếu n buổi". Sửa tay một sự kiện 🧭 thì nó vẫn là
   `roadmap` và không được đè lên bất kỳ sự kiện nào (kể cả 🧭 khác).
-- **BR-TKB-05 Sửa là xác nhận.** Lưu một sự kiện bất kỳ đặt `needs_review = 0`; sự kiện `import` được sửa chuyển thành `manual`.
+- **BR-TKB-05 Sửa là xác nhận.** Sự kiện chỉ sửa được trong đúng lịch chứa nó; gửi mã lịch khác thì báo `event_not_found`, không đổi gì. Lưu một sự kiện bất kỳ đặt `needs_review = 0`; sự kiện `import` được sửa chuyển thành `manual`.
 - **BR-TKB-06 Kích hoạt.** Chỉ kích hoạt khi mọi sự kiện không có lỗi (`incomplete`, `too_short`, `overlap`).
   Kích hoạt: xoá `needs_review` của mọi sự kiện, ghi `setting.active_timetable_id`, rồi xếp phần Lộ trình còn
   thiếu vào lịch này (gốc BR-12, xem [roadmap.md](roadmap.md)). Lỗi được tính lại mỗi lần đọc, không lưu.
@@ -178,7 +179,7 @@ Escape đóng `o-su-kien`, `o-danh-muc`, `o-cac-lich-da-tao` mà không lưu.
 ## Kiểm thử
 
 - Rust: [`core_rules.rs`](../../../crates/core/tests/core_rules.rs) — `an_event_may_take_any_hours`, `a_night_stored_by_an_older_version_moves_to_its_calendar_day`,
-  `ac_31_timetables_kept_and_reopened`, `ac_32_33_34_36_38_roadmap_and_figures`, `p_07_placement_invariants`;
+  `an_event_is_not_saved_under_another_timetable`, `ac_31_timetables_kept_and_reopened`, `ac_32_33_34_36_38_roadmap_and_figures`, `p_07_placement_invariants`;
   [`contracts.rs`](../../../crates/app/tests/contracts.rs) — `contract_timetable_roadmap_goals_settings`.
 - UI: [`pages.test.ts`](../../../ui/src/tests/pages.test.ts) — "Timetable";
   [`mobile.test.ts`](../../../ui/src/tests/mobile.test.ts) — "Phone navigation".
