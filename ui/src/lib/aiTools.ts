@@ -47,7 +47,6 @@ export function aiToolLabel(tool: string): string {
   return LABELS[tool] ?? `đã dùng ${tool}`;
 }
 
-/** Dialog requests already ask the user in a window, so they get no toast of their own. */
 export function aiToolToasts(tool: string): boolean {
   return !tool.startsWith('ask_user_to_');
 }

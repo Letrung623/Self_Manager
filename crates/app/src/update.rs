@@ -1,9 +1,3 @@
-//! Self-update. Windows is in [`windows`]; the rest of this file is the Android app, updated from this repository's GitHub Releases.
-//!
-//! Trust comes from three checks: the manifest and the APK are fetched only from GitHub's
-//! hosts over HTTPS (every redirect hop is checked), the APK must match the manifest's
-//! SHA-256, and Android refuses an APK that is not signed with the app's own release key.
-
 #[cfg(windows)]
 pub mod windows;
 
@@ -54,7 +48,6 @@ pub fn allowed_url(url: &str) -> bool {
     }
     // Debug builds may test against the development machine: the emulator's 10.0.2.2, or
     // 127.0.0.1 forwarded with `adb reverse` (newer Android blocks apps from the local network).
-    // Release builds never allow either.
     cfg!(debug_assertions) && u.scheme() == "http" && matches!(host, "10.0.2.2" | "127.0.0.1")
 }
 
@@ -273,7 +266,6 @@ pub mod android {
                     })
                     .with_no_client_auth(),
             )
-            // GitHub answers release downloads with redirects to its file hosts; follow only those.
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= 5 || !allowed_url(attempt.url().as_str()) {
                     attempt.stop()

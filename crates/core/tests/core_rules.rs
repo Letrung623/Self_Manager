@@ -487,7 +487,6 @@ async fn a_new_day_starts_with_a_full_first_work_phase() {
     assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Work), 1));
     assert_eq!(t.remaining_ms, 25 * 60_000);
 
-    // Waiting for the next cycle, app closed overnight: Start is the first call of the day.
     svc.settings_update(SettingsPatch { timer_mode: Some(TimerMode::Stepwise), ..Default::default() })
         .await
         .unwrap();
@@ -526,7 +525,6 @@ async fn a_preparation_rings_once_and_stops() {
         assert_eq!((t.status, t.phase), (TimerStatus::Running, Some(TimerPhase::Prep)));
         assert_eq!(*alarm.scheduled.lock().unwrap(), [t.phase_ends_at.unwrap()]);
 
-        // Long enough for a work phase to have ended too, had one followed.
         clock.advance_ms(60 * 60_000);
         let t = svc.timer_get().await.unwrap();
         assert_eq!((t.status, t.phase, t.sessions_today), (TimerStatus::Idle, None, 0));
@@ -543,7 +541,6 @@ async fn a_preparation_rings_once_and_stops() {
 async fn switching_parts_drops_the_run_and_keeps_finished_sessions() {
     let (svc, clock, alarm, _files) = setup().await;
     svc.timer_start().await.unwrap();
-    // One finished session, then 10 minutes into the second work phase.
     clock.advance_ms((25 + 5 + 10) * 60_000);
     let running = svc.timer_get().await.unwrap();
     assert_eq!((running.phase, running.cycle), (Some(TimerPhase::Work), 2));
@@ -602,7 +599,6 @@ async fn a_phase_running_over_midnight_goes_on() {
     clock.set_local(2026, 12, 17, 0, 5, 0);
     let t = svc.timer_get().await.unwrap();
     assert_eq!((t.status, t.remaining_ms), (TimerStatus::Running, 10 * 60_000));
-    // It ended today, so waiting for cycle 2 is today's run and stays.
     clock.set_local(2026, 12, 17, 0, 30, 0);
     let t = svc.timer_get().await.unwrap();
     assert_eq!((t.status, t.cycle), (TimerStatus::Waiting, 2));
@@ -656,53 +652,49 @@ async fn ac_23_and_ac_24_current_task_and_5_of_4() {
 }
 
 #[tokio::test]
-async fn ac_26_and_ac_59_night_events() {
+async fn an_event_may_take_any_hours() {
     let (svc, _clock, _alarm, _files) = setup().await;
     let tt = svc.timetable_create(Some("Main")).await.unwrap();
-    let cat = svc.category_save(None, "Code", 1).await.unwrap();
-
-    let err = svc
-        .event_save(EventSaveInput {
-            id: None,
-            timetable_id: tt.id.clone(),
-            category_id: cat.id.clone(),
-            weekday: 1,
-            start: "23:00".into(),
-            end: "01:00".into(),
-            note: None,
-        })
-        .await
-        .unwrap_err();
-    assert_eq!(err.code, ErrorCode::Validation);
-
-    svc.settings_update(SettingsPatch {
-        night_enabled: Some(true),
-        ..Default::default()
-    })
-    .await
-    .unwrap();
-    svc.event_save(EventSaveInput {
+    let cat = svc.category_save(None, "Làm thêm", 1).await.unwrap();
+    let event = |weekday: i64, start: &str, end: &str| EventSaveInput {
         id: None,
         timetable_id: tt.id.clone(),
         category_id: cat.id.clone(),
-        weekday: 1,
-        start: "23:00".into(),
-        end: "01:00".into(),
+        weekday,
+        start: start.into(),
+        end: end.into(),
         note: None,
-    })
-    .await
-    .unwrap();
-    svc.timetable_activate(&tt.id).await.unwrap();
+    };
 
-    svc.settings_update(SettingsPatch {
-        night_enabled: Some(false),
-        ..Default::default()
-    })
-    .await
-    .unwrap();
+    svc.event_save(event(1, "05:00", "22:00")).await.unwrap();
+    svc.event_save(event(7, "23:00", "02:00")).await.unwrap();
+
+    let err = svc.event_save(event(1, "01:00", "03:00")).await.unwrap_err();
+    assert_eq!(err.details.reason, "event_overlap");
+    svc.event_save(event(1, "02:00", "05:00")).await.unwrap();
+    let err = svc.event_save(event(3, "08:00", "08:10")).await.unwrap_err();
+    assert_eq!(err.details.reason, "event_too_short");
+
+    svc.timetable_activate(&tt.id).await.unwrap();
     let week = svc.timetable_week().await.unwrap();
-    assert_eq!(week.events.len(), 1);
-    assert!(week.day_parts.iter().any(|dp| format!("{:?}", dp.key) == "Night" && dp.has_events));
+    let shown: Vec<_> = week
+        .events
+        .iter()
+        .map(|e| (e.weekday.unwrap(), e.start.clone().unwrap(), e.end.clone().unwrap()))
+        .collect();
+    let row = |wd: i64, s: &str, e: &str| (wd, s.to_string(), e.to_string());
+    assert_eq!(shown, [row(1, "02:00", "05:00"), row(1, "05:00", "22:00"), row(7, "23:00", "02:00")]);
+
+    let f = svc.roadmap_list().await.unwrap().figures;
+    assert_eq!((f.total_min, f.fixed_min, f.free_min), (4865, 695, 4170));
+}
+
+#[test]
+fn a_night_stored_by_an_older_version_moves_to_its_calendar_day() {
+    use self_manager_core::timetable::on_calendar_day;
+    assert_eq!(on_calendar_day((1, 1560, 1680)), (2, 120, 240));
+    assert_eq!(on_calendar_day((7, 1560, 1680)), (1, 120, 240));
+    assert_eq!(on_calendar_day((1, 1380, 1500)), (1, 1380, 1500));
 }
 
 #[tokio::test]

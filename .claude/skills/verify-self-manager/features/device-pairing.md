@@ -38,7 +38,7 @@ Preconditions:
 - **Live sync.** Open `[data-id=menu-actually-output]` on both; a page that is not open is not in the tree. Add a task on `a` (see [actually-output.md](./actually-output.md)).
   Result: `find` on session `b` shows it within a few seconds, and `verify.ps1 db -Name b "select title from task"` returns it.
 - **Sync now and log.** In Settings on `b`, run `playwright-cli -s=b click '[data-id=cd-dong-bo-ngay]'`.
-  Result: toast `Đã đồng bộ`. Click `[data-id=cd-nhat-ky-dong-bo] summary`: the list has `Đã kết nối và đồng bộ` and `Đã nhận dữ liệu mới`.
+  Result: toast `Đã đồng bộ`. Click `[data-id=cd-nhat-ky-dong-bo] summary`: the list has `Đã kết nối và đồng bộ` and `Đã nhận dữ liệu mới`. `[data-id=cd-chep-nhat-ky]` copies the log to the clipboard.
 - **Revoke.** On `b`, open Settings again and run `playwright-cli -s=b click '[data-id=cd-dong-bo] [data-id^=tb-] >> role=button[name="Gỡ"]'`, then confirm with `playwright-cli -s=b click 'role=dialog[name="Gỡ ghép đôi"] >> role=button[name="Gỡ"]'`.
   Result: `verify.ps1 db -Name b "select name, revoked_at is not null as revoked from paired_device"` returns `revoked: 1`, and `b`'s chip reads `Chưa ghép máy`. The row stays; it is not deleted.
   Revoking is one-sided: nothing is sent to `a`. On `a` the row keeps `revoked_at` null, and its chip and device row read `Mất kết nối`; within about 10 seconds `[data-id=cd-su-co-dong-bo]` says the other device removed the pairing.

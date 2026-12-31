@@ -229,14 +229,13 @@ fn from_ics(bytes: &[u8], offset_secs: i32) -> AppResult<Parsed> {
             skip(SkipReason::Unreadable);
             continue;
         };
+        if end - start >= Duration::days(1) {
+            skip(SkipReason::Unreadable);
+            continue;
+        }
         let minute = i64::from(start.hour() * 60 + start.minute());
-        let (minute, day) = if minute < 420 {
-            (minute + 1440, start.date() - Duration::days(1))
-        } else {
-            (minute, start.date())
-        };
-        let shift = i64::from(day.weekday().number_from_monday())
-            - i64::from(start.weekday().number_from_monday());
+        let days_moved = ics_time(raw_start.trim_end_matches('Z'), 0)
+            .map_or(0, |written| (start.date() - written.date()).num_days());
         let byday = get("RRULE")
             .and_then(|r| {
                 r.split(';').find_map(|p| p.strip_prefix("BYDAY=").map(str::to_string))
@@ -247,12 +246,12 @@ fn from_ics(bytes: &[u8], offset_secs: i32) -> AppResult<Parsed> {
                         ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
                             .iter()
                             .position(|n| d.trim().ends_with(n))
-                            .map(|p| (p as i64 + shift).rem_euclid(7) + 1)
+                            .map(|p| (p as i64 + days_moved).rem_euclid(7) + 1)
                     })
                     .collect::<Vec<_>>()
             })
             .filter(|l| !l.is_empty())
-            .unwrap_or_else(|| vec![i64::from(day.weekday().number_from_monday())]);
+            .unwrap_or_else(|| vec![i64::from(start.weekday().number_from_monday())]);
         for weekday in byday {
             let d = Draft {
                 subject: subject.clone(),

@@ -3,7 +3,6 @@ use serde_json::Value;
 use super::presets;
 use super::schema::{choices, Device, BACKGROUND_KINDS, BORDER_STYLES, LEVELS, SHADOWS};
 
-/// For programs that cannot be given [`system`] as their system prompt.
 pub const BRIEF: &str = "You are a visual designer. Follow the instructions in the message and answer with one JSON object only.";
 
 pub fn system(device: Device) -> String {

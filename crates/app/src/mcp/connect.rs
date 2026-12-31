@@ -1,12 +1,5 @@
-//! Connects AI apps: adds a `self-manager` entry that starts the installed bridge to an AI
-//! app's MCP configuration, for every app found on this computer ([`Connector::connect_new`]).
-//!
-//! - The Gemini desktop app takes remote (HTTPS) servers only, so it cannot be connected.
-//! - Claude Code: its own CLI (`claude mcp add-json --scope user`), because Claude Code rewrites
-//!   `~/.claude.json` while it runs and a second writer could lose its changes.
-//!
-//! Before any change the current file is copied to `<file>.self-manager-backup`. Only the
-//! `self-manager` entry is ever added; a file that is not a JSON object is left alone.
+//! Claude Code: its own CLI (`claude mcp add-json --scope user`), because Claude Code rewrites
+//! `~/.claude.json` while it runs and a second writer could lose its changes.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -43,7 +36,6 @@ impl AiApp {
         }
     }
 
-    /// It reads its servers only when it starts, so an open one has to be restarted.
     fn needs_restart(self) -> bool {
         matches!(self, AiApp::ClaudeDesktop | AiApp::Antigravity)
     }
@@ -89,8 +81,7 @@ impl Places {
         }
     }
 
-    /// Claude Desktop's settings folder, if it is installed. The installer build and the
-    /// Microsoft Store builds keep it in different places; with several, the one used last wins.
+    /// The installer build and the Microsoft Store builds keep it in different places.
     pub fn claude_desktop_dir(&self) -> Option<PathBuf> {
         let mut dirs = vec![self.app_data.join("Claude")];
         dirs.extend(folders_named(&self.local_app_data.join("Claude-Data"), "claude_"));
@@ -193,8 +184,6 @@ pub fn plain_path(path: &Path) -> String {
     }
 }
 
-/// Reads a JSON settings file. A missing file is an empty object; anything that is not an
-/// object is refused, so a file we do not understand is never rewritten.
 fn read_object(path: &Path) -> AppResult<Map<String, Value>> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
@@ -236,7 +225,6 @@ fn back_up(path: &Path) -> AppResult<Option<String>> {
     Ok(Some(backup.to_string_lossy().into_owned()))
 }
 
-/// Writes through a temporary file and a rename, so a crash leaves the old or the new file.
 fn write_object(path: &Path, map: &Map<String, Value>) -> AppResult<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(io)?;

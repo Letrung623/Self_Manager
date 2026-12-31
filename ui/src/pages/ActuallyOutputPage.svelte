@@ -53,7 +53,6 @@
   let dueDialogTime = $state('21:00');
   let dueDialogError = $state('');
   let dueDialogAfter: string | null | undefined;
-  /** Lets go of a dropped task, which waits in its new place until the dialog is answered. */
   let dueDone = () => {};
 
   let detailOpen = $state(false);
@@ -93,7 +92,6 @@
       nowMs = Date.now();
       onPenaltyChange?.(res.pending_penalties);
       announce(res.pending_penalties);
-      // One voided by a sync, or served on the other device, leaves the window too.
       const pending = new Set(res.pending_penalties.map((p) => p.id));
       penaltyModalItems = penaltyModalItems.filter((p) => pending.has(p.id));
     } catch (e) {
@@ -296,8 +294,8 @@
 
   async function restoreTask(task: Task) {
     try {
-      await api.taskRestore(task.id);
-      showToast(`Đã trả “${task.title}” về ô ${quadrantLabel(task.completed_from)}`);
+      const back = await api.taskRestore(task.id);
+      showToast(`Đã trả “${task.title}” về ô ${quadrantLabel(back.quadrant)}`);
       await reload();
     } catch (e) {
       showToast(errorMessage(e));
@@ -336,7 +334,6 @@
     else await moveTaskTo(task, target as Board, from === 'done', at.slot < ids.length ? placeAt(ids, task.id, at.slot) : undefined);
   }
 
-  /** A moved task joins the end of its board; this takes it to the place it was dropped in. */
   async function putAfter(task: Task, after: string | null | undefined) {
     if (after === undefined) return;
     try {

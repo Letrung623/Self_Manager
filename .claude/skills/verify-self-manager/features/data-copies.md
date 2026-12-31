@@ -8,7 +8,7 @@ nothing in it although a copy exists, it offers that copy. A new user has no cop
 - `copy-new-user`: a fresh start shows only the welcome dialog.
 - `copy-offer` asks `Tìm thấy dữ liệu cũ của bạn` before the welcome dialog.
 - `copy-decline` (`Hủy`) shows the welcome; the next start asks again while the app is still empty.
-- `copy-restore` (`Khôi phục`) opens the app again with the data.
+- `copy-restore` (`Khôi phục`) opens the app again with the data. If the copy cannot be read, a toast says why and the welcome shows.
 
 ## How to get to it (user POV)
 

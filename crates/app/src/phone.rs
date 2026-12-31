@@ -74,7 +74,6 @@ pub mod android {
     use crate::platform::LOCAL_NETWORK_BLOCKED;
     use crate::update::android::{meta, put};
 
-    /// How far ahead the system knows the reminders: the app may stay closed this long.
     const REMINDERS_AHEAD_MS: i64 = 14 * 24 * 60 * 60 * 1000;
     /// Android lets an app hold 500 alarms; the Pomodoro bell needs some too.
     const REMINDERS_MAX: usize = 200;

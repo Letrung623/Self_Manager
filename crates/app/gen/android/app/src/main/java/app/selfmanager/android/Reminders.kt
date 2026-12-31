@@ -16,8 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Rings the reminders the Rust core planned, also with the app closed and after a restart of the
- * phone. The notification plugin is not used here: what it schedules from Rust is not stored, so
+ * The notification plugin is not used here: what it schedules from Rust is not stored, so
  * it can neither be listed again nor survive a restart.
  */
 object Reminders {
@@ -31,7 +30,6 @@ object Reminders {
     for (r in saved(context)) arm(context, alarms, r)
   }
 
-  /** Android drops all alarms when it restarts. Marks that passed meanwhile are left out: their text is no longer true. */
   fun restore(context: Context) {
     val alarms = context.getSystemService(AlarmManager::class.java)
     val now = System.currentTimeMillis()
@@ -97,7 +95,6 @@ class ReminderReceiver : BroadcastReceiver() {
       .setAutoCancel(true)
       .setContentIntent(open)
       .build()
-    // The key as the tag keeps these apart from each other and from the Pomodoro bell's numbers.
     NotificationManagerCompat.from(context).notify(key, 0, notification)
   }
 

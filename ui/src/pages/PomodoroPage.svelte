@@ -61,7 +61,6 @@
 
   let prepRadio = $state<HTMLInputElement>();
   let focusRadio = $state<HTMLInputElement>();
-  // Opening the page must not animate; only a switch does.
   let switched = $state(false);
 
   let newSmallTitle = $state('');
@@ -88,7 +87,6 @@
       if (!drag.holdsBack(reload)) list = stList;
       timer = tm;
       settings = s;
-      // A change from another device must not overwrite what is being typed.
       if (!document.activeElement?.matches('input')) {
         prepInput = String(s.prep_minutes);
         workInput = String(s.work_minutes);
@@ -140,8 +138,15 @@
     };
   });
 
+  function showSavedDurations() {
+    prepInput = String(settings.prep_minutes);
+    workInput = String(settings.work_minutes);
+    restInput = String(settings.rest_minutes);
+  }
+
   async function saveDuration(kind: 'prep' | 'work' | 'rest') {
     const raw = kind === 'prep' ? prepInput : kind === 'work' ? workInput : restInput;
+    if (!raw.trim()) return showSavedDurations();
     const val = Number(raw);
     const patch =
       kind === 'prep'
@@ -155,9 +160,7 @@
       await reload();
     } catch (e) {
       showToast(errorMessage(e));
-      prepInput = String(settings.prep_minutes);
-      workInput = String(settings.work_minutes);
-      restInput = String(settings.rest_minutes);
+      showSavedDurations();
     }
   }
 

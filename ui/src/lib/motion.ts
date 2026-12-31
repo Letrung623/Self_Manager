@@ -3,17 +3,14 @@ import { cubicOut } from 'svelte/easing';
 import { prefersReducedMotion } from 'svelte/motion';
 import type { TransitionConfig } from 'svelte/transition';
 
-/** The same steps as `--nhanh`, `--vua` and `--em` in base.css. */
 export const FAST_MS = 120;
 export const NORMAL_MS = 200;
 const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
-/** A longer list changes at once: moving every row would make a slow phone stutter. */
 const ROWS_MAX = 40;
 
 export const still = () => prefersReducedMotion.current;
 
-/** For a list moved by the user's own drag: it slides even where animations are turned off, or the gap would just jump. */
 export const dragMs = (rows: number) => (rows > ROWS_MAX ? 0 : NORMAL_MS);
 
 export const rowMs = (rows: number) => (still() || rows > ROWS_MAX ? 0 : NORMAL_MS);
@@ -30,7 +27,6 @@ export const toastMove = (_: Element) => shift(NORMAL_MS, (t, u) => `opacity: ${
 
 const filled = new WeakSet<Element>();
 
-/** The rows a list opens with come with their page; only later ones make an entrance. */
 export function rowIn(node: Element, rows: number): TransitionConfig {
   const list = node.parentElement;
   const opening = list !== null && !filled.has(list);
@@ -48,7 +44,6 @@ export const rowOut = (_: Element, rows: number): TransitionConfig => ({
 
 type Landing = { to: (node: HTMLElement) => { x: number; y: number } | null; always?: boolean };
 
-/** Carries what was lifted into the place it was dropped in. `to` is asked once the page has settled. */
 export const glideTo = (node: HTMLElement, { to, always = false }: Landing) => () => {
   const from = node.getBoundingClientRect();
   const end = to(node);
@@ -58,7 +53,6 @@ export const glideTo = (node: HTMLElement, { to, always = false }: Landing) => (
   return always ? { ...glide, duration: NORMAL_MS } : glide;
 };
 
-/** Moves the mark behind the chosen item (its `::after`) over from the item chosen before. */
 export function slideChosen(node: HTMLElement, options: { key: unknown; chosen: string }) {
   const find = () => node.querySelector<HTMLElement>(options.chosen);
   let last = find();
@@ -84,7 +78,6 @@ export function slideChosen(node: HTMLElement, options: { key: unknown; chosen: 
   };
 }
 
-/** Lets a finished task be seen as finished before it leaves the list. */
 export const seen = () => new Promise<void>((done) => setTimeout(done, still() ? 0 : 280));
 
 export function reveal(elements: Iterable<Element>) {

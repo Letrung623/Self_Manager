@@ -3,7 +3,9 @@
   import { api, errorMessage, isAppError } from '../lib/api';
   import { weekdayLabel, WEEKDAY_NAMES } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
-  import type { Category, DayPart, TimetableEvent } from '../lib/types';
+  import type { Category, TimetableEvent } from '../lib/types';
+  import { placedEvents } from '../lib/week';
+  import TimeField from '../components/TimeField.svelte';
   import TimetablePage from '../pages/TimetablePage.svelte';
   import BottomSheet from './BottomSheet.svelte';
 
@@ -15,18 +17,11 @@
 
   const SHORT_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
   const COLOR_COUNT = 9;
-  const PART_LABEL: Record<DayPart['key'], string> = {
-    morning: 'Sáng',
-    afternoon: 'Chiều',
-    evening: 'Tối',
-    night: 'Khuya'
-  };
-  const PART_TINT: Record<DayPart['key'], string> = {
-    morning: 'var(--buoi-sang)',
-    afternoon: 'var(--buoi-chieu)',
-    evening: 'var(--buoi-toi)',
-    night: 'var(--buoi-khuya)'
-  };
+  const PARTS = [
+    { key: 'morning', label: 'Sáng', tint: 'var(--buoi-sang)', until: 12 * 60 },
+    { key: 'afternoon', label: 'Chiều', tint: 'var(--buoi-chieu)', until: 18 * 60 },
+    { key: 'evening', label: 'Tối', tint: 'var(--buoi-toi)', until: 24 * 60 }
+  ];
 
   let mode = $state<Mode>('xem');
   let week = $state<Week | null>(null);
@@ -56,11 +51,8 @@
     });
   });
 
-  const sortedEvents = $derived(
-    (week?.events ?? [])
-      .filter((ev) => ev.weekday !== null && ev.start && ev.end)
-      .sort((a, b) => a.weekday! - b.weekday! || parseMin(a.start!) - parseMin(b.start!))
-  );
+  const placed = $derived(placedEvents(week?.events ?? []));
+  const sortedEvents = $derived(placed.map((p) => p.event));
 
   async function load() {
     try {
@@ -86,19 +78,18 @@
     };
   });
 
-  /** Minutes from 07:00, so the night part (to 06:00) sorts after the evening. */
-  function parseMin(hhmm: string): number {
-    const [h, m] = hhmm.split(':').map(Number);
-    const total = h * 60 + m;
-    return total < 7 * 60 ? total + 1440 : total;
+  const partStart = (part: number) => (part === 0 ? 0 : PARTS[part - 1].until);
+
+  function eventsIn(part: number, wd: number): TimetableEvent[] {
+    const since = partStart(part);
+    return placed
+      .filter((e) => e.weekday === wd && e.from >= since && e.from < PARTS[part].until)
+      .map((e) => e.event);
   }
 
-  function eventsIn(part: DayPart, wd: number): TimetableEvent[] {
-    const ps = parseMin(part.start);
-    const pe = parseMin(part.end);
-    return sortedEvents.filter(
-      (ev) => ev.weekday === wd && parseMin(ev.start!) >= ps && parseMin(ev.end!) <= pe
-    );
+  function stillGoing(part: number, wd: number): TimetableEvent | undefined {
+    const since = partStart(part);
+    return placed.find((e) => e.weekday === wd && e.from < since && e.to > since)?.event;
   }
 
   function category(ev: TimetableEvent): Category | undefined {
@@ -235,11 +226,11 @@
           {/each}
         </div>
         <div class="ds-buoi" data-id="ds-buoi">
-          {#each week.day_parts.filter((p) => p.enabled) as part (part.key)}
-            {@const list = eventsIn(part, day)}
+          {#each PARTS as part, i (part.key)}
+            {@const list = eventsIn(i, day)}
             <div class="buoi" data-id="buoi-{part.key}">
-              <span>{PART_LABEL[part.key]}<small>{part.start}–{part.end}</small></span>
-              <div class="o-buoi" style="--bg:{PART_TINT[part.key]}">
+              <span>{part.label}</span>
+              <div class="o-buoi" style="--bg:{part.tint}">
                 {#each list as ev (ev.id)}
                   {@const cat = category(ev)}
                   <button
@@ -253,7 +244,8 @@
                     <span>{subtitle(ev)}</span>
                   </button>
                 {:else}
-                  <div class="trong-buoi">Trống</div>
+                  {@const running = stillGoing(i, day)}
+                  <div class="trong-buoi">{running ? `${category(running)?.name ?? 'Sự kiện'} đến ${running.end}` : 'Trống'}</div>
                 {/each}
               </div>
             </div>
@@ -325,14 +317,15 @@
     </div>
     <div class="hai">
       <div>
-        <label class="nhan-o" for="k-bd">Bắt đầu</label>
-        <input class="o" id="k-bd" type="time" data-id="k-bd" bind:value={evStart} />
+        <span class="nhan-o">Bắt đầu</span>
+        <TimeField id="k-bd" label="Bắt đầu" bind:value={evStart} />
       </div>
       <div>
-        <label class="nhan-o" for="k-kt">Kết thúc</label>
-        <input class="o" id="k-kt" type="time" data-id="k-kt" bind:value={evEnd} />
+        <span class="nhan-o">Kết thúc</span>
+        <TimeField id="k-kt" label="Kết thúc" bind:value={evEnd} />
       </div>
     </div>
+    {#if evEnd < evStart}<p class="goi-y" data-id="k-qua-dem">Xong lúc {evEnd} ngày hôm sau.</p>{/if}
     <div>
       <label class="nhan-o" for="k-gc">Ghi chú</label>
       <input class="o" id="k-gc" placeholder="Phòng, link…" data-id="k-gc" bind:value={evNote} />
@@ -402,10 +395,6 @@
     color: var(--phu);
     padding-top: 12px;
     line-height: 1.25;
-  }
-  .buoi > span small {
-    display: block;
-    font-weight: 500;
   }
   .o-buoi {
     display: flex;

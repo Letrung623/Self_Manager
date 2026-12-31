@@ -12,7 +12,7 @@ tasks. Tasks moved into Quan trọng or Không quan trọng lắm must get a due
 - `ao-done` ticks a matrix task done and it moves to Những việc đã xong.
 - `ao-detail` opens a task's detail dialog `Chi tiết việc` by clicking its title.
 - `ao-note-hover` shows a matrix task's note in a tooltip while the pointer rests on its card.
-- `ao-restore` returns a done task to the quadrant it came from with `↩ Hoàn lại`; one from Quan trọng or Không quan trọng lắm that is due within 72 hours goes to Deadline.
+- `ao-restore` returns a done task to the quadrant it came from with `↩ Hoàn lại`; one from Quan trọng or Không quan trọng lắm that is due within 72 hours goes to Deadline, unless the owner had kept it in its board with `Hủy`. The toast names the board it landed in. Dragging a done row onto a quadrant restores it there.
 - `ao-order` reorders the inbox or a quadrant by drag (rows slide aside, also with Windows animations off; a drop in another quadrant lands in the gap shown; Escape cancels), or with Alt+↑ / Alt+↓ on a focused title.
 - `ao-move-direct` drags into Deadline or Nhờ người khác, which move at once with no due-date dialog.
 - `ao-delete` deletes a task from its card, its done row or its detail dialog, after a confirm.
@@ -35,7 +35,7 @@ Preconditions:
 - **Add.** Type a title and add it.
   Run `playwright-cli -s=a fill '[data-id=o-nhap-nhanh]' 'Viết báo cáo verify'`, then `playwright-cli -s=a click '[data-id=nut-them-nhanh]'`.
   Result: `find "Viết báo cáo verify"` shows a `group` with that button inside `[data-id=cot-nhap-nhanh]`, and the DB row has `quadrant: "inbox"` and `due_at: null`.
-- **Drag to Quan trọng.** Run `playwright-cli -s=a drag '[data-id=cot-nhap-nhanh] [role=group]' 'role=region[name="Quan trọng"]'`.
+- **Drag to Quan trọng.** With one task in the inbox (with more, name the card: `[role=group]:has-text("…")`), run `playwright-cli -s=a drag '[data-id=cot-nhap-nhanh] [role=group]' 'role=region[name="Quan trọng"]'`.
   Result: the dialog `[data-id=o-chon-han]` opens with heading `Chọn hạn chót`; `Giờ (24h)` is prefilled `21:00`.
 - **Set the due date.** Pick a date more than 3 days ahead, e.g. `playwright-cli -s=a fill '[data-id=o-han-ngay]' '2027-01-15'`, then `playwright-cli -s=a click '[data-id=o-chon-han-xong]'`.
   Result: the card sits in `region "Quan trọng"` showing `⏰ 15/01 21:00`, and the quadrant counter reads `1`.

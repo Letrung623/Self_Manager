@@ -7,7 +7,6 @@
     hold,
     beforeInstall
   }: {
-    /** Not now: installing would close the app in the middle of something. */
     hold: boolean;
     beforeInstall: () => Promise<void>;
   } = $props();
@@ -15,7 +14,6 @@
   const HIDE_AFTER_MS = 15_000;
 
   let ready = $state<string | null>(null);
-  /** The version already shown in this run of the app; it comes back at the next start. */
   let done = $state<string | null>(null);
   let resting = $state(false);
   let busy = $state(false);

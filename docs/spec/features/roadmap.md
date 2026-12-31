@@ -44,8 +44,8 @@ hộp `[data-id=vi-du-full]` "⚠ Lịch của bạn đã full, một số buổ
 đặt →" `[data-id=nut-mo-rong-gio]` (luôn hiện) chuyển sang Cài đặt. Bảng chú thích mức ưu tiên ở cuối.
 
 **Trong Thời khoá biểu** (chi tiết ở [timetable.md](timetable.md)):
-- Lưới tuần vẽ buổi 🧭 viền đứt, nhãn "🧭 <đầu việc>", phụ đề "tự xếp"; bảng sửa ghi "tự xếp từ Lộ trình";
-  chú thích "🧭 viền đứt = app tự xếp từ Lộ trình". Điện thoại: "🧭 Buổi này do app tự xếp từ Lộ trình."
+- Lưới tuần vẽ buổi 🧭 viền đứt, nhãn "🧭 <đầu việc>", phụ đề "tự xếp"; bước sửa cũng ghi "tự xếp";
+  trên điện thoại có "Ô viền đứt là app tự xếp từ Lộ trình." và "🧭 Buổi này do app tự xếp từ Lộ trình."
 - Lưu sự kiện thủ công đè lên buổi 🧭 → lưu thành công, buổi 🧭 bị xoá và xếp lại; toast
   "Đã dời lịch Lộ trình: <tên> → Thứ x hh:mm–hh:mm; <tên> thiếu N buổi" (4 giây).
 - "Xong" (kích hoạt TKB) → xếp các buổi còn thiếu; toast "Đã kích hoạt lịch · Lộ trình xếp X buổi, thiếu Y buổi"
@@ -57,7 +57,7 @@ hộp `[data-id=vi-du-full]` "⚠ Lịch của bạn đã full, một số buổ
   việc trong **TKB đang dùng** (không âm). Đủ rồi thì không làm gì, buổi cũ không bị dời.
 - **BR-RM-02 (gốc BR-12) Chọn ô.** Với mỗi buổi thiếu: ứng viên là mọi giờ bắt đầu trên lưới 15 phút tính từ
   đầu mỗi buổi đang bật (Sáng 07:00–11:35, Chiều 13:00–17:30, Tối 18:30–21:00, Khuya 21:11–06:00 hôm sau nếu
-  bật), sao cho cả buổi nằm gọn trong buổi đó và không chạm bất kỳ sự kiện nào cùng thứ (chạm mép được).
+  bật), sao cho cả buổi nằm gọn trong buổi đó và không chạm bất kỳ sự kiện nào, kể cả sự kiện kéo qua đêm từ hôm trước (chạm mép được).
   Ưu tiên ứng viên ở các thứ chưa có buổi của việc này; nếu không có thì lấy mọi ứng viên. Chọn **ngẫu nhiên
   đều** trong nhóm. Không cắt ngắn, không chia buổi. Hết ứng viên thì dừng, báo `missing`.
 - **BR-RM-03 Nhiều việc.** Khi kích hoạt TKB: xếp lần lượt theo ưu tiên giảm dần, rồi `created_at` tăng dần.
@@ -78,9 +78,9 @@ hộp `[data-id=vi-du-full]` "⚠ Lịch của bạn đã full, một số buổ
   lần sửa ưu tiên/thời lượng, hoặc lần kích hoạt TKB kế tiếp.
 - **BR-RM-09 Xoá việc.** Xoá mềm việc và mọi buổi 🧭 của nó trên **mọi** TKB.
 - **BR-RM-10 (gốc BR-16) Quỹ giờ.** Tổng = tổng độ dài các buổi đang bật × 7: Sáng 275 + Chiều 270 + Tối 150 =
-  695 phút/ngày → 4865 phút (81g 5p); bật Khuya thêm 529 phút/ngày. "Lịch cố định" = tổng độ dài sự kiện không
-  phải 🧭 trong TKB đang dùng, "Lộ trình đã xếp" = tổng sự kiện 🧭, "Còn trống" = max(0, tổng − hai số trên).
-  Khi Khuya tắt, sự kiện nằm trong Khuya bị loại khỏi mọi số. Ví dụ 19g50p cố định + 12g lộ trình → 49g15p trống.
+  695 phút/ngày → 4865 phút (81g 5p); bật Khuya thêm 529 phút/ngày. "Lịch cố định" = phần nằm trong các buổi đang bật của sự kiện không
+  phải 🧭 trong TKB đang dùng, "Lộ trình đã xếp" = tính tương tự cho sự kiện 🧭, "Còn trống" = max(0, tổng − hai số trên).
+  Ví dụ một ngày làm 05:00–22:00 tính 695 phút cố định khi Khuya tắt. Ví dụ khác: 19g50p cố định + 12g lộ trình → 49g15p trống.
 - **BR-RM-11 Giới hạn.** Tên 1–200 ký tự; ưu tiên 1–3; thời lượng 30–240 phút và chia hết cho 15.
 - **BR-RM-12 Sau merge.** Buổi 🧭 của việc đã xoá (hoặc của TKB đã xoá) bị xoá; nếu một việc có nhiều buổi hơn
   `priority` trong một TKB (hai máy cùng xếp), giữ các buổi cũ nhất, xoá phần dư
@@ -103,7 +103,7 @@ Mỗi buổi 🧭 là một `event` bình thường; việc chỉ có trạng th
 
 - `roadmap_item` (đồng bộ): `title`, `priority`, `session_minutes`, `category_id`, cùng cột chung.
 - `event` (đồng bộ): buổi 🧭 có `source = 'roadmap'`, `roadmap_item_id`, `timetable_id`, `category_id`,
-  `weekday` (1 = Thứ 2 … 7 = Chủ Nhật), `start_min`, `end_min` (phút từ 00:00; Khuya có thể > 1440),
+  `weekday` (1 = Thứ 2 … 7 = Chủ Nhật), `start_min`, `end_min` (phút từ 00:00; `end_min` > 1440 khi qua đêm),
   `note = NULL`, `needs_review = 0`.
 - Đọc `setting.night_enabled` và id TKB đang dùng. DTO: `RoadmapItem { …, slots: Slot[], missing }`,
   `Slot { event_id, weekday, start, end }`, `Placement { roadmap_item_id, title, placed, missing }`,

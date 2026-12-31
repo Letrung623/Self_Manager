@@ -156,7 +156,6 @@
       }
       await loadReviewList();
     } catch {
-      // Locked meanwhile: the diary_locked event shows the lock screen.
     }
   }
 
@@ -350,6 +349,12 @@
     } finally {
       saving = false;
     }
+  }
+
+  async function openNewDay() {
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    if (dirty) await saveToday();
+    if (!dirty) await openTodayPage(todayDate);
   }
 
   async function openOldPage(dateStr: string) {
@@ -578,7 +583,7 @@
         </div>
         <div class="hang">
           {#if todayDate && openedDate && todayDate !== openedDate}
-            <button class="nut-nho" onclick={() => openTodayPage(todayDate)}>Mở trang ngày mới ({formatDdMmYyyy(todayDate)})</button>
+            <button class="nut-nho" onclick={openNewDay}>Mở trang ngày mới ({formatDdMmYyyy(todayDate)})</button>
           {/if}
           <button
             class="nut-phu nut-xem-lai-dt"
@@ -742,7 +747,7 @@
           <p class="mo-ta">Nhật ký cũ đã được xóa trắng. Hãy chép lại mã khôi phục mới bên dưới:</p>
           <div class="ma-khoi-phuc">{eraseRecoveryShown}</div>
         {:else if recoverMode === 'code'}
-          <p class="mo-ta">Nhập mã khôi phục bạn đã chép lại khi tạo trong Cài đặt.</p>
+          <p class="mo-ta">Nhập mã khôi phục bạn đã chép lại.</p>
           <input
             class="o-dien"
             placeholder="XXXX-XXXX-XXXX-XXXX"

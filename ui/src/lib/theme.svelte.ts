@@ -39,7 +39,6 @@ export function defaultTheme(device: ThemeDevice): Theme {
 
 export const themeState = $state<{ device: ThemeDevice; look: Look | null }>({ device: 'laptop', look: null });
 
-/** Picture id -> data URL; '' once a picture turned out to be missing. */
 export const pictures = $state<Record<string, string>>({});
 const asked = new Set<string>();
 
@@ -49,7 +48,6 @@ export async function loadPicture(id: string) {
   try {
     pictures[id] = (await api.themeImageData(id)).url;
   } catch {
-    // It may still arrive from the other device, so the next look asks again.
     asked.delete(id);
     pictures[id] = '';
   }
@@ -80,7 +78,6 @@ export function lookVars(look: Look): Record<string, string> {
     '--bo-nho': `calc(9px * ${tokens['--ti-bo'] ?? 1})`,
     '--font': (FONTS[theme.typography.font] ?? FONTS['be-vietnam-pro']).css,
     '--nen-khung': 'transparent',
-    // Muted text straight on a picture would be hard to read.
     '--phu-tren-nen': theme.background.kind === 'image' ? 'var(--chu)' : 'var(--chu-phu)',
     '--con-tro': theme.effects.cursor_blink && theme.effects.level !== 'none' ? '"▋" / ""' : 'none'
   };
@@ -119,7 +116,6 @@ export function areaIcon(look: Look | null, area: ThemeArea): string | null {
 }
 
 export function showTheme(state: ThemeState) {
-  // Every data change asks again; an unchanged look must not repaint the page.
   if (JSON.stringify(state.look) !== JSON.stringify(themeState.look)) themeState.look = state.look;
   loadPictures(state.look);
 }
@@ -128,7 +124,6 @@ export async function loadTheme() {
   try {
     showTheme(await api.themeGet(themeState.device));
   } catch {
-    // The look on screen stays; the shell reports a core that does not answer.
   }
 }
 

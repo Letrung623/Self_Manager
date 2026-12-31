@@ -125,7 +125,6 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
-  /** Android 9 and older ask for the storage permission first; newer versions need none. */
   @Command
   fun saveToDownloads(invoke: Invoke) {
     saveShared(invoke)

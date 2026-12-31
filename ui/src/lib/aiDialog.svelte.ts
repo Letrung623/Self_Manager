@@ -48,7 +48,6 @@ const ASKS: Record<AiDialog, { title: string; body: string; confirmLabel: string
   }
 };
 
-/** Asks the user first, so a window never opens only because an AI said so. */
 export function confirmAiDialog(req: AiDialogRequest, onConfirm: () => Promise<void> | void) {
   const ask = ASKS[req.dialog];
   askConfirm({

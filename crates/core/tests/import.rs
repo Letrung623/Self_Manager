@@ -106,3 +106,32 @@ async fn p_06_import_size_and_type() {
     assert_eq!(e.code, ErrorCode::Io);
     assert!(svc.timetable_list().await.unwrap().is_empty());
 }
+
+async fn import_ics(events: &str) -> (Vec<String>, TimetableImportResponse) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("lich.ics");
+    let text = format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{events}END:VCALENDAR\r\n");
+    std::fs::write(&file, text).unwrap();
+    import(&service().await, file.to_str().unwrap()).await
+}
+
+#[tokio::test]
+async fn ics_utc_repeat_days_follow_the_local_day() {
+    let (lines, _) = import_ics(
+        "BEGIN:VEVENT\r\nSUMMARY:Ca sang\r\nDTSTART:20261213T230000Z\r\nDTEND:20261214T010000Z\r\n\
+         RRULE:FREQ=WEEKLY;BYDAY=SU,TU\r\nEND:VEVENT\r\n",
+    )
+    .await;
+    assert_eq!(lines, ["1 06:00-08:00 Ca sang @ ok", "3 06:00-08:00 Ca sang @ ok"]);
+}
+
+#[tokio::test]
+async fn ics_event_of_a_whole_day_is_skipped() {
+    let (lines, r) = import_ics(
+        "BEGIN:VEVENT\r\nSUMMARY:Gym\r\nDTSTART:20261214T070000\r\nDTEND:20261214T080000\r\nEND:VEVENT\r\n\
+         BEGIN:VEVENT\r\nSUMMARY:Ca ngay\r\nDTSTART:20261214T000000\r\nDTEND:20261215T000000\r\nEND:VEVENT\r\n",
+    )
+    .await;
+    assert_eq!(lines, ["1 07:00-08:00 Gym @ ok"]);
+    assert_eq!(r.skipped[0].reason, SkipReason::Unreadable);
+}

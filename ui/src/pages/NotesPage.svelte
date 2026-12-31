@@ -28,7 +28,6 @@
     version: string;
     start: string;
     color: string | null;
-    /** What the owner chose last; `color` follows once it is stored. */
     wantedColor: string | null;
     storingColor: boolean;
   };
@@ -112,7 +111,6 @@
     void storeColor(current);
   }
 
-  /** Apart from the text: a colour is never an unsaved change. A new note gets it once it exists. */
   async function storeColor(target: Current) {
     if (target.storingColor) return;
     target.storingColor = true;

@@ -1,7 +1,7 @@
 import { api } from './api';
 import { askConfirm } from './uiState.svelte';
 
-export async function offerLostData(onDeclined: () => void): Promise<boolean> {
+export async function offerLostData(onNotRestored: () => void): Promise<boolean> {
   const copy = await api.copiesOffer();
   if (!copy) return false;
   const when = new Date(copy.saved_at).toLocaleString('vi-VN', {
@@ -16,8 +16,15 @@ export async function offerLostData(onDeclined: () => void): Promise<boolean> {
     body: `App đang trống, nhưng máy còn bản sao lúc ${when}: ${copy.tasks} việc · ${copy.events} lịch · ${copy.diary_pages} trang nhật ký${copy.notes ? ` · ${copy.notes} ghi chú` : ''}. Bạn muốn khôi phục không?`,
     confirmLabel: 'Khôi phục',
     danger: false,
-    onConfirm: () => api.copiesRestore(copy.name),
-    onCancel: onDeclined
+    onConfirm: async () => {
+      try {
+        await api.copiesRestore(copy.name);
+      } catch (e) {
+        onNotRestored();
+        throw e;
+      }
+    },
+    onCancel: onNotRestored
   });
   return true;
 }

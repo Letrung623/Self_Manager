@@ -8,8 +8,9 @@ import ActuallyOutputPage from '../pages/ActuallyOutputPage.svelte';
 import DiaryPage from '../pages/DiaryPage.svelte';
 import PomodoroPage from '../pages/PomodoroPage.svelte';
 import TimetablePage from '../pages/TimetablePage.svelte';
+import CalendarScreen from '../mobile/CalendarScreen.svelte';
 import { setApiTransport } from '../lib/api';
-import { closeConfirm, confirmState } from '../lib/uiState.svelte';
+import { closeConfirm, confirmState, toastState } from '../lib/uiState.svelte';
 import type { DataCopy, AiStatus, SmallTask, SyncStatus, Task, Timer } from '../lib/types';
 import { appError, fakeCore } from './fakeCore';
 
@@ -238,6 +239,19 @@ describe('Ordering and closing on Actually Output', () => {
     completed_from: null, source_goal_id: null, created_at: 1
   });
 
+  it('names the board a restored task really landed in', async () => {
+    const done = { ...task('a', 'important'), completed_at: 1, completed_from: 'important' as const };
+    fakeCore({
+      'task.list': () => ({ ...empty, done: [done], done_count: 1 }),
+      'task.restore': () => task('a', 'deadline')
+    });
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('nut-mo-da-xong').textContent).toContain('1'));
+    await fireEvent.click(byId('nut-mo-da-xong'));
+    await fireEvent.click(await screen.findByText('↩ Hoàn lại'));
+    await waitFor(() => expect(toastState.message).toBe('Đã trả “a” về ô Deadline'));
+  });
+
   it('reorders inside a board without asking a due date again', async () => {
     const core = fakeCore({
       'task.list': () => ({ ...empty, important: [task('a', 'important'), task('b', 'important')], inbox: [task('c', 'inbox'), task('d', 'inbox')] }),
@@ -387,6 +401,24 @@ describe('Pomodoro', () => {
     ]);
   });
 
+  it('puts the old length back when a time box is left empty', async () => {
+    const core = fakeCore({
+      'smallTask.list': () => ({
+        date: '2026-12-17', items: [], total: 0, done: 0, current_id: null, can_undo: false, reward_text: null
+      }),
+      'settings.get': () => settings,
+      'settings.update': () => settings,
+      'timer.get': () => idle
+    });
+    render(PomodoroPage);
+    const box = await screen.findByLabelText<HTMLInputElement>('Số phút chuẩn bị');
+    await waitFor(() => expect(box.value).toBe('10'));
+    await fireEvent.input(box, { target: { value: ' ' } });
+    await fireEvent.blur(box);
+    await waitFor(() => expect(box.value).toBe('10'));
+    expect(core.inputsOf('settings.update')).toEqual([]);
+  });
+
   const idle: Timer = {
     status: 'idle',
     phase: null,
@@ -516,6 +548,40 @@ describe('Diary', () => {
       { code: 'ABCD-EFGH-JKMN-PQRS', new_pin: '333333' }
     ]);
   });
+
+  async function typeThenOpenNewDay(save: () => unknown) {
+    let today = '2026-12-17';
+    const core = fakeCore({
+      'diary.status': () => status('unlocked'),
+      'app.state': () => ({ ...appState, today }),
+      'diary.get': ({ date }) => ({ date, text: '', saved_at: null }),
+      'diary.list': () => ({ lines: [], next: null }),
+      'diary.save': save
+    });
+    const { component } = render(DiaryPage);
+    await waitFor(() => expect(byId('o-viet-nhat-ky')).toBeTruthy());
+    today = '2026-12-18';
+    await component.reload();
+    await fireEvent.input(byId('o-viet-nhat-ky'), { target: { value: 'câu cuối' } });
+    await fireEvent.click(await screen.findByText(/Mở trang ngày mới/));
+    return core;
+  }
+
+  it('saves what was just typed before it opens the new day', async () => {
+    const core = await typeThenOpenNewDay(() => ({ saved_at: 1 }));
+    await waitFor(() => expect(core.inputsOf('diary.get')).toContainEqual({ date: '2026-12-18' }));
+    expect(core.inputsOf('diary.save')).toEqual([{ date: '2026-12-17', text: 'câu cuối' }]);
+  });
+
+  it('stays on the old page when that page cannot be saved', async () => {
+    const core = await typeThenOpenNewDay(() => {
+      throw appError('IO', 'Không lưu được');
+    });
+    await waitFor(() => expect(core.inputsOf('diary.save')).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(core.inputsOf('diary.get')).not.toContainEqual({ date: '2026-12-18' });
+    expect((byId('o-viet-nhat-ky') as HTMLTextAreaElement).value).toBe('câu cuối');
+  });
 });
 
 describe('Timetable', () => {
@@ -528,7 +594,6 @@ describe('Timetable', () => {
         timetable: tt,
         week_start: '2026-12-14',
         today: '2026-12-17',
-        day_parts: [],
         events: [],
         categories: []
       })
@@ -538,6 +603,131 @@ describe('Timetable', () => {
     await component.reload('import');
     await component.reload();
     expect(byId('trang-tkb-nhap')).toBeTruthy();
+  });
+
+  const tt = { id: 't1', name: 'HK1', created_at: 1, event_count: 3, is_active: true };
+  const cats = [
+    { id: 'c1', name: 'Làm thêm', color: 1, in_use: true },
+    { id: 'c2', name: 'Học máy', color: 7, in_use: true },
+    { id: 'c3', name: 'Chưa xếp', color: 3, in_use: false }
+  ];
+  const event = (id: string, category_id: string, weekday: number, start: string, end: string) => ({
+    id, timetable_id: 't1', category_id, weekday, start, end,
+    note: null, source: 'manual', roadmap_item_id: null, needs_review: false, issues: []
+  });
+  const events = [
+    event('e1', 'c1', 1, '05:00', '22:00'),
+    event('e2', 'c2', 6, '07:30', '09:45'),
+    event('e3', 'c1', 7, '23:00', '02:00')
+  ];
+  const weekCore = (extra: Parameters<typeof fakeCore>[0] = {}) =>
+    fakeCore({
+      'timetable.list': () => ({ timetables: [tt] }),
+      'category.list': () => ({ categories: cats }),
+      'timetable.get': () => ({ timetable: tt, events, can_activate: true }),
+      'timetable.week': () => ({ timetable: tt, week_start: '2026-12-28', today: '2026-12-31', events, categories: cats }),
+      'event.save': () => ({ event: events[0], moved: [] }),
+      ...extra
+    });
+
+  it('draws an event of any length whole, also past midnight', async () => {
+    weekCore();
+    render(TimetablePage);
+    await waitFor(() => expect(byId('e1')).toBeTruthy());
+    const box = (id: string) => [parseFloat(byId(id).style.top), parseFloat(byId(id).style.height)];
+    expect(box('e1')).toEqual([0, 17 * 48 - 2]);
+    expect(box('e3')).toEqual([18 * 48, 3 * 48 - 2]);
+    expect(byId('cot-7').contains(byId('e3'))).toBe(true);
+  });
+
+  it('tells the phone a long event is still going on later that day', async () => {
+    weekCore();
+    render(CalendarScreen, { onNavigateSettings: () => {} });
+    await waitFor(() => expect(byId('ngay-1')).toBeTruthy());
+    await fireEvent.click(byId('ngay-1'));
+    expect(byId('buoi-morning').textContent).toContain('05:00–22:00');
+    expect(byId('buoi-evening').textContent).toContain('Làm thêm đến 22:00');
+    await fireEvent.click(byId('ngay-2'));
+    expect(byId('buoi-evening').textContent).toContain('Trống');
+  });
+
+  const openEdit = async () => {
+    render(TimetablePage);
+    await waitFor(() => expect(byId('nut-chinh-sua-tkb')).toBeTruthy());
+    await fireEvent.click(byId('nut-chinh-sua-tkb'));
+    await waitFor(() => expect(byId('bang-su-kien')).toBeTruthy());
+  };
+
+  it('groups the review by day and keeps an event without a day in sight', async () => {
+    const undated = { ...event('e4', 'c2', 1, '08:00', '09:00'), weekday: null, issues: ['incomplete'] };
+    weekCore({ 'timetable.get': () => ({ timetable: tt, can_activate: false, events: [undated, ...events] }) });
+    await openEdit();
+    expect(byId('the-ngay-1').textContent).toContain('05:00–22:00');
+    expect(byId('the-ngay-2').textContent).toContain('Trống');
+    expect(byId('the-ngay-chua-ro').textContent).toContain('Thiếu thông tin');
+  });
+
+  it('deletes an event from its own dialog, not from the one for a new event', async () => {
+    const core = weekCore({ 'event.delete': () => ({}) });
+    await openEdit();
+    await fireEvent.click(byId('them-ngay-1'));
+    expect(byId('sk-o-xoa')).toBeNull();
+    await fireEvent.click(byId('sk-o-huy'));
+    await fireEvent.click(byId('e2'));
+    await fireEvent.click(byId('sk-o-xoa'));
+    await confirmState.onConfirm!();
+    closeConfirm();
+    await waitFor(() => expect(core.inputsOf('event.delete')).toEqual([{ id: 'e2' }]));
+    await waitFor(() => expect(byId('o-su-kien')).toBeNull());
+  });
+
+  it('adds a subject in a dialog, with the first unused colour and the name kept on an error', async () => {
+    const core = weekCore({
+      'category.save': () => {
+        throw appError('CONFLICT', 'Đã có đầu việc tên “Học máy” rồi');
+      }
+    });
+    await openEdit();
+    await fireEvent.click(byId('nut-them-dau-viec'));
+    expect(byId('dm-o-xoa')).toBeNull();
+    await fireEvent.input(byId('dm-o-ten'), { target: { value: 'Học máy' } });
+    await fireEvent.keyDown(byId('dm-o-ten'), { key: 'Enter' });
+    await waitFor(() => expect(byId('o-danh-muc').textContent).toContain('Đã có đầu việc'));
+    expect(core.inputsOf('category.save')).toEqual([{ name: 'Học máy', color: 2 }]);
+    expect((byId('dm-o-ten') as HTMLInputElement).value).toBe('Học máy');
+  });
+
+  it('lights up one subject and lets go on a second click', async () => {
+    weekCore();
+    render(TimetablePage);
+    await waitFor(() => expect(byId('loc-c2')).toBeTruthy());
+    expect(byId('loc-c3')).toBeNull();
+    const lit = () => ['e1', 'e2', 'e3'].filter((id) => byId(id).classList.contains('noi'));
+    await fireEvent.click(byId('loc-c1'));
+    expect(lit()).toEqual(['e1', 'e3']);
+    expect(byId('loc-c1').getAttribute('aria-pressed')).toBe('true');
+    await fireEvent.click(byId('loc-c2'));
+    expect(lit()).toEqual(['e2']);
+    await fireEvent.click(byId('loc-c2'));
+    expect(lit()).toEqual([]);
+  });
+
+  it('picks hours on a 24-hour clock and says when the event ends the next day', async () => {
+    const core = weekCore();
+    render(TimetablePage);
+    await waitFor(() => expect(byId('nut-chinh-sua-tkb')).toBeTruthy());
+    await fireEvent.click(byId('nut-chinh-sua-tkb'));
+    await waitFor(() => expect(byId('them-ngay-3')).toBeTruthy());
+    await fireEvent.click(byId('them-ngay-3'));
+    await fireEvent.change(byId('sk-o-bat-dau-gio'), { target: { value: '22' } });
+    await fireEvent.change(byId('sk-o-ket-thuc-gio'), { target: { value: '01' } });
+    expect(byId('sk-o-qua-dem').textContent).toContain('01:30 ngày hôm sau');
+    await fireEvent.change(byId('sk-o-bat-dau-gio'), { target: { value: '05' } });
+    await fireEvent.change(byId('sk-o-ket-thuc-gio'), { target: { value: '22' } });
+    await fireEvent.change(byId('sk-o-ket-thuc-phut'), { target: { value: '00' } });
+    expect(byId('sk-o-qua-dem')).toBeNull();
+    await fireEvent.click(byId('sk-o-luu'));
+    await waitFor(() => expect(core.inputsOf('event.save')).toMatchObject([{ weekday: 3, start: '05:00', end: '22:00' }]));
   });
 });
 
@@ -680,6 +870,14 @@ describe('App shell', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
     await screen.findByRole('dialog', { name: WELCOME });
     expect(core.inputsOf('copies.restore')).toEqual([]);
+  });
+
+  it('welcomes the owner when the old data cannot be restored', async () => {
+    firstRunCore({ name: '2026-12-17', saved_at: 0, tasks: 27, events: 23, diary_pages: 2 });
+    render(App);
+    await screen.findByRole('dialog', { name: 'Tìm thấy dữ liệu cũ của bạn' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Khôi phục' }));
+    await screen.findByRole('dialog', { name: WELCOME });
   });
 });
 

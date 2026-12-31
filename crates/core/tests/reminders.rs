@@ -21,7 +21,6 @@ fn at(day: u32, hour: u32, min: u32) -> i64 {
         .timestamp_millis()
 }
 
-/// The clock starts at 08:00 on the 16th and the first check has already run.
 async fn setup() -> (CoreService, Arc<FakeClock>) {
     let (plat, clock, ..) = Platform::fake_windows();
     clock.set_ms(at(16, 8, 0));
@@ -119,18 +118,16 @@ async fn the_owner_picks_how_long_before_an_event() {
 }
 
 #[tokio::test]
-async fn an_event_after_midnight_rings_on_the_next_calendar_day() {
+async fn an_early_event_rings_on_its_own_day_from_the_evening_before() {
     let (svc, clock) = setup().await;
-    set(&svc, SettingsPatch { night_enabled: Some(true), ..Default::default() }).await;
     let tt = svc.timetable_create(Some("Đêm")).await.unwrap();
-    event(&svc, &tt.id, "Trực", WEDNESDAY, "00:10", "02:00", None).await;
-    event(&svc, &tt.id, "Gác", WEDNESDAY, "05:00", "06:00", None).await;
+    event(&svc, &tt.id, "Trực", WEDNESDAY + 1, "00:10", "02:00", None).await;
+    event(&svc, &tt.id, "Gác", WEDNESDAY + 1, "05:00", "06:00", None).await;
     svc.timetable_activate(&tt.id).await.unwrap();
     let plan = upcoming(&svc, DAY).await;
     assert_eq!(plan.iter().map(|r| r.at_ms).collect::<Vec<_>>(), [at(16, 23, 55), at(17, 4, 45)]);
     assert_eq!(plan[1].body, "05:00–06:00");
 
-    // Asked again after midnight, the event of the evening before is still ahead.
     clock.set_ms(at(17, 1, 0));
     assert_eq!(upcoming(&svc, DAY).await[0].at_ms, at(17, 4, 45));
 }
@@ -152,7 +149,6 @@ async fn a_deadline_is_announced_one_day_and_one_hour_before() {
     task(&svc, "Nộp báo cáo", Quadrant::Important, at(21, 17, 0)).await;
     assert_eq!(due_at(&svc, &clock, at(20, 16, 59)).await, []);
     assert_eq!(due_at(&svc, &clock, at(20, 17, 0)).await, [text("Còn 1 ngày: Nộp báo cáo", "Hạn 17:00 ngày mai")]);
-    // Up to a minute late still names the mark.
     assert_eq!(due_at(&svc, &clock, at(21, 16, 0) + MINUTE).await, [text("Còn 1 giờ: Nộp báo cáo", "Hạn 17:00 hôm nay")]);
     assert_eq!(due_at(&svc, &clock, at(21, 17, 0)).await, []);
 }
@@ -227,7 +223,6 @@ async fn after_a_sleep_only_the_last_mark_shows_with_the_time_really_left() {
     maths(&svc).await;
     task(&svc, "Nộp báo cáo", Quadrant::Important, at(21, 17, 0)).await;
     task(&svc, "Đọc sách", Quadrant::Important, at(21, 20, 0)).await;
-    // The event is over; "Nộp báo cáo" passed both marks and "Đọc sách" one.
     assert_eq!(
         due_at(&svc, &clock, at(21, 16, 20)).await,
         [

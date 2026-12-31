@@ -11,10 +11,6 @@ export function needsDue(target: Board): boolean {
   return target === 'important' || target === 'minor';
 }
 
-/**
- * Checks the move sheet the way the core does: Quan trọng and Không quan trọng lắm need a
- * due date in the future (the task's own one counts). The 3-day push to Deadline stays in the core.
- */
 export function checkMove(
   target: Board,
   date: string,
@@ -59,10 +55,8 @@ export function swipeBoard(current: Board, dx: number, dy: number): Board | null
   return BOARDS[BOARDS.findIndex((b) => b.key === current) + step]?.key ?? null;
 }
 
-/** The core sends a task due this soon to Deadline, whichever board was asked for. */
 const THREE_DAYS_MS = 72 * 3600 * 1000;
 
-/** A drop asks for a due date only when the task has none that keeps it in the board it landed on. */
 export function dropAsksDue(target: Board, currentDue: number | null, nowMs: number): boolean {
   return needsDue(target) && (currentDue === null || currentDue - nowMs <= THREE_DAYS_MS);
 }
@@ -74,7 +68,6 @@ export type Place = { board: Board; slot: number };
 const FLIP_ZONE = 0.2;
 const FLIP_MOVED_PX = 24;
 
-/** The board a drag asks for: held near the left or right side of the open one, after moving that way. */
 export function edgeStep(x: number, startX: number, box: { left: number; right: number }): -1 | 0 | 1 {
   const zone = (box.right - box.left) * FLIP_ZONE;
   if (x < box.left + zone && startX - x >= FLIP_MOVED_PX) return -1;

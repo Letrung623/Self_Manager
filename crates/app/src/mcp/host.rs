@@ -1,9 +1,3 @@
-//! Opens and closes the pipe AI bridges connect to, and serves each connection.
-//!
-//! On start: a fresh pipe name and token, a pipe only the signed-in user may open (protected
-//! DACL, remote clients refused, first instance or fail) and `mcp-endpoint.json` with the same
-//! DACL. On stop: every connection is dropped and the file is removed.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -110,7 +104,6 @@ impl McpHost {
         }
     }
 
-    /// For app exit, where nothing async runs any more: removes the endpoint file.
     pub fn remove_endpoint_now(&self) {
         let token = self.written.lock().unwrap().clone();
         if let Some(token) = token {
@@ -156,7 +149,6 @@ async fn accept_loop(
             sessions.spawn(serve(listening, token.clone(), server.clone(), stop.clone(), permit));
         }
     }
-    // Sessions see the same stop signal; wait so the pipe is really closed when stop returns.
     while sessions.join_next().await.is_some() {}
 }
 

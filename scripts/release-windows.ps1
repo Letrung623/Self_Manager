@@ -53,7 +53,6 @@ try {
   $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
   Push-Location (Join-Path $root 'crates\app')
   try {
-    # Only release builds sign, so other builds need no key.
     & $tauri build --config windows/release.conf.json
     if ($LASTEXITCODE -ne 0) { throw 'Windows release build failed' }
   } finally { Pop-Location }

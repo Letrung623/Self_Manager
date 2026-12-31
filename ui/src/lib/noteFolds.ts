@@ -17,7 +17,6 @@ type Section = { from: number; to: number };
 const HEADING = /^\s{0,3}#{1,6}(\s|$)/;
 const PARSE_MS = 200;
 
-/** What a heading hides when folded: from the end of its line to the end of its section. */
 export function sectionAt(state: EditorState, pos: number): Section | null {
   const line = state.doc.lineAt(pos);
   return HEADING.test(line.text) ? foldable(state, line.from, line.to) : null;
@@ -66,7 +65,6 @@ class FoldButton extends WidgetType {
     return other.folded === this.folded;
   }
 
-  /** Keeps the button, so that its arrow can turn. */
   updateDOM(button: HTMLElement) {
     button.setAttribute('aria-label', this.folded ? 'Mở rộng mục' : 'Thu gọn mục');
     button.setAttribute('aria-expanded', String(!this.folded));
@@ -121,7 +119,6 @@ const headingButtons = ViewPlugin.fromClass(
   { decorations: (p) => p.decorations }
 );
 
-/** Opens a fold that no longer covers exactly its heading's section, so no text stays hidden without a heading. */
 const openStaleFolds = EditorView.updateListener.of(({ state, startState, docChanged, view }) => {
   if (!docChanged && syntaxTree(startState) === syntaxTree(state)) return;
   if (!foldedRanges(state).size) return;

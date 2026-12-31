@@ -199,8 +199,6 @@ async fn ac_52_late_sync_voids_penalty() {
     late_sync_voids_penalty().await;
 }
 
-/// Both devices dial at once and one connection is dropped, possibly while it merges.
-/// Many pairs side by side make that moment likely.
 #[test]
 fn penalty_is_voided_when_a_connection_is_replaced() {
     let pairs: Vec<_> = (0..60)
@@ -365,8 +363,6 @@ async fn ac_55_clock_skew_applies_nothing_until_fixed() {
     .await;
 }
 
-/// Many routers do not pass mDNS between their 2.4 GHz and 5 GHz sides, and a device that
-/// changes side can get a new address. The test platform has no discovery at all.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_peer_with_a_new_address_is_found_without_discovery() {
     let (a, b) = (node("Laptop").await, node("Điện thoại").await);
@@ -722,7 +718,6 @@ async fn take(n: &Node, rows: &[TableRow]) {
     tx.commit().await.unwrap();
 }
 
-/// 0.6.0 keeps every stamp it is sent but not the colour, and dates the note by the newest stamp.
 #[tokio::test]
 async fn an_app_without_colours_neither_clears_them_nor_passes_on_a_wrong_one() {
     let (a, b) = (node("Laptop").await, node("Máy bàn").await);

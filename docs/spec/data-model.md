@@ -168,8 +168,8 @@ service `app.selfmanager.android`. Bản debug với `SELF_MANAGER_TEST_DIR` dù
 - Thời điểm: `INTEGER` mili giây UTC (Unix epoch). Chỉ `Clock` đọc giờ.
 - Ngày: `TEXT` `YYYY-MM-DD` theo múi giờ hiện tại của máy (`Clock::today_str`).
 - Thứ: `weekday` 1 = Thứ 2 … 7 = Chủ nhật.
-- Giờ trong TKB: `start_min`/`end_min` là phút từ 00:00; giờ trước 07:00 thuộc buổi Khuya nên
-  cộng 1440 (tối đa 1800 = 06:00 hôm sau). Xem `clock_to_event_min` trong
+- Giờ trong TKB: `start_min`/`end_min` là phút từ 00:00; `end_min` > 1440 nghĩa là xong vào ngày hôm
+  sau. Bản ≤ 0.6.6 còn lưu `start_min` ≥ 1440 cho giờ trước 07:00 (BR-TKB-01). Xem `event_end_min` trong
   [`util.rs`](../../crates/core/src/util.rs).
 - `position`: chuỗi chỉ mục phân số (fractional index) cơ số 36, bắt đầu `m00000`; chèn giữa bằng
   `position_between`.

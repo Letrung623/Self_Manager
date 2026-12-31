@@ -54,14 +54,16 @@ Preconditions:
   Result: the row gets the class `da-xong` and `[data-id=nut-undo]` becomes enabled.
   `verify.ps1 db "select count(*) as done from daily_completion where deleted_at is null"` returns `1`.
 - **Options.** Click `[data-id=danh-sach-viec-nho] [role=group]:has-text("B1") button:has-text("…")`, then `[data-id=vn-cong-tac-lap]`, fill `[data-id=vn-thuong]` with `Trà` and click `[data-id=vn-luu]`.
-  Result: the row shows `🔁 hằng ngày` and `🎁`, the DB row has `repeats_daily: 1` and `reward: "Trà"`, and ticking it shows the toast `🎁 Thưởng: Trà`.
+  Result: the row shows `🔁 hằng ngày` and `🎁`, the DB row has `repeats_daily: 1` and `reward: "Trà"`, and ticking it shows the toast `🎁 Thưởng: Trà` (`B1` is still ticked from the step before: undo or untick it first).
+- **Delete.** Click `…` on a row, `[data-id=vn-xoa]`, then `[data-id=o-xac-nhan] >> role=button[name="Xóa"]`.
+  Result: toast `Đã xóa việc nhỏ`, the row is gone and its `small_task` row has `deleted_at` set.
 - **Undo.** Click `[data-id=nut-undo]`. The same query returns `0`.
 - **Mode.** With `Làm + Nghỉ` selected, run `playwright-cli -s=a click '[data-id=chon-che-do] label:has-text("Ngắt quãng")'`.
   Result: the hint reads `Hết mỗi vòng thì dừng, chọn việc tiếp rồi bấm Chạy.`
   `verify.ps1 db "select (select json_extract(value,'$') from setting where id='timer_mode') as setting_mode, mode from timer_state"` returns `stepwise` twice.
   Click the `Liền mạch` label to switch back (hint `Tự chạy 4 phiên theo thứ tự danh sách, tự đổ chuông.`).
 - **Duration out of range.** Run `playwright-cli -s=a fill '[data-id=tl-chuan-bi]' '61'`, then `press Enter`.
-  Result: toast `Thời gian chuẩn bị phải từ 0 đến 60 phút`, and the input goes back to `10`. Ranges: prep 0–60, work 1–180, rest 1–60.
+  Result: toast `Thời gian chuẩn bị phải từ 0 đến 60 phút`, and the input goes back to `10`. Ranges: prep 0–60, work 1–180, rest 1–60. An emptied box also goes back to its old value, with no toast and nothing saved.
 - **Proof.** Snapshot `[data-id=trang-pomodoro]` into `target/verify-evidence/pomodoro/` and save the `small_task`, `daily_completion` and `timer_state` rows.
 
 ## Gotchas

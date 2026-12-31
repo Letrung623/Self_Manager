@@ -65,8 +65,8 @@ Một ô hiện mỗi lần thay cho ma trận 4 ô. Luật xếp, hạn chót, 
 
 - Pomodoro: nhúng nguyên `PomodoroPage` của desktop ([pomodoro.md](pomodoro.md)).
 - Lịch ([`CalendarScreen.svelte`](../../../ui/src/mobile/CalendarScreen.svelte)): "Thời khóa biểu" /
-  "Lịch lặp lại mỗi tuần."; hai chế độ "Xem lịch" (dải 7 ngày, sự kiện chia theo buổi Sáng/Chiều/Tối/
-  Khuya) và "Rà soát & sửa" (danh sách, "＋ Thêm sự kiện", sheet sửa). Chưa có TKB → "Chưa có thời khóa
+  "Lịch lặp lại mỗi tuần."; hai chế độ "Xem lịch" (dải 7 ngày, sự kiện chia theo Sáng/Chiều/Tối
+  theo giờ bắt đầu) và "Rà soát & sửa" (danh sách, "＋ Thêm sự kiện", sheet sửa). Chưa có TKB → "Chưa có thời khóa
   biểu đang dùng." + `[data-id=nut-nhap-tkb]` mở trang quản lý TKB của desktop. Luật:
   [timetable.md](timetable.md).
 - Thêm ([`MoreScreen.svelte`](../../../ui/src/mobile/MoreScreen.svelte)): 4 ô `di-muc-tieu`,

@@ -1,9 +1,3 @@
-//! "Your own look": the owner describes a look, an AI answers with a theme file, and the app
-//! draws itself from it. Layout and features never change, and no code comes from the AI.
-//!
-//! The look in use for each kind of device and the pictures are rows of `setting`, so a phone
-//! look designed on the laptop reaches the phone by sync. Earlier looks stay on the device.
-
 pub mod color;
 pub mod pictures;
 pub mod presets;
@@ -29,7 +23,6 @@ const TRIES: usize = 3;
 const FILE_KEY: &str = "self_manager_theme";
 const MAX_FILE: usize = 16 * 1024 * 1024;
 
-/// Every `setting` row of this module starts with this; the ordinary settings skip them.
 pub(crate) const PREFIX: &str = "theme";
 
 fn theme_key(device: Device) -> String {
@@ -109,7 +102,6 @@ fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v[key].as_str().unwrap_or_default()
 }
 
-/// The theme in use. A row another device wrote in a way this version cannot read counts as none.
 async fn current(tx: &mut Transaction<'_, Sqlite>, device: Device) -> AppResult<Option<Theme>> {
     let Some(raw) = get_raw_setting(tx, &theme_key(device)).await?.filter(|v| !v.is_null()) else {
         return Ok(None);
@@ -175,7 +167,6 @@ impl CoreService {
     }
 
     async fn put_theme(&self, tx: &mut Transaction<'_, Sqlite>, device: Device, theme: Option<&Theme>) -> AppResult<()> {
-        // A look that came by sync was never applied here; keep it before it is replaced.
         if let Some(old) = current(tx, device).await? {
             self.remember_theme(tx, &old).await?;
         }
@@ -263,7 +254,6 @@ impl CoreService {
     }
 
     pub async fn theme_image_add(&self, name: &str, data: &str) -> AppResult<ThemeImage> {
-        // Refuse before decoding: base64 is a third longer than the file.
         if data.len() > pictures::MAX_INPUT / 3 * 4 + 8 {
             return Err(AppError::unsupported("Ảnh lớn hơn 5 MB", "image_too_large").with_field("data"));
         }
@@ -325,8 +315,6 @@ impl CoreService {
         serde_json::to_string_pretty(&file).map_err(|_| AppError::io("Không xuất được giao diện", "theme_json"))
     }
 
-    /// Reads a shared file. Its pictures are decoded and stored like any other; the theme is
-    /// returned for a preview, not put in use.
     pub async fn theme_import(&self, device: Device, file: &str) -> AppResult<Look> {
         let not_ours = || AppError::validation("Đây không phải file giao diện của Self Manager", "not_a_theme_file");
         if file.len() > MAX_FILE {
@@ -336,7 +324,6 @@ impl CoreService {
         if !v[FILE_KEY].is_i64() {
             return Err(not_ours());
         }
-        // Problems other than pictures come out before anything is stored.
         Theme::read(&v["theme"], device, &[]).map_err(|p| invalid(&p))?;
         let mut theme = v["theme"].clone();
         for image in v["images"].as_array().into_iter().flatten().take(MAX_IMAGES) {
@@ -346,8 +333,6 @@ impl CoreService {
         self.theme_check(device, &theme).await
     }
 
-    /// Asks the AI for a theme: with `pin` the one behind the API key, without it the program
-    /// chosen on this computer. `current` is the theme to change, for "again, but …".
     pub async fn theme_design(
         &self,
         device: Device,
@@ -391,7 +376,6 @@ impl CoreService {
         let mut ask = first.clone();
         for _ in 0..TRIES {
             let answer = match self.theme_ask(pin, &system, &ask, sheet.as_deref()).await {
-                // Most likely a model that takes no pictures: their names still help.
                 Err(e) if sheet.is_some() && e.details.reason == "ai_bad_request" => {
                     sheet = None;
                     self.theme_ask(pin, &system, &ask, None).await?

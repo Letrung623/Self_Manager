@@ -1,9 +1,3 @@
-//! The theme file: what may be in it, how it is checked, and the CSS values it turns into.
-//!
-//! Whatever the source (an AI, a shared file, the pickers, another device), a theme goes through
-//! [`Theme::read`]. It copies known fields only, so nothing else ever reaches the page: colours
-//! are plain hex, everything else is a number in a range or a name from a fixed list.
-
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -14,7 +8,6 @@ use super::color::{Color, AA, BLACK, WHITE};
 
 pub const SCHEMA: i64 = 1;
 
-/// Lists shared with the page, which holds the matching fonts, icons and emoji.
 #[derive(Deserialize)]
 pub struct Choices {
     pub fonts: BTreeMap<String, String>,
@@ -104,7 +97,6 @@ pub struct Icons {
     pub areas: BTreeMap<String, String>,
 }
 
-/// One of `image` and `sticker` is set.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Decoration {
     pub slot: String,
@@ -201,9 +193,6 @@ impl<'v> Reader<'v> {
 }
 
 impl Theme {
-    /// Checks `v`: unknown fields are dropped, numbers are pulled into range, colours are moved
-    /// until text reads (WCAG AA). A missing colour or a wrong type or name is a problem, and
-    /// then there is no theme. Pictures that are not in `images` are left out.
     pub fn read(v: &Value, device: Device, images: &[String]) -> Result<Self, Vec<String>> {
         let Some(root) = v.as_object() else {
             return Err(vec!["The theme must be one JSON object".into()]);
@@ -284,7 +273,6 @@ impl Theme {
                 r.problems.push("decorations must be a list".into());
                 return Err(r.problems);
             };
-            // Longer lists are cut: each slot holds one decoration anyway.
             for d in list.iter().take(20) {
                 let slot = r.choice(Some(d), "decorations[]", "slot", &ch.slots, "");
                 let image = known_image(field(Some(d), "image"));
@@ -351,8 +339,6 @@ impl Theme {
         out
     }
 
-    /// CSS custom properties for the page. Every colour the app uses is derived from the eight
-    /// in the file, each one checked against what it is drawn on.
     pub fn tokens(&self) -> BTreeMap<&'static str, String> {
         let of = |s: &str| Color::parse(s).unwrap_or(BLACK);
         let c = &self.colors;
@@ -388,7 +374,6 @@ impl Theme {
         t.insert("--nhan-tren-chu", nhan.readable(&[chu], AA).unwrap_or(chu.ink()).hex());
         t.insert("--mo-nen", BLACK.rgba(0.5));
 
-        // The four quadrants and the parts of the day keep their hues: they carry meaning.
         t.insert("--o-deadline-nhat", hue("#EF4638", 0.16));
         t.insert("--o-quan-trong-nhat", hue("#F59A0B", 0.18));
         t.insert("--o-khong-qt-nhat", hue("#3D7FF2", 0.16));
@@ -435,8 +420,6 @@ struct Palette {
 
 impl Palette {
     fn make_readable(&mut self) {
-        // A light surface on a dark page (or the reverse) leaves no colour that reads on both:
-        // pull the other two towards the page until one does.
         let text = loop {
             let backs = [self.background, self.surface, self.gradient_to];
             if let Some(text) = self.text.readable(&backs, AA) {
@@ -454,7 +437,6 @@ impl Palette {
         self.danger = self.danger.readable(&backs, AA).unwrap_or(text);
     }
 
-    /// The picture may hold any colour, so text must read over a black and a white pixel alike.
     fn safe_overlay(&self, wanted: f64) -> f64 {
         let mut overlay = wanted;
         while overlay < 1.0 {

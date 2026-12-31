@@ -17,7 +17,6 @@ use crate::error::{AppError, AppResult};
 use crate::platform::Platform;
 use crate::sync::merge::{self, Row, NOTE_UNIT};
 
-/// The colour has its own stamp, so choosing one never competes with an edit of the text.
 const COLOR: &str = "color";
 
 const TITLE_MAX: usize = 200;
@@ -256,8 +255,6 @@ pub fn without_images(line: &str) -> String {
     out + rest
 }
 
-/// The lines of a note without its ``` lines, each with whether it is code. A block nobody closed
-/// runs to the end; "```x```" on one line is ordinary text.
 pub fn lines_and_code(body: &str) -> impl Iterator<Item = (&str, bool)> {
     let mut opened: Option<usize> = None;
     body.lines().filter_map(move |line| {

@@ -106,6 +106,8 @@ pub fn is_valid_date_str(s: &str) -> bool {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok()
 }
 
+pub const DAY_MIN: i64 = 1440;
+
 pub fn format_hhmm(min: i64) -> String {
     let wrapped = ((min % 1440) + 1440) % 1440;
     format!("{:02}:{:02}", wrapped / 60, wrapped % 60)
@@ -128,13 +130,8 @@ pub fn parse_hhmm(s: &str) -> Option<i64> {
     }
 }
 
-pub fn clock_to_event_min(hhmm: &str) -> Option<i64> {
-    let m = parse_hhmm(hhmm)?;
-    if m < 7 * 60 {
-        Some(m + 1440)
-    } else {
-        Some(m)
-    }
+pub fn event_end_min(start_min: i64, end_min: i64) -> i64 {
+    if end_min < start_min { end_min + DAY_MIN } else { end_min }
 }
 
 #[cfg(test)]

@@ -774,7 +774,6 @@ type TimerDbRow = (
     i64,
     Option<i64>,
     i64,
-    // Local day of the last touch: a start, pause, reset or phase end.
     Option<String>,
 );
 
@@ -979,7 +978,6 @@ fn make_idle(row: &mut TimerDbRow) {
 pub struct Reconciled {
     pub timer: Timer,
     pub ended: Vec<TimerPhase>,
-    /// A timer left paused or waiting on an earlier day went back to idle.
     pub new_day: bool,
 }
 
@@ -1063,7 +1061,6 @@ pub async fn reconcile_timer(
     }
 
     let today_str = plat.clock.today_str();
-    // A phase still running over midnight is left alone; only an abandoned run is dropped.
     let new_day = matches!(row.1.as_str(), "paused" | "waiting")
         && row.8.as_deref().is_none_or(|day| day < today_str.as_str());
     if new_day {

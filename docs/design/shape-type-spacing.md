@@ -37,7 +37,7 @@ Gốc: `body { font-size: 15px; line-height: 1.5 }`. Tiêu đề `line-height: 1
 | Mô tả | 14px | 400 | `.mo-ta` |
 | Nhãn trường | 13px | 700 | `.nhan-o` |
 | Chữ nhỏ, gợi ý | 12.5px | 400 | `.nho`, `.goi-y`, `.nut-nho` |
-| Chip, tiêu đề cột bảng | 12px | 700 | `.chip`, `.bang th` (chữ hoa, `letter-spacing: .04em`) |
+| Chip | 12px | 700 | `.chip` |
 | Nhãn tab điện thoại | 11.5px | 600 | `.tab button` |
 
 Phổ biến nhất: 12, 12.5, 13, 13.5, 22px. Tránh cỡ lẻ mới (như 14.2px).

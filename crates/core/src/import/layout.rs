@@ -4,7 +4,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::cells::Cell;
 use super::{Draft, Parsed, SkipReason, SkippedRow};
-use crate::util::clock_to_event_min;
+use crate::util::{event_end_min, parse_hhmm};
 
 const PERIODS: [(i64, i64); 10] = [
     (420, 470),
@@ -98,7 +98,6 @@ fn period_runs(periods: &[i64]) -> Vec<(i64, i64)> {
     let mut runs: Vec<(i64, i64)> = Vec::new();
     for &p in periods {
         match runs.last_mut() {
-            // Periods 5 and 6 are separated by the lunch break.
             Some(r) if p == r.1 + 1 && p != 6 => r.1 = p,
             _ => runs.push((p, p)),
         }
@@ -191,7 +190,6 @@ fn day_headers(cells: &[Cell]) -> Vec<DayHeader<'_>> {
                 let cell = *row.get(usize::try_from(d + offset).ok()?)?;
                 Some((d, cell))
             })
-            // The Sunday column may be missing; never take a neighbour for it.
             .filter(|(d, cell)| *d < 7 || named(cell) == Some(7))
             .collect();
         out.push(DayHeader { days, row });
@@ -340,7 +338,7 @@ fn parse_plain_list(cells: &[Cell]) -> Option<Parsed> {
             out.skipped.push(skip(number, &text, SkipReason::NoTime));
             continue;
         }
-        let time = |t: &str| parse_clock(t).and_then(|t| clock_to_event_min(&t));
+        let time = |t: &str| parse_clock(t).and_then(|t| parse_hhmm(&t));
         let (Some(weekday), Some(from), Some(to)) = (parse_weekday(&d), time(&s), time(&e)) else {
             out.skipped.push(skip(number, &text, SkipReason::Unreadable));
             continue;
@@ -349,7 +347,7 @@ fn parse_plain_list(cells: &[Cell]) -> Option<Parsed> {
             subject: one_line(&n),
             weekday: Some(weekday),
             start_min: Some(from),
-            end_min: Some(to),
+            end_min: Some(event_end_min(from, to)),
             room: (!room.is_empty()).then(|| one_line(&room)),
             needs_review: false,
         });

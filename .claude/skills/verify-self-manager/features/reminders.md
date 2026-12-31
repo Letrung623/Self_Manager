@@ -29,8 +29,7 @@ Preconditions: fresh instance `a`, doctor all `ok`, welcome dialog closed.
 - **Switch.** `uncheck '[data-id=cd-cong-tac-nhac-lich]'`. The minutes box becomes disabled and `remind_events` is `false`. Turn it on again.
 - **Deadline.** Add a task and drag it to Deadline, which asks no date. Set a due time 61 or 62 minutes from now in its detail dialog (`ct-han-ngay`, `ct-han-gio`; [Actually Output](./actually-output.md)). Wait two to three minutes.
   Result: a Windows notification `Còn 1 giờ: <title>` / `Hạn HH:MM hôm nay` (`ngày mai` past midnight), once.
-- **Event.** A fresh instance has no timetable: make one by hand first ([Timetable import](./timetable-import.md)). In the timetable in use, add an event that starts 17 minutes from now, inside a part of the day. The notification comes 15 minutes before, once.
-  Outside the parts of the day, add the event at the start of the next part and set the minutes to the time left minus two (at most 180).
+- **Event.** A fresh instance has no timetable: make one by hand first ([Timetable import](./timetable-import.md)). In the timetable in use, add an event for today that starts at the next 5-minute mark at least 17 minutes away (hours are selects in 5-minute steps, any hour of the day works), and set `[data-id=cd-nhac-truoc-phut]` to the minutes left minus two. The notification comes that many minutes before, once.
 - **Tray.** Post `WM_CLOSE` to the instance's own window, or let the user press ✕.
   Result: the window is gone, `verify.ps1 doctor` still reports the app pid, and the first time a notification `Self Manager vẫn chạy ở khay` shows. With `[data-id=cd-cong-tac-chay-ngam]` off, the process ends instead, unless Pomodoro is running or a note window is open.
 - **Started by Windows.** `verify.ps1 stop`, then `start -Data <data folder> -Hidden`.

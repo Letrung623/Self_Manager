@@ -174,9 +174,6 @@ pub async fn next_local_seq(tx: &mut Transaction<'_, Sqlite>) -> AppResult<i64> 
     Ok(next)
 }
 
-/// Hybrid logical clock stamp `<wall ms>:<change counter>:<device id>`, ordered as text.
-/// The wall part never runs behind a stamp this device has already produced or merged, so an
-/// edit made after reading a peer's value always wins over it, even if the clocks differ.
 pub async fn make_stamp(
     tx: &mut Transaction<'_, Sqlite>,
     now_ms: i64,
@@ -194,7 +191,6 @@ pub async fn make_stamp(
     Ok(format!("{wall:016}:{seq:010}:{dev_id}"))
 }
 
-/// Records the wall part of a merged stamp so that later local stamps sort after it.
 pub async fn observe_stamp_wall(tx: &mut Transaction<'_, Sqlite>, wall: i64) -> AppResult<()> {
     let seen = get_meta(tx, HLC_META)
         .await?

@@ -257,7 +257,6 @@ pub async fn set_active_timetable_id(
 pub async fn load_settings(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Settings> {
     let mut s = Settings::default();
     let rows: Vec<(String, String)> =
-        // Theme pictures are large and this runs every second.
         sqlx::query_as("SELECT id, value FROM setting WHERE deleted_at IS NULL AND substr(id, 1, ?) <> ?")
             .bind(crate::theme::PREFIX.len() as i64)
             .bind(crate::theme::PREFIX)
@@ -482,7 +481,6 @@ pub async fn update_settings(
     let (status, phase, total_ms, rem_ms) = timer_row;
     if (status == "paused" && total_ms == rem_ms) || status == "waiting" {
         if phase.as_deref() == Some("prep") && current.prep_minutes == 0 {
-            // A preparation of no length must never run: go back to the work part.
             sqlx::query(
                 "UPDATE timer_state SET run_id = NULL, status = 'idle', phase = NULL, cycle = 1,
                  phase_total_ms = 0, phase_ends_at = NULL, remaining_ms = 0 WHERE id = 1",

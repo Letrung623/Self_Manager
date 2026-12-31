@@ -1,6 +1,3 @@
-//! The AI providers the owner can pick. Every address is fixed here: nothing typed by the owner
-//! or read from a peer ever becomes part of a URL.
-
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -128,7 +125,6 @@ impl AiProvider {
     }
 }
 
-/// Hosts a request may go to. The app's HTTPS client checks this again before connecting.
 pub fn is_allowed_url(url: &str) -> bool {
     AiProvider::ALL.iter().any(|p| p.regions().iter().any(|r| r.2 == url))
 }

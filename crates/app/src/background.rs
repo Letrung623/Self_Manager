@@ -51,8 +51,6 @@ pub mod windows {
         format!("\"{}\" {HIDDEN_ARG}", exe.display())
     }
 
-    /// Makes Windows start the app at sign-in, or not. Never from a debug build or a test, which
-    /// must leave this computer's own installation alone.
     fn set_autostart(on: bool) -> AppResult<()> {
         if cfg!(any(debug_assertions, test)) {
             return Ok(());
@@ -124,7 +122,6 @@ pub mod windows {
         })
     }
 
-    /// A pinned note must be on the screen after a restart even when the switch is off.
     pub async fn wants_autostart(svc: &CoreService) -> AppResult<bool> {
         Ok(enabled(svc).await? || crate::note_windows::any_on_top(svc).await?)
     }
@@ -134,7 +131,6 @@ pub mod windows {
         set_autostart(wants_autostart(svc).await?)
     }
 
-    /// For callers that must go on when it fails; the next start tries again.
     pub async fn try_sync_autostart(svc: &CoreService) {
         if let Err(e) = sync_autostart(svc).await {
             eprintln!("autostart: {}", e.message);
@@ -152,9 +148,7 @@ pub mod windows {
         Ok(())
     }
 
-    /// How the main window opens. With the switch off, Windows starts the app only for its pinned
-    /// notes, so the window stays away. The first start of another version shows it even then: the
-    /// updater reopens the app with the arguments it had, `--hidden` included.
+    /// The updater reopens the app with the arguments it had, `--hidden` included.
     pub async fn on_start(svc: &CoreService, version: &str, by_windows: bool) -> AppResult<MainWindow> {
         try_sync_autostart(svc).await;
         let last = swap_meta(svc, META_LAST_VERSION, version).await?;

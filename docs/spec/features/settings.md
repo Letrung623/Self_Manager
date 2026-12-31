@@ -24,7 +24,7 @@ Một chỗ để chỉnh những giá trị dùng chung cho cả app và là c�
 |---|---|---|---|
 | 1 | "Thưởng – Phạt mặc định" (`cd-thuong-phat`) | 3 ô: thưởng khi xong hết Pomodoro trong ngày (`cd-thuong-pomo`), phạt khi có việc Quá hạn ở ô Deadline (`cd-phat-qua-han`), phạt khi hết ngày chưa xong Pomodoro (`cd-phat-pomo`); placeholder "Để trống nếu không đặt" | [penalties.md](penalties.md), [pomodoro.md](pomodoro.md) |
 | 2 | "Tạo giao diện của riêng bạn" (`cd-giao-dien`) | màu, nền, font, biểu tượng, trang trí; "Khôi phục mặc định" | [theme.md](theme.md) |
-| 3 | "Thời gian làm việc & Tên" (`cd-thoi-gian`) | "Tên hiển thị" (`cd-ten-chu`, placeholder "Ví dụ: Trung"); công tắc "Mở rộng thời gian làm việc" (`cd-cong-tac-buoi-khuya`, "Thêm Buổi khuya 21:11–06:00 vào lưới lịch để Lộ trình xếp được ban đêm."); dòng cố định "Sáng 07:00–11:35 · Chiều 13:00–17:30 · Tối 18:30–21:00" | file này |
+| 3 | "Thời gian làm việc & Tên" (`cd-thoi-gian`) | "Tên hiển thị" (`cd-ten-chu`, placeholder "Ví dụ: Trung"); công tắc "Mở rộng thời gian làm việc" (`cd-cong-tac-buoi-khuya`, "Cho Lộ trình xếp việc vào Buổi khuya 21:11–06:00."); dòng cố định "Sáng 07:00–11:35 · Chiều 13:00–17:30 · Tối 18:30–21:00" | file này |
 | 4 | "Nhắc nhở" (`cd-nhac-nho`) | công tắc nhắc lịch, số phút báo trước, công tắc nhắc hạn chót; Windows: chạy ngầm và tự mở cùng máy | [reminders.md](reminders.md) |
 | 5 | "Đồng bộ nền" (`cd-dong-bo-nen`) | chỉ Android | [mobile-android.md](mobile-android.md) |
 | 6 | "Cập nhật ứng dụng" (`cd-cap-nhat`) | chỉ Android | [update-errlog.md](update-errlog.md) |
@@ -82,9 +82,8 @@ Escape đóng mọi hộp của trang (đổi PIN, mã khôi phục, sao lưu) m
 - **BR-SET-03 Thời lượng Pomodoro áp ngay cho pha chưa chạy.** Sau khi vá, nếu đồng hồ đang `waiting`, hoặc `paused` mà chưa trôi giây nào
   của pha (`remaining = total`), thì pha hiện tại nhận độ dài mới; riêng chuẩn bị đặt về 0 thì
   đồng hồ về `idle`. Đổi `timer_mode` ghi cả `timer_state.mode`. Chi tiết ở [pomodoro.md](pomodoro.md).
-- **BR-SET-04 (gốc UC-20) Buổi Khuya.** Bật: Khuya 21:11–06:00 trở thành buổi hợp lệ cho sự kiện, Lộ trình xếp được vào đó, và tính vào
-  tổng giờ. Tắt: không xoá sự kiện nào; sự kiện đêm còn đó nhưng mang lỗi `outside_day_part`, hàng Khuya vẫn hiện trên lưới desktop khi còn
-  sự kiện, Lộ trình không xếp thêm vào đêm, số giờ bỏ qua sự kiện đêm. Xem [timetable.md](timetable.md), [roadmap.md](roadmap.md).
+- **BR-SET-04 (gốc UC-20) Buổi Khuya.** Bật: Lộ trình được xếp vào Khuya 21:11–06:00 và tổng giờ tính thêm buổi này. Tắt: Lộ trình không xếp thêm vào đêm,
+  số giờ bỏ qua phần đêm; không xoá sự kiện nào. Sự kiện tự thêm đặt vào giờ nào cũng được, không cần công tắc này. Xem [timetable.md](timetable.md), [roadmap.md](roadmap.md).
 - **BR-SET-05 (gốc UC-20) Chào mừng một lần.** Hộp chào mừng hiện khi `first_launch_done = false`; cả "Bắt đầu" lẫn "Bỏ qua" đều đặt nó `true`.
   Vì `setting` đồng bộ, máy mới ghép với máy đã qua bước này sẽ không hỏi lại sau lần đồng bộ đầu.
 - **BR-SET-06 Đồng bộ và cục bộ.** Toàn bộ bảng `setting` (mọi khoá ở BR-SET-01) **đồng bộ** giữa các máy đã ghép và **nằm trong file sao lưu**.
@@ -125,7 +124,7 @@ Khác biệt điện thoại: không có mục 11; mục 5 chỉ có ở Android
 
 ## Kiểm thử
 
-- Rust: [`core_rules.rs`](../../../crates/core/tests/core_rules.rs) dùng `settings_update` trong nhiều ca (`ac_26_and_ac_59_night_events` cho Khuya,
+- Rust: [`core_rules.rs`](../../../crates/core/tests/core_rules.rs) dùng `settings_update` trong nhiều ca (`p_07_placement_invariants` cho Khuya,
   `ac_19_continuous_run_120_minutes`, `ac_20_stepwise_stops_after_each_round` cho thời lượng và chế độ); [`contracts.rs`](../../../crates/app/tests/contracts.rs) `contract_timetable_roadmap_goals_settings`.
 - UI: [`pages.test.ts`](../../../ui/src/tests/pages.test.ts) "App shell: shows the first-run welcome as a named modal dialog";
   [`mobile.test.ts`](../../../ui/src/tests/mobile.test.ts) "Phone navigation", "Self-update switch", "Background sync switch".

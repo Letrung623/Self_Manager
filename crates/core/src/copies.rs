@@ -11,8 +11,6 @@ use crate::service::CoreService;
 
 const DAYS_KEPT: usize = 3;
 const STAGED: &str = "selfmanager.restore";
-/// Added to the change counter of a restored database. Paired devices remember how far they had
-/// read, so changes made after a restore must be numbered past anything sent before it.
 const COUNTER_GAP: i64 = 1_000_000;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -27,7 +25,6 @@ pub struct DataCopy {
 
 #[derive(Debug, Clone, Copy)]
 struct Content {
-    /// Deleted rows count too: they stay as tombstones, so ordinary use never lowers this.
     rows: i64,
     tasks: i64,
     events: i64,
@@ -92,7 +89,6 @@ async fn peek(path: &Path) -> AppResult<Content> {
     found
 }
 
-/// Nothing in the app removes this many rows at once, so the database was lost and started again.
 fn looks_lost(before: Content, now: Content) -> bool {
     before.rows >= 10 && now.rows * 2 < before.rows
 }
@@ -107,9 +103,6 @@ async fn write_copy(pool: &SqlitePool, target: &Path) -> AppResult<()> {
     std::fs::rename(&part, target).map_err(failed)
 }
 
-/// Brings today's copy up to date and keeps the newest three days. A database that is empty or has
-/// lost most of its rows never replaces today's fuller copy, and the newest fuller copy outlives
-/// the three days. Returns whether a copy was written.
 pub async fn save(pool: &SqlitePool, dir: &Path, today: &str) -> AppResult<bool> {
     let now = content(&mut *pool.acquire().await?).await?;
     if now.rows == 0 {
@@ -134,8 +127,6 @@ pub async fn save(pool: &SqlitePool, dir: &Path, today: &str) -> AppResult<bool>
     Ok(true)
 }
 
-/// Saves a copy when this version is about to change the database's tables. A failure stops the
-/// upgrade.
 pub async fn save_before_upgrade(db_path: &Path, dir: &Path, today: &str) -> AppResult<()> {
     if !db_path.exists() {
         return Ok(());
@@ -162,7 +153,6 @@ pub async fn save_before_upgrade(db_path: &Path, dir: &Path, today: &str) -> App
     saved
 }
 
-/// Moves copies from the folder used up to 0.4.3.
 pub fn adopt(old_dir: &Path, dir: &Path) {
     for name in names(old_dir) {
         let (from, to) = (copy_path(old_dir, &name), copy_path(dir, &name));
@@ -170,11 +160,9 @@ pub fn adopt(old_dir: &Path, dir: &Path) {
             let _ = std::fs::rename(from, to);
         }
     }
-    // Refused while anything is left inside.
     let _ = std::fs::remove_dir(old_dir);
 }
 
-/// Removes the `selfmanager.bak-*` files that versions up to 0.4.3 wrote beside the database.
 pub async fn remove_old_format(pool: &SqlitePool, db_path: &Path) -> AppResult<()> {
     if content(&mut *pool.acquire().await?).await?.rows == 0 {
         return Ok(());
@@ -188,7 +176,6 @@ pub async fn remove_old_format(pool: &SqlitePool, db_path: &Path) -> AppResult<(
     Ok(())
 }
 
-/// The copy to offer: the newest that opens and holds something, and only while the app is empty.
 pub async fn offer(pool: &SqlitePool, dir: &Path) -> AppResult<Option<DataCopy>> {
     let names = names(dir);
     if names.is_empty() || content(&mut *pool.acquire().await?).await?.rows > 0 {
@@ -210,8 +197,6 @@ pub async fn offer(pool: &SqlitePool, dir: &Path) -> AppResult<Option<DataCopy>>
     Ok(None)
 }
 
-/// Prepares the copy `name` to take the empty database's place at the next start
-/// ([`finish_restore`]). Refused while the app holds data, which would be lost.
 pub async fn stage_restore(svc: &CoreService, dir: &Path, db_path: &Path, name: &str) -> AppResult<()> {
     if !names(dir).iter().any(|n| n == name) {
         return Err(AppError::io("Không tìm thấy bản sao này", "copy_missing"));
@@ -266,14 +251,11 @@ fn remove_database(path: &Path) -> std::io::Result<()> {
     ["", "-wal", "-shm"].iter().try_for_each(|s| remove_if_there(&beside(path, s)))
 }
 
-/// Puts a prepared copy in place. Runs before the database is opened. If it cannot, the copy is
-/// dropped and the app goes on with the data it had. Returns whether the data was replaced.
 pub fn finish_restore(db_path: &Path) -> bool {
     let staged = db_path.with_file_name(STAGED);
     if !staged.exists() {
         return false;
     }
-    // The process that asked for this may still be closing.
     for _ in 0..50 {
         if swap_in(&staged, db_path).is_ok() {
             return true;

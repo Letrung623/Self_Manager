@@ -12,12 +12,10 @@ const HOUR_MS: i64 = 60 * MINUTE_MS;
 const DAY_MS: i64 = 24 * HOUR_MS;
 const DEADLINE_LEADS_MS: [i64; 2] = [DAY_MS, HOUR_MS];
 
-/// Up to when the due reminders were already handed out. Each device has its own.
 const META_CHECKED_AT: &str = "reminders_checked_at";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Reminder {
-    /// `kind:id:target_ms:lead in minutes`, the same every time it is planned.
     pub key: String,
     pub at_ms: i64,
     pub target_ms: i64,
@@ -25,7 +23,6 @@ pub struct Reminder {
     pub body: String,
 }
 
-/// A weekly event. Minutes count from midnight of `weekday` and pass 1440 after midnight.
 #[derive(Debug, sqlx::FromRow)]
 struct EventRow {
     id: String,
@@ -72,7 +69,6 @@ impl Mark<'_> {
         }
     }
 
-    /// The text is true at `shown_ms`, which is later than the mark after a sleep.
     fn reminder(&self, shown_ms: i64, clock: &dyn Clock) -> Reminder {
         let (title, body) = match self.subject {
             Subject::Event(e) => {
@@ -101,7 +97,6 @@ impl Mark<'_> {
 }
 
 fn time_left(left_ms: i64) -> String {
-    // A notification shown some seconds late still names its mark.
     let on_mark = DEADLINE_LEADS_MS.into_iter().find(|m| (m - MINUTE_MS..=*m).contains(&left_ms));
     let minutes = (on_mark.unwrap_or(left_ms) + MINUTE_MS - 1) / MINUTE_MS;
     match (minutes / 60, minutes % 60) {
@@ -126,7 +121,6 @@ fn marks<'a>(source: &'a Source, clock: &dyn Clock, from_ms: i64, to_ms: i64) ->
     use chrono::Datelike;
     let mut out = Vec::new();
 
-    // An event after midnight belongs to the day before.
     let mut date = clock.date_of_ms(from_ms) - chrono::Duration::days(1);
     let last = clock.date_of_ms(to_ms + source.event_lead_ms);
     while date <= last {
@@ -189,8 +183,6 @@ pub(crate) async fn upcoming(
     Ok(marks(&source, clock, now, now + horizon_ms).iter().map(|m| m.reminder(m.at_ms, clock)).collect())
 }
 
-/// Moves the checked-until time on every call, also when nothing is due: a task made today must
-/// not ring its marks of yesterday, and a kind turned back on must not replay what it missed.
 pub(crate) async fn due(tx: &mut Transaction<'_, Sqlite>, clock: &dyn Clock) -> AppResult<Vec<Reminder>> {
     let now = clock.now_ms();
     let checked = get_meta(tx, META_CHECKED_AT).await?.and_then(|v| v.parse::<i64>().ok());

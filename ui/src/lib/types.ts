@@ -132,7 +132,7 @@ export interface Category {
   in_use: boolean;
 }
 
-export type EventIssue = 'incomplete' | 'outside_day_part' | 'overlap' | 'too_short';
+export type EventIssue = 'incomplete' | 'overlap' | 'too_short';
 
 export interface TimetableEvent {
   id: string;
@@ -158,14 +158,6 @@ export interface TimetableImportResponse {
   timetable: Timetable;
   events: TimetableEvent[];
   skipped: SkippedRow[];
-}
-
-export interface DayPart {
-  key: 'morning' | 'afternoon' | 'evening' | 'night';
-  start: string;
-  end: string;
-  enabled: boolean;
-  has_events: boolean;
 }
 
 export interface Slot {

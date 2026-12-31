@@ -1,11 +1,3 @@
-//! Undo for timetable changes made by an outside AI app (MCP).
-//!
-//! Before each such change a snapshot is stored in `ai_undo` (device-local: not synced, not
-//! backed up): the timetable it touches with its events, every category, and which timetable
-//! is active. "Hoàn lại" brings those back through the normal service methods, so the
-//! restore is stamped and synced like any edit. A snapshot is removed once used, or after
-//! [`KEEP_MS`].
-
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -64,7 +56,6 @@ struct SnapCategory {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Snapshot {
     timetable_id: Option<String>,
-    /// `None` with a `timetable_id`: the timetable did not exist before (the AI created it).
     before: Option<SnapTimetable>,
     categories: Vec<SnapCategory>,
     active_id: Option<String>,
@@ -82,7 +73,6 @@ pub struct AiUndoResult {
 fn snap_events(events: Vec<timetable::Event>) -> Vec<SnapEvent> {
     events
         .into_iter()
-        // Roadmap sessions belong to the roadmap and are placed again by it.
         .filter(|e| e.source != EventSource::Roadmap)
         .map(|e| SnapEvent {
             id: e.id,
@@ -208,7 +198,6 @@ impl CoreService {
             .collect())
     }
 
-    /// Changes made after this AI change to the same timetable are undone too.
     pub async fn ai_undo_restore(&self, id: &str) -> AppResult<AiUndoResult> {
         let snap: Snapshot = {
             let _guard = self.write_lock.lock().await;
@@ -222,7 +211,6 @@ impl CoreService {
         };
         let mut result = AiUndoResult::default();
 
-        // Categories first: events point at them.
         let now_cats = self.category_list().await?;
         let mut cat_ids: HashMap<String, String> = HashMap::new();
         for c in &snap.categories {
@@ -246,7 +234,6 @@ impl CoreService {
         match (&snap.timetable_id, &snap.before) {
             (Some(tid), None) => {
                 if self.timetable_get(tid).await.is_ok() {
-                    // An active timetable cannot be deleted: put the old active one back first.
                     let active = self.timetable_list().await?.into_iter().find(|t| t.is_active).map(|t| t.id);
                     if active.as_ref() == Some(tid) {
                         self.set_active(snap.active_id.as_deref()).await?;
@@ -309,14 +296,12 @@ impl CoreService {
             _ => {}
         }
 
-        // Categories the AI added go last, once no event of ours uses them.
         for c in added_cats {
             if self.category_delete(&c).await.is_err() {
                 result.kept_categories += 1;
             }
         }
 
-        // Only put the active timetable back when this change was about that timetable.
         let current_active = self.timetable_list().await?.into_iter().find(|t| t.is_active).map(|t| t.id);
         let touched = snap.timetable_id.as_ref();
         let concerns_it = touched.is_some()
@@ -337,7 +322,6 @@ impl CoreService {
 impl CoreService {
     async fn set_active(&self, id: Option<&str>) -> AppResult<()> {
         match id {
-            // Activation can be refused (events waiting for review); the restore goes on.
             Some(a) => {
                 let _ = self.timetable_activate(a).await;
             }

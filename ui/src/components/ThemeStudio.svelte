@@ -329,7 +329,6 @@
 </section>
 
 <style>
-  /* Fixed colours on purpose: this button must read under any theme. */
   .khoi-phuc {
     background: #ffffff;
     color: #1c2b2d;

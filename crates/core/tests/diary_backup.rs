@@ -273,6 +273,8 @@ async fn ac_58_bad_backup_changes_nothing() {
     fill(&a).await;
     let path = file.to_str().unwrap();
     assert_eq!(a.svc.backup_export("ngan", path).await.unwrap_err().code, ErrorCode::Validation);
+    let too_long = a.svc.backup_export(&"m".repeat(201), path).await.unwrap_err();
+    assert_eq!(too_long.message, "Mật khẩu tối đa 200 ký tự");
     let nowhere = dir.path().join("khong/co/b.smbackup");
     assert_eq!(
         a.svc.backup_export("matkhau123", nowhere.to_str().unwrap()).await.unwrap_err().code,

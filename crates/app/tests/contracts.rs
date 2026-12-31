@@ -56,7 +56,6 @@ fn find_cmd<'a>(contract: &'a Value, name: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("command {name} not found in commands.json"))
 }
 
-/// Settings that came after the fixed contract, which allows no other keys.
 const LATER_SETTINGS: [&str; 3] = ["remind_events", "remind_events_minutes", "remind_deadlines"];
 
 const LATER_BACKUP_FIELDS: [&str; 1] = ["notes"];
@@ -75,6 +74,10 @@ async fn call_ok(svc: &Arc<CoreService>, contract: &Value, name: &str, input: Va
     };
     for key in later {
         fixed_part.as_object_mut().unwrap().remove(*key).unwrap_or_else(|| panic!("{name} output has no {key}"));
+    }
+    if name == "timetable.week" {
+        let dropped = fixed_part.as_object_mut().unwrap().insert("day_parts".into(), json!([]));
+        assert!(dropped.is_none(), "day_parts is back in the output");
     }
     validate_against(contract, &cmd["output"], &fixed_part, &format!("{name} output"));
     out
@@ -178,7 +181,6 @@ async fn contract_tasks_and_penalties() {
         json!({ "id": tid, "quadrant": "important", "due_at": future_due }),
     )
     .await;
-    // AC-11 clearing mandatory due fails
     call_err(
         &svc,
         &c,
@@ -229,7 +231,6 @@ async fn contract_tasks_and_penalties() {
     call_ok(&svc, &c, "task.restore", json!({ "id": tid })).await;
     call_err(&svc, &c, "task.restore", json!({ "id": tid }), "CONFLICT").await;
 
-    // C-00 task.list & C-06 penalty.serve (AC-09)
     clock.set_local(2026, 12, 23, 0, 0, 1);
     let list = call_ok(&svc, &c, "task.list", json!({})).await;
     assert_eq!(list["pending_penalties"].as_array().unwrap().len(), 1);
@@ -296,7 +297,6 @@ async fn contract_pomodoro_and_timer() {
     )
     .await;
 
-    // AC-18: tick A then B, undo twice in reverse, then CONFLICT
     call_err(
         &svc,
         &c,
@@ -364,7 +364,6 @@ async fn contract_pomodoro_and_timer() {
     call_ok(&svc, &c, "timer.pause", json!({})).await;
     call_ok(&svc, &c, "timer.resetPhase", json!({})).await;
 
-    // timer.select came after the fixed contract, but still answers with its Timer.
     let picked = dispatch_json(&svc, "timer.select", json!({ "part": "prep" })).await.unwrap();
     validate_against(&c, &find_cmd(&c, "timer.get")["output"], &picked, "timer.select output");
     assert_eq!((&picked["status"], &picked["phase"]), (&json!("waiting"), &json!("prep")));
@@ -422,7 +421,6 @@ async fn contract_timetable_roadmap_goals_settings() {
     )
     .await;
 
-    // Categories C-19, C-20, AC-37
     call_err(
         &svc,
         &c,
@@ -449,7 +447,6 @@ async fn contract_timetable_roadmap_goals_settings() {
     .await;
     call_ok(&svc, &c, "category.list", json!({})).await;
 
-    // Events C-17, C-18, AC-25
     call_ok(
         &svc,
         &c,
@@ -501,13 +498,12 @@ async fn contract_timetable_roadmap_goals_settings() {
             "category_id": cid,
             "weekday": 1,
             "start": "11:00",
-            "end": "12:00"
+            "end": "11:10"
         }),
         "VALIDATION",
     )
     .await;
 
-    // Category in use refused (AC-37)
     call_err(&svc, &c, "category.delete", json!({ "id": cid }), "CONFLICT").await;
 
     call_ok(&svc, &c, "timetable.activate", json!({ "id": tid })).await;
@@ -711,7 +707,6 @@ async fn contract_diary_and_backup() {
     call_ok(&svc, &c, "backup.inspect", ok.clone()).await;
     call_ok(&svc, &c, "backup.restore", ok.clone()).await;
 
-    // Erase C-34 (AC-47), after which the file belongs to another diary.
     call_err(
         &svc, &c, "diary.erase", json!({ "phrase": "xoa nhat ky", "new_pin": pin }), "VALIDATION",
     )

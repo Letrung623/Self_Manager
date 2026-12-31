@@ -1,9 +1,3 @@
-//! Self-update of the Windows app from this repository's GitHub Releases.
-//!
-//! An update is installed only if it is signed with the owner's update key, whose public half is
-//! built into the app, and the signature names the version offered. GitHub itself is not trusted.
-//! The installer runs with `/UPDATE`, which never uninstalls the old version or touches its data.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,7 +21,6 @@ struct Ready {
     installer: PathBuf,
 }
 
-/// Holding the lock is what keeps two checks, or a check and an install, apart.
 #[derive(Default)]
 pub struct Updates(Mutex<()>, std::sync::Mutex<Option<Ready>>);
 
@@ -37,7 +30,6 @@ impl Updates {
     }
 }
 
-/// A debug build must never put a real release over itself: it updates only from this computer.
 fn supported(app: &AppHandle) -> bool {
     let from_here = || {
         app.config().plugins.0.get("updater").and_then(|u| u["endpoints"][0].as_str())

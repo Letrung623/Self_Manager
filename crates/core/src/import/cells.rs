@@ -1,7 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::platform::{GrayImage, PdfPage};
 
-/// A table cell. Coordinates are pixels for pages and column/row indexes for spreadsheets.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cell {
     pub x0: f32,
@@ -73,7 +72,6 @@ fn find_walls(img: &GrayImage) -> Vec<bool> {
     };
 
     paint_runs(w, h, MIN_HORIZONTAL, &|y, x| y * w + x, &is_h, &|_, _, _, _| true);
-    // A vertical ruling ends on horizontal ones; a letter stroke does not.
     let touches = |walls: &[bool], x: usize, y: usize| {
         (y.saturating_sub(4)..=(y + 4).min(h - 1)).any(|yy| walls[yy * w + x])
     };
@@ -186,7 +184,6 @@ fn text_inside(page: &PdfPage, r: Rect) -> String {
                 text.push(' ');
             }
             text.push(c.ch);
-            // Accents above a letter must not look like a new line, hence the maximum.
             last_bottom = Some(match last_bottom {
                 Some(b) if c.y0 < b - 1.0 => b.max(c.y1),
                 _ => c.y1,

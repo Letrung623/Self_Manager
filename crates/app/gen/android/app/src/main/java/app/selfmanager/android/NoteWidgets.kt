@@ -96,7 +96,6 @@ internal object NoteStore {
   }
 }
 
-/** The colours come with the note (`notes/looks.rs`); only the pictures live here. */
 private class NoteLook(json: JSONObject) {
   val paper = Color.parseColor(json.getString("paper"))
   val ink = Color.parseColor(json.getString("ink"))

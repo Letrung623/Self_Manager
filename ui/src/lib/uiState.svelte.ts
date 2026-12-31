@@ -1,6 +1,5 @@
 export type ToastAction = { label: string; run: () => void };
 
-/** Only the phone layout shows the action. */
 export const toastState = $state<{ visible: boolean; message: string; action: ToastAction | null }>({
   visible: false,
   message: '',

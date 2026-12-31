@@ -16,8 +16,6 @@
   let shell = $state<Shell | null>(null);
   const floating = floatingNote(window.location.search);
 
-  // On a cold start of a release build on Android the first call can arrive
-  // before the core is ready, so a failure is retried before giving up.
   async function platform(): Promise<AppStateInfo['platform']> {
     for (let attempt = 1; ; attempt++) {
       try {
@@ -47,12 +45,10 @@
     try {
       shell = chooseShell(await platform(), override);
     } catch {
-      // The desktop shell reports the error itself.
       shell = override ? 'mobile' : 'desktop';
     }
     themeState.device = shell === 'mobile' ? 'phone' : 'laptop';
     await loadTheme();
-    // A theme can also arrive from the other device.
     void api.onEvent('data_changed', () => void loadTheme());
   });
 </script>

@@ -92,7 +92,6 @@ fn no_tool_reaches_a_forbidden_area() {
         }
         let schema = tool.input_schema();
         if let Effect::Dialog(_) = tool.effect {
-            // Backups, the error report and file import only open the app's dialog, with nothing to pass.
             assert!(tool.name.starts_with("ask_user_to_"), "{}", tool.name);
             assert_eq!(schema["properties"], json!({}), "{} takes arguments", tool.name);
             continue;
@@ -314,11 +313,9 @@ async fn dialog_tools_only_open_the_app_dialog() {
     let answer = call(&server, "ask_user_to_save_backup", json!({})).await;
     let result = ok(&answer);
     assert_eq!(result["opened"], true);
-    // Nothing but the fixed note comes back: no file, password or outcome.
     assert_eq!(result.as_object().unwrap().keys().collect::<Vec<_>>(), ["note", "opened"]);
     assert_eq!(*calls.1.lock().unwrap(), [("Claude".to_string(), Dialog::BackupExport)]);
 
-    // A second dialog right away would cover the first one.
     assert_eq!(failed_reason(&call(&server, "ask_user_to_restore_backup", json!({})).await), "dialog_busy");
     assert_eq!(calls.1.lock().unwrap().len(), 1);
 
@@ -332,7 +329,6 @@ async fn dialog_tools_only_open_the_app_dialog() {
     ok(&call(&server, "ask_user_to_save_error_report", json!({})).await);
     assert_eq!(calls.1.lock().unwrap()[0].1, Dialog::ErrorReport);
 
-    // Without a window there is nothing to open, and the next try is not held back.
     let server = Server::new(svc, Arc::new(super::NoUi), "9.9.9");
     assert_eq!(failed_reason(&call(&server, "ask_user_to_restore_backup", json!({})).await), "no_window");
     assert_eq!(failed_reason(&call(&server, "ask_user_to_restore_backup", json!({})).await), "no_window");

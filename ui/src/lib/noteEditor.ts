@@ -145,7 +145,6 @@ export const toggleCode: StateCommand = ({ state, dispatch }) => {
 const BARE_FENCE = /^\s*```\s*$/;
 const indentOf = (text: string) => /^\s*/.exec(text)![0];
 
-/** Quote lines from line `n` in one direction, up to the start or end of the note or a ``` line. */
 function quoteLines(state: EditorState, n: number, step: 1 | -1) {
   const found = [];
   for (n += step; n >= 1 && n <= state.doc.lines; n += step) {
@@ -156,18 +155,15 @@ function quoteLines(state: EditorState, n: number, step: 1 | -1) {
   return found;
 }
 
-/** Whether the line at the cursor is a second closing line, typed above the one the app had added. */
 function closesTwice(state: EditorState, line: Line, block: { from: number; to: number }, fencesBelow: number): boolean {
   if (line.number === state.doc.lines || !BARE_FENCE.test(state.doc.line(line.number + 1).text)) return false;
   if (BARE_FENCE.test(line.text)) return fencesBelow % 2 === 1;
   const first = state.doc.lineAt(block.from);
   if (!QUOTE_FENCE.test(line.text) || indentOf(line.text) !== indentOf(first.text)) return false;
-  // A quote line may also be code: the start or the end of a Python docstring.
   const code = state.sliceDoc(Math.min(first.to + 1, line.from), line.from);
   return code.trim() !== '' && (code.split(line.text.trim()).length - 1) % 2 === 0;
 }
 
-/** Enter on a ``` line (or ''' or """): opens a code block with its closing line, or leaves the block it closes. */
 export const openCodeBlock: StateCommand = ({ state, dispatch }) => {
   const { empty, head } = state.selection.main;
   const line = state.doc.lineAt(head);
@@ -247,7 +243,6 @@ class TaskBox extends WidgetType {
     return other.done === this.done;
   }
 
-  /** Keeps the box, so that its tick can be drawn. */
   updateDOM(box: HTMLElement) {
     (box as HTMLInputElement).checked = this.done;
     return true;

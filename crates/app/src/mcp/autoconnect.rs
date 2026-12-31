@@ -56,7 +56,6 @@ async fn remember_link(app: &AppHandle, target: AiApp) -> AppResult<()> {
 }
 
 pub async fn keep_connecting(app: AppHandle) {
-    // A dev build would point the real AI apps at its own bridge in `target`.
     if cfg!(debug_assertions) && crate::test_data_dir().is_none() {
         return;
     }
@@ -81,7 +80,6 @@ async fn connect_new(app: &AppHandle, failed: &mut Vec<AiApp>) -> AppResult<()> 
     for (target, result) in results {
         match result {
             Ok(changed) => {
-                // Put back after the AI app rewrote its own settings: nothing new to tell.
                 if !was_linked(app, target).await? {
                     remember_link(app, target).await?;
                     linked.push(target.label());

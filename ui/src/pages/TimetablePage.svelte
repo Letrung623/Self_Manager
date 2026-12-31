@@ -5,14 +5,17 @@
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import { confirmAiDialog, takeAiDialog } from '../lib/aiDialog.svelte';
   import { fadeOut } from '../lib/motion';
+  import { gridHours, placedEvents } from '../lib/week';
+  import TimeField from '../components/TimeField.svelte';
   import type {
     AiStatus,
     Category,
-    DayPart,
     SkippedRow,
     Timetable,
     TimetableEvent
   } from '../lib/types';
+
+  const CAT_COLORS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
   type SubScreen = 'import' | 'edit' | 'view';
 
@@ -34,12 +37,21 @@
 
   let weekStart = $state('');
   let todayStr = $state('');
-  let weekDayParts = $state<DayPart[]>([]);
   let weekEvents = $state<TimetableEvent[]>([]);
   let weekCategories = $state<Category[]>([]);
+  let litCategory = $state<string | null>(null);
 
-  let newCatName = $state('');
-  let newCatColor = $state(4);
+  const HOUR_PX = 48;
+  const placed = $derived(placedEvents(weekEvents));
+  const hours = $derived(gridHours(placed));
+  const hourLines = $derived(
+    Array.from({ length: hours.last - hours.first }, (_, i) => ({
+      label: `${String((hours.first + i) % 24).padStart(2, '0')}:00`,
+      top: i * HOUR_PX
+    }))
+  );
+  const usedCategories = $derived(weekCategories.filter((c) => weekEvents.some((e) => e.category_id === c.id)));
+  const lit = $derived(usedCategories.some((c) => c.id === litCategory) ? litCategory : null);
 
   let evDialogOpen = $state(false);
   let evEditId = $state<string | null>(null);
@@ -112,7 +124,6 @@
     activeTimetable = w.timetable;
     weekStart = w.week_start;
     todayStr = w.today;
-    weekDayParts = w.day_parts;
     weekEvents = w.events;
     weekCategories = w.categories;
   }
@@ -298,15 +309,16 @@
     }
   }
 
-  function openNewEvent() {
+  function openNewEvent(weekday: number) {
     if (!editTimetable) return;
     if (categories.length === 0) {
-      showToast('Hãy thêm ít nhất một đầu việc ở cột bên phải trước');
+      showToast('Hãy thêm một đầu việc trước');
+      openNewCategory();
       return;
     }
     evEditId = null;
     evCatId = categories[0].id;
-    evWeekday = 1;
+    evWeekday = weekday;
     evStart = '07:00';
     evEnd = '09:30';
     evNote = '';
@@ -358,38 +370,33 @@
     }
   }
 
-  function confirmDeleteEvent(ev: TimetableEvent) {
-    if (!editTimetable) return;
+  function deleteEventDialog() {
+    const ev = editEvents.find((e) => e.id === evEditId);
+    if (!editTimetable || !ev) return;
     const cat = categories.find((c) => c.id === ev.category_id);
     askConfirm({
       title: 'Xóa sự kiện',
       body: `Xóa sự kiện “${cat?.name ?? 'Sự kiện'}” (${weekdayLabel(ev.weekday)} ${ev.start ?? ''}–${ev.end ?? ''})?`,
       onConfirm: async () => {
         await api.eventDelete(ev.id);
+        evDialogOpen = false;
         showToast('Đã xóa sự kiện');
         await loadEditTimetable(editTimetable!.id);
       }
     });
   }
 
-  async function addCategory() {
-    const trimmed = newCatName.trim();
-    if (!trimmed) return;
-    newCatName = '';
-    try {
-      await api.categorySave({ name: trimmed, color: newCatColor });
-    } catch (e) {
-      newCatName ||= trimmed;
-      showToast(errorMessage(e));
-      return;
-    }
-    try {
-      if (editTimetable) await loadEditTimetable(editTimetable.id);
-      else categories = (await api.categoryList()).categories;
-      showToast('Đã thêm đầu việc');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+  function freshColor(): number {
+    const uses = CAT_COLORS.map((color) => categories.filter((c) => c.color === color).length);
+    return CAT_COLORS[uses.indexOf(Math.min(...uses))];
+  }
+
+  function openNewCategory() {
+    catEdit = null;
+    catEditName = '';
+    catEditColor = freshColor();
+    catError = '';
+    catDialogOpen = true;
   }
 
   function openEditCategory(cat: Category) {
@@ -401,13 +408,13 @@
   }
 
   async function saveCategoryDialog() {
-    if (!catEdit) return;
     try {
       await api.categorySave({
-        id: catEdit.id,
+        ...(catEdit ? { id: catEdit.id } : {}),
         name: catEditName,
         color: catEditColor
       });
+      if (!catEdit) showToast('Đã thêm đầu việc');
       catDialogOpen = false;
       if (editTimetable) await loadEditTimetable(editTimetable.id);
       else categories = (await api.categoryList()).categories;
@@ -482,74 +489,6 @@
     });
   }
 
-  function parseMin(hhmm: string): number {
-    const [h, m] = hhmm.split(':').map(Number);
-    const total = h * 60 + m;
-    return total < 7 * 60 ? total + 1440 : total;
-  }
-
-  function dayPartLabel(key: DayPart['key']): string {
-    switch (key) {
-      case 'morning':
-        return 'Sáng';
-      case 'afternoon':
-        return 'Chiều';
-      case 'evening':
-        return 'Tối';
-      case 'night':
-        return 'Khuya';
-    }
-  }
-
-  function dayPartClass(key: DayPart['key']): string {
-    switch (key) {
-      case 'morning':
-        return 'buoi-sang';
-      case 'afternoon':
-        return 'buoi-chieu';
-      case 'evening':
-        return 'buoi-toi';
-      case 'night':
-        return 'buoi-khuya';
-    }
-  }
-
-  function pxPerMin(key: DayPart['key']): number {
-    return key === 'night' ? 0.72 : 1.15;
-  }
-
-  function hourTicks(dp: DayPart): { label: string; top: number; isFirst: boolean }[] {
-    const ps = parseMin(dp.start);
-    const pe = parseMin(dp.end);
-    const scale = pxPerMin(dp.key);
-    const ticks: { label: string; top: number; isFirst: boolean }[] = [
-      { label: dp.start, top: 3, isFirst: true }
-    ];
-    let h = Math.floor(ps / 60) + 1;
-    while (h * 60 < pe) {
-      const m = h * 60;
-      const dispH = ((h % 24) + 24) % 24;
-      ticks.push({
-        label: `${String(dispH).padStart(2, '0')}:00`,
-        top: Math.round((m - ps) * scale),
-        isFirst: false
-      });
-      h += 1;
-    }
-    return ticks;
-  }
-
-  function eventsInPartAndDay(dp: DayPart, wd: number): TimetableEvent[] {
-    const ps = parseMin(dp.start);
-    const pe = parseMin(dp.end);
-    return weekEvents.filter((ev) => {
-      if (ev.weekday !== wd || !ev.start || !ev.end) return false;
-      const es = parseMin(ev.start);
-      const ee = parseMin(ev.end);
-      return es >= ps && ee <= pe;
-    });
-  }
-
   function weekDates(): { wd: number; label: string; dateStr: string; isToday: boolean }[] {
     if (!weekStart) {
       return WEEKDAY_NAMES.map((name, idx) => ({
@@ -590,8 +529,6 @@
     switch (issue) {
       case 'incomplete':
         return 'Thiếu thông tin';
-      case 'outside_day_part':
-        return 'Ngoài khung buổi';
       case 'overlap':
         return 'Trùng giờ';
       case 'too_short':
@@ -601,6 +538,36 @@
     }
   }
 </script>
+
+{#snippet dayCard(weekday: number | null, name: string)}
+  <section class="the the-ngay" data-id="the-ngay-{weekday ?? 'chua-ro'}">
+    <div class="the-ngay-dau">
+      <h2>{name}</h2>
+      {#if weekday !== null}
+        <button class="nut-icon" aria-label="Thêm sự kiện vào {name}" data-id="them-ngay-{weekday}" onclick={() => openNewEvent(weekday)}>＋</button>
+      {/if}
+    </div>
+    {#each editEvents.filter((e) => e.weekday === weekday) as ev (ev.id)}
+      {@const cat = categories.find((c) => c.id === ev.category_id)}
+      {@const extra = ev.source === 'roadmap' ? 'tự xếp' : ev.note}
+      <button class="dong-su-kien" class:can-xem={ev.needs_review || ev.issues.length > 0} data-id={ev.id} onclick={() => openEditEvent(ev)}>
+        <span class="vach {cat ? `dm-${cat.color}` : ''}"></span>
+        <span class="noi-dung">
+          <b>{#if ev.source === 'roadmap'}🧭 {/if}{cat?.name ?? 'Chưa chọn đầu việc'}</b>
+          <span class="nho">{ev.start ?? '—'}–{ev.end ?? '—'}{extra ? ` · ${extra}` : ''}</span>
+          {#if ev.needs_review || ev.issues.length > 0}
+            <span class="hang" style="gap:4px">
+              {#if ev.needs_review}<span class="chip chip-vang">kiểm tra lại giờ</span>{/if}
+              {#each ev.issues as iss}<span class="chip chip-do">{issueLabel(iss)}</span>{/each}
+            </span>
+          {/if}
+        </span>
+      </button>
+    {:else}
+      <p class="nho ngay-trong">Trống</p>
+    {/each}
+  </section>
+{/snippet}
 
 {#if screen === 'import'}
   <section data-page data-id="trang-tkb-nhap" data-menu="trang-tkb-xem" data-feature="thoi-khoa-bieu">
@@ -698,7 +665,7 @@
       <div class="tieu-de-trang">
         <div>
           <h1>Rà soát & chỉnh sửa · {editTimetable?.name ?? ''}</h1>
-          <p class="mo-ta">Kiểm tra lại chỗ app đọc sai, thêm hoặc sửa sự kiện. Giờ ghi dạng 24h.</p>
+          <p class="mo-ta">Bấm vào một việc để sửa hoặc xóa. Bấm ＋ để thêm vào ngày đó.</p>
         </div>
         <div class="hang">
           <button class="nut-phu" data-id="nut-nhap-lai-lich" onclick={openSavedTimetables}>⟲ Nhập lại lịch</button>
@@ -722,85 +689,23 @@
         </div>
       {/if}
 
-      <div class="sua-bo-cuc">
-        <section class="the" data-id="bang-su-kien" data-feature="thoi-khoa-bieu">
-          <div class="the-tieu-de">
-            <h2>Sự kiện trong tuần <span class="chip">{editEvents.length}</span></h2>
-            <button class="nut" data-id="nut-them-su-kien" onclick={openNewEvent}>+ Thêm sự kiện</button>
-          </div>
-          <div class="bang-cuon">
-            <table class="bang">
-              <thead>
-                <tr><th>Thứ</th><th>Bắt đầu</th><th>Kết thúc</th><th>Đầu việc</th><th>Ghi chú</th><th></th></tr>
-              </thead>
-              <tbody>
-                {#each editEvents as ev (ev.id)}
-                  {@const cat = categories.find((c) => c.id === ev.category_id)}
-                  <tr
-                    data-id={ev.id}
-                    style={ev.needs_review || ev.issues.length > 0 ? 'background:var(--vang-nhat)' : ''}
-                  >
-                    <td><b>{weekdayLabel(ev.weekday)}</b></td>
-                    <td>{ev.start ?? '—'}</td>
-                    <td>{ev.end ?? '—'}</td>
-                    <td>
-                      <span class="hang" style="gap:8px">
-                        <span class="cham dm-{cat?.color ?? 1}"></span>
-                        {#if ev.source === 'roadmap'}🧭 {/if}{cat?.name ?? 'Chưa chọn'}
-                      </span>
-                      {#if ev.needs_review}
-                        <span class="chip chip-vang" style="margin-top:4px">kiểm tra lại giờ</span>
-                      {/if}
-                      {#each ev.issues as iss}
-                        <span class="chip chip-do" style="margin-top:4px;margin-left:4px">{issueLabel(iss)}</span>
-                      {/each}
-                    </td>
-                    <td class="nho">{ev.source === 'roadmap' ? 'tự xếp từ Lộ trình' : (ev.note ?? '')}</td>
-                    <td style="text-align:right;white-space:nowrap">
-                      <button class="nut-icon" onclick={() => openEditEvent(ev)}>✎</button>
-                      <button class="nut-icon" onclick={() => confirmDeleteEvent(ev)}>🗑</button>
-                    </td>
-                  </tr>
-                {/each}
-                {#if editEvents.length === 0}
-                  <tr><td colspan="6" class="nho o-rong">Chưa có sự kiện nào. Bấm “+ Thêm sự kiện” để thêm.</td></tr>
-                {/if}
-              </tbody>
-            </table>
-          </div>
-        </section>
+      <div class="hang-dau-viec" role="group" aria-label="Đầu việc" data-id="danh-muc-dau-viec" data-feature="thoi-khoa-bieu">
+        <b>Đầu việc</b>
+        {#each categories as cat (cat.id)}
+          <button class="the-dau-viec" title="Sửa “{cat.name}”" data-id={cat.id} onclick={() => openEditCategory(cat)}>
+            <span class="cham dm-{cat.color}"></span><span class="ten">{cat.name}</span>
+          </button>
+        {/each}
+        <button class="the-dau-viec them" data-id="nut-them-dau-viec" onclick={openNewCategory}>＋ Đầu việc mới</button>
+      </div>
 
-        <aside class="the" data-id="danh-muc-dau-viec" data-feature="thoi-khoa-bieu">
-          <div class="the-tieu-de"><h2>Danh mục đầu việc</h2></div>
-          <div class="nhom-o" style="gap:8px;margin-bottom:12px">
-            <input
-              class="o-dien"
-              placeholder="Tên đầu việc mới, ví dụ: Học Rust"
-              data-id="o-ten-dau-viec"
-              bind:value={newCatName}
-              onkeydown={(e) => { if (e.key === 'Enter') addCategory(); }}
-            />
-            <div class="mau-chon" data-id="dv-moi-mau">
-              {#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as c}
-                <button
-                  class="dm-{c}"
-                  class:dang-chon={newCatColor === c}
-                  onclick={() => (newCatColor = c)}
-                  aria-label="Màu {c}"
-                ></button>
-              {/each}
-            </div>
-            <button class="nut-phu" data-id="nut-them-dau-viec" onclick={addCategory}>+ Thêm đầu việc</button>
-          </div>
-
-          {#each categories as cat (cat.id)}
-            <div class="dong-danh-muc" data-id={cat.id}>
-              <span class="cham dm-{cat.color}" style="width:16px;height:16px;border-radius:calc(5px * var(--ti-bo))"></span>
-              <span class="ten">{cat.name}</span>
-              <button class="nut-icon" onclick={() => openEditCategory(cat)}>✎</button>
-            </div>
-          {/each}
-        </aside>
+      <div class="cac-ngay" data-id="bang-su-kien" data-feature="thoi-khoa-bieu">
+        {#if editEvents.some((e) => e.weekday === null)}
+          {@render dayCard(null, 'Chưa rõ thứ')}
+        {/if}
+        {#each WEEKDAY_NAMES as name, i}
+          {@render dayCard(i + 1, name)}
+        {/each}
       </div>
     </div>
   </section>
@@ -826,21 +731,23 @@
         >✎ Chỉnh sửa thời khóa biểu</button>
       </div>
 
-      <div class="chu-giai" data-id="chu-giai-lich">
-        {#each weekDayParts as dp (dp.key)}
-          <span>
-            <span class="cham" style="background:var(--buoi-{dp.key === 'morning' ? 'sang' : dp.key === 'afternoon' ? 'chieu' : dp.key === 'evening' ? 'toi' : 'khuya'});border:1px solid var(--vien-dam)"></span>
-            {dayPartLabel(dp.key)} {dp.start}–{dp.end}{!dp.has_events ? ' (trống)' : ''}
-          </span>
-        {/each}
-        <span>🧭 viền đứt = app tự xếp từ Lộ trình</span>
-      </div>
+      {#if usedCategories.length > 0}
+        <div class="loc-dau-viec" role="group" aria-label="Làm nổi bật một đầu việc" data-id="loc-dau-viec">
+          {#each usedCategories as cat (cat.id)}
+            <button
+              aria-pressed={lit === cat.id}
+              title={cat.name}
+              data-id="loc-{cat.id}"
+              onclick={() => (litCategory = lit === cat.id ? null : cat.id)}
+            ><span class="cham dm-{cat.color}"></span><span class="ten">{cat.name}</span></button>
+          {/each}
+        </div>
+      {/if}
 
       <div class="lich" data-id="luoi-lich-tuan" data-feature="thoi-khoa-bieu">
         <div class="lich-cuon">
           <div class="lich-trong">
             <div class="lich-dau">
-              <div>Buổi</div>
               <div>Giờ</div>
               {#each weekDates() as col}
                 <div class:hom-nay={col.isToday}>
@@ -853,57 +760,33 @@
               {/each}
             </div>
 
-            {#each weekDayParts as dp (dp.key)}
-              {@const scale = pxPerMin(dp.key)}
-              {@const ps = parseMin(dp.start)}
-              {@const pe = parseMin(dp.end)}
-              {@const heightPx = Math.round((pe - ps) * scale)}
-              {@const ticks = hourTicks(dp)}
-              <div
-                class="lich-buoi {dayPartClass(dp.key)}"
-                class:buoi-thu-gon={!dp.has_events}
-                data-id="buoi-{dp.key}"
-              >
-                <div class="ten-buoi">
-                  {dayPartLabel(dp.key)}<small>{dp.start}–{dp.end}</small>
-                </div>
-                {#if dp.has_events}
-                  <div class="truc-gio" style="height:{heightPx}px">
-                    {#each ticks as t}
-                      <span class:dau={t.isFirst} style="top:{t.top}px">{t.label}</span>
-                    {/each}
-                  </div>
-                  {#each weekDates() as col}
-                    <div class="cot-ngay" class:hom-nay={col.isToday} style="height:{heightPx}px">
-                      {#each ticks.filter((t) => !t.isFirst) as t}
-                        <div class="ke" style="top:{t.top}px"></div>
-                      {/each}
-                      {#each eventsInPartAndDay(dp, col.wd) as ev (ev.id)}
-                        {@const cat = weekCategories.find((c) => c.id === ev.category_id)}
-                        {@const es = parseMin(ev.start!)}
-                        {@const ee = parseMin(ev.end!)}
-                        {@const topPx = Math.round((es - ps) * scale)}
-                        {@const blockH = Math.max(22, Math.round((ee - es) * scale) - 2)}
-                        <div
-                          class="khoi-lich dm-{cat?.color ?? 1}"
-                          class:lo-trinh={ev.source === 'roadmap'}
-                          style="top:{topPx}px;height:{blockH}px"
-                          data-id={ev.id}
-                        >
-                          <b>{#if ev.source === 'roadmap'}🧭 {/if}{cat?.name ?? 'Sự kiện'}</b>
-                          {ev.start}–{ev.end}{ev.source === 'roadmap' ? ' · tự xếp' : ev.note ? ` · ${ev.note}` : ''}
-                        </div>
-                      {/each}
+            <div class="lich-than" class:dang-loc={lit !== null} style="height:{(hours.last - hours.first) * HOUR_PX}px">
+              <div class="truc-gio">
+                {#each hourLines as line, i}
+                  <span class:dau={i === 0} style="top:{i === 0 ? 3 : line.top}px">{line.label}</span>
+                {/each}
+              </div>
+              {#each weekDates() as col}
+                <div class="cot-ngay" class:hom-nay={col.isToday} data-id="cot-{col.wd}">
+                  {#each hourLines.slice(1) as line}
+                    <div class="ke" style="top:{line.top}px"></div>
+                  {/each}
+                  {#each placed.filter((e) => e.weekday === col.wd) as { event: ev, from, to } (ev.id)}
+                    {@const cat = weekCategories.find((c) => c.id === ev.category_id)}
+                    <div
+                      class="khoi-lich dm-{cat?.color ?? 1}"
+                      class:lo-trinh={ev.source === 'roadmap'}
+                      class:noi={lit !== null && ev.category_id === lit}
+                      style="top:{((from - hours.first * 60) * HOUR_PX) / 60}px;height:{Math.max(22, ((to - from) * HOUR_PX) / 60 - 2)}px"
+                      data-id={ev.id}
+                    >
+                      <b>{#if ev.source === 'roadmap'}🧭 {/if}{cat?.name ?? 'Sự kiện'}</b>
+                      {ev.start}–{ev.end}{ev.source === 'roadmap' ? ' · tự xếp' : ev.note ? ` · ${ev.note}` : ''}
                     </div>
                   {/each}
-                {:else}
-                  <div class="truc-gio"></div>
-                  {#each weekDates() as col}
-                    <div class="cot-ngay" class:hom-nay={col.isToday}></div>
-                  {/each}
-                {/if}
-              </div>
-            {/each}
+                </div>
+              {/each}
+            </div>
           </div>
         </div>
       </div>
@@ -937,7 +820,7 @@
   <div class="o-bat-len" out:fadeOut data-id="o-su-kien">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-su-kien-tieu-de">
       <div class="o-bat-len-dau">
-        <h2 id="o-su-kien-tieu-de">Sự kiện</h2>
+        <h2 id="o-su-kien-tieu-de">{evEditId ? 'Sửa sự kiện' : 'Thêm sự kiện'}</h2>
         <button class="nut-icon" data-id="o-su-kien-dong" onclick={() => (evDialogOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">
@@ -959,14 +842,17 @@
         </div>
         <div class="luoi luoi-2">
           <div class="nhom-o">
-            <label class="nhan-o" for="sk-o-bat-dau">Bắt đầu (24h)</label>
-            <input id="sk-o-bat-dau" type="time" class="o-dien" data-id="sk-o-bat-dau" bind:value={evStart} />
+            <span class="nhan-o">Bắt đầu</span>
+            <TimeField id="sk-o-bat-dau" label="Bắt đầu" bind:value={evStart} />
           </div>
           <div class="nhom-o">
-            <label class="nhan-o" for="sk-o-ket-thuc">Kết thúc (24h)</label>
-            <input id="sk-o-ket-thuc" type="time" class="o-dien" data-id="sk-o-ket-thuc" bind:value={evEnd} />
+            <span class="nhan-o">Kết thúc</span>
+            <TimeField id="sk-o-ket-thuc" label="Kết thúc" bind:value={evEnd} />
           </div>
         </div>
+        {#if evEnd < evStart}
+          <p class="nho" data-id="sk-o-qua-dem">Xong lúc {evEnd} ngày hôm sau.</p>
+        {/if}
         <div class="nhom-o">
           <label class="nhan-o" for="sk-o-ghi-chu">Ghi chú (phòng, link…)</label>
           <input id="sk-o-ghi-chu" class="o-dien" data-id="sk-o-ghi-chu" bind:value={evNote} />
@@ -976,6 +862,9 @@
         {/if}
       </div>
       <div class="o-bat-len-cuoi">
+        {#if evEditId}
+          <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="sk-o-xoa" onclick={deleteEventDialog}>Xóa</button>
+        {/if}
         <button class="nut-phu" data-id="sk-o-huy" onclick={() => (evDialogOpen = false)}>Hủy</button>
         <button class="nut" data-id="sk-o-luu" onclick={saveEvent}>Lưu sự kiện</button>
       </div>
@@ -983,22 +872,30 @@
   </div>
 {/if}
 
-{#if catDialogOpen && catEdit}
+{#if catDialogOpen}
   <div class="o-bat-len" out:fadeOut data-id="o-danh-muc">
     <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-danh-muc-tieu-de">
       <div class="o-bat-len-dau">
-        <h2 id="o-danh-muc-tieu-de">Sửa đầu việc</h2>
+        <h2 id="o-danh-muc-tieu-de">{catEdit ? 'Sửa đầu việc' : 'Đầu việc mới'}</h2>
         <button class="nut-icon" data-id="o-danh-muc-dong" onclick={() => (catDialogOpen = false)}>✕</button>
       </div>
       <div class="o-bat-len-noi">
         <div class="nhom-o">
           <label class="nhan-o" for="dm-o-ten">Tên đầu việc</label>
-          <input id="dm-o-ten" class="o-dien" data-id="dm-o-ten" bind:value={catEditName} />
+          <input
+            id="dm-o-ten"
+            class="o-dien"
+            placeholder="Ví dụ: Học Rust"
+            data-id="dm-o-ten"
+            bind:value={catEditName}
+            onkeydown={(e) => e.key === 'Enter' && saveCategoryDialog()}
+            {@attach (el) => { if (!catEdit) el.focus(); }}
+          />
         </div>
         <div class="nhom-o">
           <span class="nhan-o">Màu</span>
           <div class="mau-chon" data-id="dm-o-mau">
-            {#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as c}
+            {#each CAT_COLORS as c}
               <button
                 class="dm-{c}"
                 class:dang-chon={catEditColor === c}
@@ -1013,7 +910,9 @@
         {/if}
       </div>
       <div class="o-bat-len-cuoi">
-        <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="dm-o-xoa" onclick={deleteCategoryDialog}>Xóa</button>
+        {#if catEdit}
+          <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="dm-o-xoa" onclick={deleteCategoryDialog}>Xóa</button>
+        {/if}
         <button class="nut" data-id="dm-o-luu" onclick={saveCategoryDialog}>Lưu</button>
       </div>
     </div>

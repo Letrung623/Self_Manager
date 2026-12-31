@@ -85,10 +85,10 @@ và nền `widget_bg` = `#FFFBF2`, chữ `widget_ink` = `#1C2B2D` trong
 
 | Token | Hex | Buổi | Dùng cho |
 |---|---|---|---|
-| `--buoi-sang` | `#FFF5D1` | Sáng | Nhãn buổi trên lưới TKB, nền nhóm buổi trên lịch điện thoại, chú giải |
+| `--buoi-sang` | `#FFF5D1` | Sáng | Nền nhóm buổi trên lịch điện thoại |
 | `--buoi-chieu` | `#E3F6EF` | Chiều | như trên |
 | `--buoi-toi` | `#ECEAFF` | Tối | như trên |
-| `--buoi-khuya` | `#E4E8F3` | Khuya | như trên |
+| `--buoi-khuya` | `#E4E8F3` | Khuya | chưa dùng |
 
 ## 8. Bảng màu đầu việc (`--dm-1` … `--dm-9`)
 
