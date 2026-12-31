@@ -15,7 +15,7 @@ driven without a phone.
 - `ph-task` opens `Chi tiết việc` from a row (`mo-viec-<id>`), moves it with `⋯` (`nut-chuyen-<id>`), and restores a done one (`nut-da-xong`, `nut-hoan-<id>`).
 - `ph-hold` holds a task in the matrix for 0.4 s (it gets `.nhac-len`), then drags it like a chip. The left or right side of the board opens the next board; near the top or bottom the page scrolls. Let go outside the board, the task goes back.
 - `ph-keep` offers `Hủy` (`[data-id=nut-thong-bao]`) for 5 s in the toast that says a task went to Deadline because it is due within 3 days. It keeps the task in the board the user chose. It appears after a drop, the move sheet and `Chi tiết việc`, not when a date just comes near.
-- `ph-order` holds a row (`viec-<id>`) and drags it to reorder a board; the other rows slide aside and the gap is the task's own dashed row (`.viec.dang-keo`); `ph-delete` uses `s-xoa` in the move sheet or `nut-xoa-<id>` in the done list.
+- `ph-order` holds a row (`viec-<id>`) and drags it to reorder a board; the other rows slide aside and the gap is the task's own dashed row (`.viec.dang-keo`); `ph-delete` uses `s-xoa` in the move sheet, `ct-xoa` in `Chi tiết việc` or `nut-xoa-<id>` in the done list, each after a confirm.
 - `ph-swipe-tabs` swipes outside the board to change tab (the mouse works); `ph-pull` pulls a sheet down to close it and needs real touches: CDP `Input.dispatchTouchEvent`, not the mouse.
 - `ph-tabs` switches to Lịch, Ghi chú, Thêm and Pomodoro; `chip-dem-pomo` in the header opens Pomodoro, and `nut-ve-them` leaves a page opened from Thêm.
 - `ph-diary-auto` unlocks the diary on the sixth PIN digit, with no `Mở khóa` press.
@@ -44,9 +44,9 @@ Preconditions:
   Result: toast `Đã thêm vào chờ xếp` and a chip `[data-id=cho-xep-<task id>]` in `[data-id=ds-cho-xep]`.
 - **Move.** Read the id of the chip whose text is the new title with `eval` (an instance used for other features may hold more chips), click it.
   Result: `[data-id=sheet-chuyen-o]` opens with `Xếp vào ô nào?`; `[data-id=s-gio]` is `21:00`.
-  Click `[data-id=s-o-quan-trong]`, fill `[data-id=s-ngay]` with `2027-01-15`, click `[data-id=s-luu]`.
-  Result: under `[data-id=tab-o-quan-trong]` the row reads `Nộp báo cáo điện thoại ⏰ 15/01 21:00`.
-  `verify.ps1 db "select title, quadrant, due_at from task where title like 'Nộp%'"` returns `important`, `1800021600000`.
+  Click `[data-id=s-o-quan-trong]`, fill `[data-id=s-ngay]` with `2027-12-15`, click `[data-id=s-luu]`.
+  Result: under `[data-id=tab-o-quan-trong]` the row reads `Nộp báo cáo điện thoại ⏰ 15/12 21:00`.
+  `verify.ps1 db "select title, quadrant, due_at from task where title like 'Nộp%'"` returns `important`, `1828879200000`.
 - **Swipe.** With the mouse: `mouse.down` near the right edge of `[data-id=khu-ma-tran]`, move 250 px left in steps, `mouse.up` (in `playwright-cli run-code`). On a phone: `adb shell input swipe <x1> <y> <x2> <y> 250` in screen pixels (CSS px × `devicePixelRatio`).
   Read the area's box again before each swipe: its height changes with the board.
   Result: the selected `[data-id^=tab-o-]` moves one board to the right; a right swipe moves it back. No task opens.

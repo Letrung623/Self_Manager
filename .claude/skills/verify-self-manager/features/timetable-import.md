@@ -10,6 +10,7 @@ the week. File import reads the file on the machine with no network.
 - `tkb-review` lists the imported events, marking unsure times `kiểm tra lại giờ`.
 - `tkb-activate` saves with `Xong → Xem lịch` and shows the week grid.
 - `tkb-manual` adds events by hand (`Tự nhập tay →`, `[data-id=them-ngay-1]` … `them-ngay-7`) at any hour, also past midnight: an end before the start means the next day (`[data-id=sk-o-qua-dem]` says so).
+- `tkb-reopen` opens an earlier timetable from `Các lịch đã tạo` with `Mở lại`.
 - `tkb-highlight` picks a subject in `[data-id=loc-dau-viec]` under the week and dims the others; the same button again clears it.
 
 ## How to get to it (user POV)
@@ -41,7 +42,9 @@ Preconditions:
   `verify.ps1 db "select json_extract(s.value,'$') = t.id as active from setting s join timetable t on t.deleted_at is null where s.id='active_timetable_id'"` returns `active: 1`.
 - **By hand.** From the week view click `[data-id=nut-chinh-sua-tkb]`, `[data-id=nut-nhap-lai-lich]`, `role=button[name="+ Tạo lịch mới"]`, then `[data-id=nut-tu-nhap-tay]`. The edit screen opens with `Trống` on all seven day cards.
   Click `[data-id=them-ngay-1]`; the dialog `Thêm sự kiện` is prefilled with the first category, Thứ 2, 07:00–09:30. Click `[data-id=sk-o-luu]`, then `[data-id=nut-xong-xem-lich]`.
-  Result: `[data-id=luoi-lich-tuan]` shows `07:00–09:30`; clicking the subject in `[data-id=loc-dau-viec]` leaves only its blocks at full opacity. Hours are two selects per field (`sk-o-bat-dau-gio`, `sk-o-bat-dau-phut`, `sk-o-ket-thuc-…`), use `select`, not `fill`. On a fresh instance with no category, `them-ngay-1` opens the subject dialog instead: fill `[data-id=dm-o-ten]`, click `[data-id=dm-o-luu]`, then `them-ngay-1` again.
+  Result: `[data-id=luoi-lich-tuan]` shows `07:00–09:30`; clicking the subject in `[data-id=loc-dau-viec]` leaves only its blocks at full opacity. Hours are two selects per field (`sk-o-bat-dau-gio`, `sk-o-bat-dau-phut`, `sk-o-ket-thuc-…`), use `select`, not `fill`. An event lasts at least 15 minutes. On a fresh instance with no category, `them-ngay-1` opens the subject dialog instead: fill `[data-id=dm-o-ten]`, click `[data-id=dm-o-luu]`, then `them-ngay-1` again.
+- **Reopen.** With the imported and the hand-made timetable stored, click `[data-id=nut-chinh-sua-tkb]`, `[data-id=nut-nhap-lai-lich]`, then `Mở lại` on the one that is not `Đang dùng`.
+  Result: `[data-id=bang-su-kien]` shows the events of the timetable that was clicked, and `active_timetable_id` is its id. Compare the events: timetables made on one day share a name. Try each of them, since the wrong one may show on some tries only.
 - **Proof.** Snapshot `[data-id=bang-su-kien]` and `[data-id=luoi-lich-tuan]` into `target/verify-evidence/timetable-import/` and save both query results.
 
 ## Gotchas

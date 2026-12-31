@@ -8,7 +8,7 @@ Markdown notes with live formatting, autosave, sync and a kept copy when two dev
 - `note-code` writes a code block.
 - `note-fold` folds what is under a heading.
 - `note-tick` ticks a box in the text.
-- `note-undo` takes changes to the open note back and forth, with buttons or keys.
+- `note-undo` takes changes to the open note, its title included, back and forth, with buttons or keys.
 - `note-sync` shows an edit on a paired device, also in a note that is open there.
 - `note-both-kept` keeps both texts when two devices edited while apart.
 - `note-image` adds a picture by picking or pasting, copies it out and saves it to a file.
@@ -29,7 +29,7 @@ Markdown notes with live formatting, autosave, sync and a kept copy when two dev
   Result: within a second `[data-id=gc-trang-thai]` reads `Đã lưu`, and `verify.ps1 db "select title, body from note"` returns the plain Markdown with a second `- [ ]` that Enter added.
 - **Toolbar.** On a new line `type 'mai'`, click `[data-id=gc-dam]`, then `[data-id=gc-tieu-de]`. Result: the line is stored as `# **mai**`. `gc-o-tick` and `gc-gach-dong` make a box and a list item.
 - **Tick.** Click `.nd-o >> nth=1`. Result: `body` has `- [x] trứng`.
-- **Undo.** After the tick, click `[data-id=gc-hoan-tac]`, or `press Control+z`. Result: `body` has `- [ ] trứng` again within a second; `[data-id=gc-lam-lai]`, `Control+y` and `Control+Shift+z` bring the tick back. Open another note: both buttons have `aria-disabled=true` and the keys change nothing.
+- **Undo.** After the tick, click `[data-id=gc-hoan-tac]`, or `press Control+z`. Result: `body` has `- [ ] trứng` again within a second; `[data-id=gc-lam-lai]`, `Control+y` and `Control+Shift+z` bring the tick back. Click `[data-id=gc-ten]`, `press End`, wait a second, `type ' hai'`, `press Control+z`: the old title is back. Open another note: both buttons have `aria-disabled=true` and the keys change nothing.
 - **Code.** On an empty line `type "'''"`, `press Enter`, `type 'print("Hello work")'`. Result: `body` has the line between two ```` ``` ```` lines. `[data-id=gc-ma]` does the same and takes the block apart again.
 - **Fold.** Click `[data-id=gc-gap] >> nth=0`. Result: its label turns from `Thu gọn mục` to `Mở rộng mục`, the text below leaves the tree and `body` is unchanged.
 - **Sync.** Pair a second device ([device-pairing.md](./device-pairing.md)), open the note on both and type on one. Result: the other editor shows it within a few seconds.
