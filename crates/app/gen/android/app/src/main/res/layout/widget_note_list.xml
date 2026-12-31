@@ -29,7 +29,7 @@
             android:maxLines="1"
             android:text="Ghi chú"
             android:textColor="@color/widget_ink"
-            android:textSize="14sp"
+            android:textSize="@dimen/widget_note_title_text"
             android:textStyle="bold" />
 
         <TextView
@@ -59,5 +59,5 @@
         android:layout_weight="1"
         android:gravity="center"
         android:textColor="@color/widget_muted"
-        android:textSize="13sp" />
+        android:textSize="@dimen/widget_note_text" />
 </LinearLayout>

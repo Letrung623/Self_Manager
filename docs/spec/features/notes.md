@@ -64,6 +64,9 @@ Màu hiện ở thẻ trong danh sách, trang soạn, cả cửa sổ nổi (g�
 Widget một trang có nền, viền, màu chữ và hình của chủ đề; hình đứng yên ở góc hoặc nền widget, không cuộn theo chữ. Ô tick, link và khối code
 trong widget không có màu riêng như trong app, vì widget chỉ có các dòng chữ. Widget danh sách có chấm tròn màu trước tên.
 
+Chữ widget: tiêu đề 20sp, nội dung 18sp, dòng trích trong danh sách 16sp (`res/values/dimens.xml`), phóng theo cỡ chữ của điện thoại.
+Dòng dài tự xuống dòng; tiêu đề, tên và dòng trích tối đa 2 dòng.
+
 ### Đưa ghi chú ra màn hình chính
 
 ⚙ (`[data-id=gc-cai-dat]`) trong trang soạn → "Thêm trang này vào màn hình chính" (`[data-id=gc-them-man-hinh]`). Trang trống
