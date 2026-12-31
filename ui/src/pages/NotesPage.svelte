@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { flip } from 'svelte/animate';
-  import { api, errorMessage, isAppError } from '../lib/api';
+  import { api, errorMessage, isAppError, onEvents } from '../lib/api';
+  import { askDiscard } from '../lib/dismiss';
   import { formatSyncedAt } from '../lib/format';
   import NoteColors from '../components/NoteColors.svelte';
   import {
@@ -17,7 +18,7 @@
   import { noteStyle } from '../lib/noteLooks';
   import { fadeOut, rowIn, rowMs, rowOut } from '../lib/motion';
   import { dragsWindow, setWindowTitle, type FloatingNote } from '../lib/noteWindow';
-  import { askConfirm, showToast } from '../lib/uiState.svelte';
+  import { askConfirm, orToast, showToast } from '../lib/uiState.svelte';
   import type { Note, NoteFolderStatus, NoteItem } from '../lib/types';
 
   let { floating = null }: { floating?: FloatingNote | null } = $props();
@@ -63,12 +64,10 @@
 
   async function loadList() {
     if (floating) return;
-    try {
+    await orToast(async () => {
       notes = (await api.noteList()).notes;
       loaded = true;
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   function edited() {
@@ -157,7 +156,8 @@
 
   async function putAway() {
     show(null);
-    if (floating) await api.noteUnpin(floating.id).catch((e) => showToast(errorMessage(e)));
+    const id = floating?.id;
+    if (id) await orToast(() => api.noteUnpin(id));
   }
 
   async function leaveThen(next: () => void | Promise<void>) {
@@ -165,14 +165,9 @@
       await next();
       return;
     }
-    askConfirm({
-      title: 'Bỏ thay đổi?',
-      body: 'Ghi chú đang mở chưa lưu được.',
-      confirmLabel: 'Bỏ thay đổi',
-      onConfirm: () => {
-        discard();
-        return next();
-      }
+    askDiscard('Ghi chú đang mở chưa lưu được.', () => {
+      discard();
+      return next();
     });
   }
 
@@ -229,13 +224,12 @@
   }
 
   async function toggleOnTop() {
-    if (!floating) return;
-    try {
-      await api.noteSetOnTop(floating.id, !onTop);
+    const id = floating?.id;
+    if (!id) return;
+    await orToast(async () => {
+      await api.noteSetOnTop(id, !onTop);
       onTop = !onTop;
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   function openSettings(e: MouseEvent, whole = false) {
@@ -245,11 +239,9 @@
 
   async function loadFolder() {
     if (floating || !hasFolder) return;
-    try {
+    await orToast(async () => {
       folder = await api.noteFolder();
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   async function useFolder(path: string | null) {
@@ -260,7 +252,7 @@
 
   async function chooseFolder() {
     settingsAt = null;
-    try {
+    await orToast(async () => {
       const path = await api.pickFolder();
       if (!path || path === folder?.path) return;
       const { files } = await api.noteFolderCheck(path);
@@ -275,9 +267,7 @@
         danger: false,
         onConfirm: () => useFolder(path)
       });
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   function leaveFolder() {
@@ -306,11 +296,9 @@
       showToast('Ghi chú này còn trống');
       return;
     }
-    try {
+    await orToast(async () => {
       if (!(await api.notePin(id)).added) showToast('Không thêm được vào màn hình chính của máy này');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   function remove() {
@@ -442,6 +430,10 @@
     (node.querySelector<HTMLElement>('input:checked') ?? node.querySelector('button'))?.focus();
   }
 
+  const movesWindow = (box: HTMLInputElement) => (floating ? dragsWindow(box) : undefined);
+
+  const closeMenus = () => (menu = settingsAt = colorsAt = null);
+
   const TOOLS = [
     { id: 'gc-tieu-de', label: 'Tiêu đề', glyph: 'H', command: cycleHeading },
     { id: 'gc-o-tick', label: 'Ô tick', glyph: '☑', command: toggleTask },
@@ -467,31 +459,22 @@
       onTop = floating.onTop;
       void openFloating(floating);
     }
-    let gone = false;
-    let unlisten: (() => void) | undefined;
-    let unlistenFolder: (() => void) | undefined;
-    if (!floating && hasFolder) {
-      api
-        .onEvent('note_folder_changed', (p) => (folder = p as NoteFolderStatus))
-        .then((u) => (gone ? u() : (unlistenFolder = u)));
-    }
-    api
-      .onEvent('data_changed', (p) => {
+    const unlisten = onEvents({
+      data_changed: (p) => {
         if (!(p as { areas?: string[] }).areas?.includes('notes')) return;
         loadList();
         followOtherDevice();
         editor?.fillMissing();
-      })
-      .then((u) => (gone ? u() : (unlisten = u)));
+      },
+      ...(!floating && hasFolder && { note_folder_changed: (p) => (folder = p as NoteFolderStatus) })
+    });
     const onHidden = () => void flush();
     const onResize = () => requestAnimationFrame(() => editor?.showCursor());
     window.visualViewport?.addEventListener('resize', onResize);
     window.addEventListener('blur', onHidden);
     document.addEventListener('visibilitychange', onHidden);
     return () => {
-      gone = true;
-      unlisten?.();
-      unlistenFolder?.();
+      unlisten();
       window.visualViewport?.removeEventListener('resize', onResize);
       window.removeEventListener('blur', onHidden);
       document.removeEventListener('visibilitychange', onHidden);
@@ -501,24 +484,34 @@
   });
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (menu = settingsAt = colorsAt = null)} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && closeMenus()} />
+
+{#snippet settingsButton(id: string, label: string, onclick: (e: MouseEvent) => void)}
+  <button class="nut-icon" data-id={id} title={label} aria-label={label} aria-haspopup="menu" {onclick}
+  ><svg class="dac" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" /></svg></button>
+{/snippet}
+
+{#snippet titleInput()}
+  <input
+    class="ten"
+    placeholder="Tên ghi chú"
+    aria-label="Tên ghi chú"
+    data-id="gc-ten"
+    maxlength="200"
+    use:movesWindow
+    bind:this={titleBox}
+    bind:value={title}
+    oninput={edited}
+    onkeydown={onTitleKey}
+  />
+{/snippet}
 
 <section data-page data-id="trang-ghi-chu" data-feature="ghi-chu">
   <div class="trang" class:dang-mo={current} class:vua-ve={returned} class:noi={floating} style={floating ? noteStyle(color) : ''}>
     {#if floating}
       <div class="thanh-noi" data-tauri-drag-region data-id="gc-thanh-noi">
         {#if current}
-          <input
-            class="ten"
-            placeholder="Tên ghi chú"
-            aria-label="Tên ghi chú"
-            data-id="gc-ten"
-            maxlength="200"
-            use:dragsWindow
-            bind:value={title}
-            oninput={edited}
-            onkeydown={onTitleKey}
-          />
+          {@render titleInput()}
         {/if}
         <span class="nho" class:loi={status === 'failed'} role="status" data-id="gc-trang-thai" data-tauri-drag-region>{adding ? 'Đang thêm ảnh…' : status === 'failed' ? STATUS.failed : ''}</span>
         <button
@@ -547,14 +540,7 @@
       <div class="hang">
         <button class="nut them-moi" class:an={current} use:onPhoneScreen data-id="nut-them-ghi-chu" aria-label="Ghi chú mới" onclick={add}>＋<span class="chu-them">&nbsp;Ghi chú mới</span></button>
         {#if hasFolder}
-          <button
-            class="nut-icon"
-            data-id="gc-cai-dat-chung"
-            title="Tùy chọn ghi chú"
-            aria-label="Tùy chọn ghi chú"
-            aria-haspopup="menu"
-            onclick={(e) => openSettings(e, true)}
-          ><svg class="dac" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" /></svg></button>
+          {@render settingsButton('gc-cai-dat-chung', 'Tùy chọn ghi chú', (e) => openSettings(e, true))}
         {/if}
       </div>
     </div>
@@ -593,28 +579,9 @@
           <div class="dau-soan">
             <button class="nut-phu ve-ds" data-id="gc-ve" onclick={close}>← Ghi chú</button>
             <span class="nho" class:loi={status === 'failed'} role="status" data-id="gc-trang-thai">{adding ? 'Đang thêm ảnh…' : STATUS[status]}</span>
-            <button
-              class="nut-icon"
-              data-id="gc-cai-dat"
-              title="Tùy chọn"
-              aria-label="Tùy chọn"
-              aria-haspopup="menu"
-              onclick={openSettings}
-            ><svg class="dac" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" /></svg></button>
+            {@render settingsButton('gc-cai-dat', 'Tùy chọn', openSettings)}
           </div>
-          {/if}
-          {#if !floating}
-          <input
-            class="ten"
-            placeholder="Tên ghi chú"
-            aria-label="Tên ghi chú"
-            data-id="gc-ten"
-            maxlength="200"
-            bind:this={titleBox}
-            bind:value={title}
-            oninput={edited}
-            onkeydown={onTitleKey}
-          />
+          {@render titleInput()}
           <div class="thanh-cong-cu" role="toolbar" aria-label="Định dạng">
             {#each TOOLS as t (t.id)}
               <button
@@ -661,7 +628,7 @@
     class="nen-menu"
     out:fadeOut
     role="presentation"
-    onpointerdown={(e) => e.target === e.currentTarget && (settingsAt = null)}
+    onpointerdown={(e) => e.target === e.currentTarget && closeMenus()}
   >
     <div class="menu-anh" role="menu" aria-label="Tùy chọn" data-id="gc-menu-cai-dat" use:keepInView={settingsAt}>
       {#if current && !settingsAt.whole}
@@ -691,7 +658,7 @@
     class="nen-menu"
     out:fadeOut
     role="presentation"
-    onpointerdown={(e) => e.target === e.currentTarget && (colorsAt = null)}
+    onpointerdown={(e) => e.target === e.currentTarget && closeMenus()}
   >
     <div class="menu-anh bang-mau" role="dialog" aria-labelledby="gc-mau-tieu-de" data-id="gc-bang-mau" use:keepInView={colorsAt}>
       <NoteColors value={color} onpick={chooseColor} onclose={() => (colorsAt = null)} />
@@ -704,7 +671,7 @@
     class="nen-menu"
     out:fadeOut
     role="presentation"
-    onpointerdown={(e) => e.target === e.currentTarget && (menu = null)}
+    onpointerdown={(e) => e.target === e.currentTarget && closeMenus()}
     oncontextmenu={(e) => e.preventDefault()}
   >
     <div class="menu-anh" role="menu" aria-label="Ảnh" data-id="gc-menu-anh" use:keepInView={menu}>

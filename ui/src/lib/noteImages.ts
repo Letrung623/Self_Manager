@@ -183,14 +183,5 @@ export function imageMenu(node: HTMLElement, open: (id: string, x: number, y: nu
   node.addEventListener('pointerup', stop);
   node.addEventListener('pointercancel', stop);
   node.addEventListener('contextmenu', onMenu);
-  return {
-    destroy() {
-      stop();
-      node.removeEventListener('pointerdown', onDown);
-      node.removeEventListener('pointermove', onMove);
-      node.removeEventListener('pointerup', stop);
-      node.removeEventListener('pointercancel', stop);
-      node.removeEventListener('contextmenu', onMenu);
-    }
-  };
+  return { destroy: stop };
 }

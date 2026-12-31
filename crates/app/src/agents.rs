@@ -8,7 +8,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 const MAX_LINE: usize = 8 * 1024 * 1024;
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const FOLDER_PREFIX: &str = "self-manager-ai-";
 
@@ -108,17 +108,12 @@ impl AgentPipe for LocalPipe {
 
     fn send<'a>(&'a mut self, line: String) -> PipeFuture<'a, ()> {
         Box::pin(async move {
-            let stdin = self
-                .stdin
-                .as_mut()
-                .ok_or_else(|| AppError::io("Chương trình AI đã đóng", "agent_closed"))?;
+            let closed = || AppError::io("Chương trình AI đã đóng", "agent_closed");
+            let stdin = self.stdin.as_mut().ok_or_else(closed)?;
             let mut bytes = line.into_bytes();
             bytes.push(b'\n');
-            stdin
-                .write_all(&bytes)
-                .await
-                .map_err(|_| AppError::io("Chương trình AI đã đóng", "agent_closed"))?;
-            stdin.flush().await.map_err(|_| AppError::io("Chương trình AI đã đóng", "agent_closed"))
+            stdin.write_all(&bytes).await.map_err(|_| closed())?;
+            stdin.flush().await.map_err(|_| closed())
         })
     }
 

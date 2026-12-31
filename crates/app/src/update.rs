@@ -94,7 +94,7 @@ pub mod android {
     use self_manager_core::service::CoreService;
     use serde::Deserialize;
     use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
-    use tauri::{AppHandle, Manager, Runtime, Wry};
+    use tauri::{AppHandle, Manager, Wry};
 
     use super::*;
 
@@ -123,12 +123,8 @@ pub mod android {
             .map_err(|e| e.to_string())
     }
 
-    async fn can_install(app: &AppHandle) -> bool {
-        ask::<Granted>(app, "canInstall", serde_json::json!({})).await.is_ok_and(|g| g.granted)
-    }
-
-    async fn request_install(app: &AppHandle) -> bool {
-        ask::<Granted>(app, "requestInstallPermission", serde_json::json!({})).await.is_ok_and(|g| g.granted)
+    async fn granted(app: &AppHandle, cmd: &str) -> bool {
+        ask::<Granted>(app, cmd, serde_json::json!({})).await.is_ok_and(|g| g.granted)
     }
 
     pub(crate) async fn meta(svc: &CoreService, key: &str) -> Option<String> {
@@ -144,7 +140,7 @@ pub mod android {
         }
     }
 
-    fn version<R: Runtime>(app: &AppHandle<R>) -> String {
+    fn version(app: &AppHandle) -> String {
         app.package_info().version.to_string()
     }
 
@@ -159,7 +155,7 @@ pub mod android {
     }
 
     pub async fn set_enabled(app: &AppHandle, svc: &Arc<CoreService>, on: bool) -> UpdateStatus {
-        let on = on && (can_install(app).await || request_install(app).await);
+        let on = on && (granted(app, "canInstall").await || granted(app, "requestInstallPermission").await);
         put(svc, META_ENABLED, if on { "on" } else { "off" }).await;
         if on {
             tauri::async_runtime::spawn(check(app.clone(), svc.clone(), true));
@@ -184,17 +180,11 @@ pub mod android {
     }
 
     async fn run_check(app: &AppHandle, svc: &CoreService, force: bool) {
-        let on = match meta(svc, META_ENABLED).await.as_deref() {
-            Some("on") => {
-                let granted = can_install(app).await;
-                if !granted {
-                    put(svc, META_ENABLED, "off").await;
-                }
-                granted
-            }
-            _ => false,
-        };
-        if !on {
+        if meta(svc, META_ENABLED).await.as_deref() != Some("on") {
+            return;
+        }
+        if !granted(app, "canInstall").await {
+            put(svc, META_ENABLED, "off").await;
             return;
         }
         let now = chrono::Utc::now().timestamp_millis();
@@ -259,13 +249,7 @@ pub mod android {
     fn client() -> Result<reqwest::Client, String> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         reqwest::Client::builder()
-            .use_preconfigured_tls(
-                rustls::ClientConfig::builder()
-                    .with_root_certificates(rustls::RootCertStore {
-                        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-                    })
-                    .with_no_client_auth(),
-            )
+            .use_preconfigured_tls(crate::web::built_in_roots())
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= 5 || !allowed_url(attempt.url().as_str()) {
                     attempt.stop()

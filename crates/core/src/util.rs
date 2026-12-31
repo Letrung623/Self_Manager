@@ -26,21 +26,8 @@ pub fn clean_optional_text(
     field: &str,
 ) -> AppResult<Option<String>> {
     match input {
-        None => Ok(None),
-        Some(raw) => {
-            let trimmed: String = raw.nfc().collect::<String>().trim().to_string();
-            if trimmed.is_empty() {
-                return Ok(None);
-            }
-            if trimmed.chars().count() > max_chars {
-                return Err(AppError::validation(
-                    format!("Nội dung không được vượt quá {max_chars} ký tự"),
-                    "text_too_long",
-                )
-                .with_field(field));
-            }
-            Ok(Some(trimmed))
-        }
+        Some(raw) if !raw.trim().is_empty() => clean_required_text(&raw, max_chars, field).map(Some),
+        _ => Ok(None),
     }
 }
 
@@ -109,25 +96,17 @@ pub fn is_valid_date_str(s: &str) -> bool {
 pub const DAY_MIN: i64 = 1440;
 
 pub fn format_hhmm(min: i64) -> String {
-    let wrapped = ((min % 1440) + 1440) % 1440;
+    let wrapped = min.rem_euclid(DAY_MIN);
     format!("{:02}:{:02}", wrapped / 60, wrapped % 60)
 }
 
 pub fn parse_hhmm(s: &str) -> Option<i64> {
-    let parts: Vec<&str> = s.split(':').collect();
-    if parts.len() != 2 {
+    let (h, m) = s.split_once(':')?;
+    if h.len() != 2 || m.len() != 2 {
         return None;
     }
-    if parts[0].len() != 2 || parts[1].len() != 2 {
-        return None;
-    }
-    let h: i64 = parts[0].parse().ok()?;
-    let m: i64 = parts[1].parse().ok()?;
-    if (0..=23).contains(&h) && (0..=59).contains(&m) {
-        Some(h * 60 + m)
-    } else {
-        None
-    }
+    let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+    ((0..=23).contains(&h) && (0..=59).contains(&m)).then_some(h * 60 + m)
 }
 
 pub fn event_end_min(start_min: i64, end_min: i64) -> i64 {

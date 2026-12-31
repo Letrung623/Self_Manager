@@ -25,6 +25,8 @@
 body:has(.dt-app) { --chan-trang: 76px; }
 .dt-app * { min-width: 0; }
 
+.dt-app .trang-dt { display: flex; flex-direction: column; gap: 14px; }
+.dt-app .ve { align-self: flex-start; }
 .dt-app .tieu-de h1 { font-size: calc(24px * var(--ti-chu)); font-weight: var(--dam-1); letter-spacing: -.02em; }
 .dt-app .tieu-de p { color: var(--phu-tren-nen, var(--phu)); font-size: calc(13.5px * var(--ti-chu)); margin-top: 2px; }
 

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::Value;
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
@@ -152,10 +152,6 @@ async fn accept_loop(
     while sessions.join_next().await.is_some() {}
 }
 
-fn error_line(id: Value, code: i64, message: &str) -> String {
-    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }).to_string()
-}
-
 async fn serve(
     pipe: NamedPipeServer,
     token: Arc<String>,
@@ -214,7 +210,7 @@ async fn serve(
             Ok(answer) => answer,
             Err(_) => {
                 let id = serde_json::from_str::<Value>(&line).ok().and_then(|v| v.get("id").cloned());
-                id.map(|id| error_line(id, -32001, "Self Manager took too long to answer"))
+                id.map(|id| wire::error(id, -32001, "Self Manager took too long to answer"))
             }
         };
         if let Some(mut answer) = answer {

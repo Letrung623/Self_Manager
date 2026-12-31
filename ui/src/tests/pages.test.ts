@@ -658,6 +658,36 @@ describe('Timetable', () => {
     await waitFor(() => expect(byId('bang-su-kien')).toBeTruthy());
   };
 
+  const reopenOther = async (failures: number) => {
+    const other = { ...tt, id: 't2', name: 'HK2', is_active: false };
+    let left = failures;
+    const core = weekCore({
+      'timetable.list': () => ({ timetables: [tt, other] }),
+      'timetable.activate': () => ({ timetable: other, placements: [] }),
+      'timetable.get': ({ id }) => {
+        if (id === 't1') return { timetable: tt, events, can_activate: true };
+        if (left-- > 0) throw appError('IO', 'Không đọc được lịch');
+        return { timetable: other, events: [event('e9', 'c2', 2, '13:00', '15:00')], can_activate: true };
+      }
+    });
+    await openEdit();
+    await fireEvent.click(byId('nut-nhap-lai-lich'));
+    await fireEvent.click((await screen.findAllByText('Mở lại'))[1]);
+    return core;
+  };
+
+  it('loads a reopened timetable again when the first load fails', async () => {
+    const core = await reopenOther(1);
+    await waitFor(() => expect(byId('the-ngay-2').textContent).toContain('13:00–15:00'));
+    expect(core.inputsOf('timetable.activate')).toEqual([{ id: 't2' }]);
+  });
+
+  it('says why when a reopened timetable cannot be loaded', async () => {
+    toastState.visible = false;
+    await reopenOther(2);
+    await waitFor(() => expect(toastState).toMatchObject({ visible: true, message: 'Không đọc được lịch' }));
+  });
+
   it('groups the review by day and keeps an event without a day in sight', async () => {
     const undated = { ...event('e4', 'c2', 1, '08:00', '09:00'), weekday: null, issues: ['incomplete'] };
     weekCore({ 'timetable.get': () => ({ timetable: tt, can_activate: false, events: [undated, ...events] }) });

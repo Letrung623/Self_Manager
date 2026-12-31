@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
-  import { askConfirm, showToast } from '../lib/uiState.svelte';
+  import { api, errorMessage, onEvents } from '../lib/api';
+  import Dialog from '../components/Dialog.svelte';
+  import TextField from '../lib/TextField.svelte';
+  import { askConfirm, orToast, showToast } from '../lib/uiState.svelte';
   import type { Goal } from '../lib/types';
-  import { fadeOut } from '../lib/motion';
 
   let {
     onGoalToRoadmap
@@ -11,39 +12,32 @@
     onGoalToRoadmap?: (title: string) => void;
   } = $props();
 
+  const LEVELS = {
+    year: { cls: 'tang-nam', label: '1 năm', child: 'quarter', addTitle: 'Thêm mục tiêu 3 tháng' },
+    quarter: { cls: 'tang-quy', label: '3 tháng', child: 'week', addTitle: 'Thêm mục tiêu tuần' }
+  } as const;
+
   let goals = $state<Goal[]>([]);
 
   let dialogOpen = $state(false);
   let editId = $state<string | null>(null);
-  let fLevel = $state<'year' | 'quarter' | 'week'>('year');
+  let fLevel = $state<Goal['level']>('year');
   let fParentId = $state<string | null>(null);
   let fTitle = $state('');
   let fError = $state('');
 
   export async function reload() {
-    try {
-      const res = await api.goalTree();
-      goals = res.goals;
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    await orToast(async () => {
+      goals = (await api.goalTree()).goals;
+    });
   }
 
   onMount(() => {
     reload();
-    let unlisten: (() => void) | null = null;
-    api.onEvent('data_changed', () => reload()).then((u) => (unlisten = u));
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dialogOpen = false;
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      unlisten?.();
-      window.removeEventListener('keydown', onKey);
-    };
+    return onEvents({ data_changed: reload });
   });
 
-  function openAdd(level: 'year' | 'quarter' | 'week', parentId: string | null) {
+  function openAdd(level: Goal['level'], parentId: string | null) {
     editId = null;
     fLevel = level;
     fParentId = parentId;
@@ -65,7 +59,7 @@
     fError = '';
     try {
       await api.goalSave({
-        ...(editId ? { id: editId } : {}),
+        id: editId ?? undefined,
         level: fLevel,
         parent_id: fLevel === 'year' ? null : fParentId,
         title: fTitle
@@ -77,24 +71,16 @@
     }
   }
 
-  async function toggleAchieved(g: Goal) {
-    try {
+  const toggleAchieved = (g: Goal) =>
+    orToast(async () => {
       await api.goalSetAchieved(g.id, !g.achieved);
       await reload();
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+    });
 
   function subtreeCount(rootId: string): number {
-    let ids = [rootId];
-    let i = 0;
-    while (i < ids.length) {
-      const cur = ids[i];
-      for (const g of goals) {
-        if (g.parent_id === cur) ids.push(g.id);
-      }
-      i++;
+    const ids = [rootId];
+    for (const id of ids) {
+      for (const g of goals) if (g.parent_id === id) ids.push(g.id);
     }
     return ids.length;
   }
@@ -119,22 +105,47 @@
     });
   }
 
-  async function sendToActuallyOutput(g: Goal) {
-    try {
+  const sendToActuallyOutput = (g: Goal) =>
+    orToast(async () => {
       await api.goalToTask(g.id);
       showToast('Đã tạo việc ở Actually Output');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+    });
 
   const yearGoals = $derived(goals.filter((g) => g.level === 'year'));
-  const validParents = $derived.by(() => {
-    if (fLevel === 'quarter') return goals.filter((g) => g.level === 'year');
-    if (fLevel === 'week') return goals.filter((g) => g.level === 'quarter');
-    return [];
-  });
+  const validParents = $derived(goals.filter((g) => g.level === (fLevel === 'week' ? 'quarter' : 'year')));
+
+  function inSummary(run: () => void) {
+    return (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      run();
+    };
+  }
 </script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (dialogOpen = false)} />
+
+{#snippet branchRow(g: Goal, level: 'year' | 'quarter')}
+  {@const { cls, label, child, addTitle } = LEVELS[level]}
+  <summary class="dong-muc-tieu" class:dat={g.achieved}>
+    <span class="mui-ten">▶</span>
+    <input
+      type="checkbox"
+      class="o-tick"
+      checked={g.achieved}
+      onclick={(e) => e.stopPropagation()}
+      onchange={() => toggleAchieved(g)}
+    />
+    <span class="tang {cls}">{label}</span>
+    <button type="button" class="ten-viec ten" onclick={inSummary(() => openEdit(g))}><span class="gach-xong">{g.title}</span></button>
+    {#if level === 'quarter' && g.progress_percent !== null}
+      <span class="tien-do-nho an-dt">
+        <i><span style="width:{g.progress_percent}%"></span></i>{g.progress_percent}%
+      </span>
+    {/if}
+    <button class="nut-icon" title={addTitle} onclick={inSummary(() => openAdd(child, g.id))}>＋</button>
+  </summary>
+{/snippet}
 
 <section data-page data-id="trang-muc-tieu" data-feature="muc-tieu">
   <div class="trang">
@@ -154,74 +165,13 @@
       {#each yearGoals as yg (yg.id)}
         {@const quarters = goals.filter((g) => g.level === 'quarter' && g.parent_id === yg.id)}
         <details class="muc-nam" open data-id={yg.id}>
-          <summary class="dong-muc-tieu" class:dat={yg.achieved}>
-            <span class="mui-ten">▶</span>
-            <input
-              type="checkbox"
-              class="o-tick"
-              checked={yg.achieved}
-              onclick={(e) => e.stopPropagation()}
-              onchange={() => toggleAchieved(yg)}
-            />
-            <span class="tang tang-nam">1 năm</span>
-            <button
-              type="button"
-              class="ten-viec ten"
-              onclick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                openEdit(yg);
-              }}
-            ><span class="gach-xong">{yg.title}</span></button>
-            <button
-              class="nut-icon"
-              title="Thêm mục tiêu 3 tháng"
-              onclick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                openAdd('quarter', yg.id);
-              }}
-            >＋</button>
-          </summary>
+          {@render branchRow(yg, 'year')}
 
           <div class="con">
             {#each quarters as qg (qg.id)}
               {@const weeks = goals.filter((g) => g.level === 'week' && g.parent_id === qg.id)}
               <details open data-id={qg.id}>
-                <summary class="dong-muc-tieu" class:dat={qg.achieved}>
-                  <span class="mui-ten">▶</span>
-                  <input
-                    type="checkbox"
-                    class="o-tick"
-                    checked={qg.achieved}
-                    onclick={(e) => e.stopPropagation()}
-                    onchange={() => toggleAchieved(qg)}
-                  />
-                  <span class="tang tang-quy">3 tháng</span>
-                  <button
-                    type="button"
-                    class="ten-viec ten"
-                    onclick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      openEdit(qg);
-                    }}
-                  ><span class="gach-xong">{qg.title}</span></button>
-                  {#if qg.progress_percent !== null}
-                    <span class="tien-do-nho an-dt">
-                      <i><span style="width:{qg.progress_percent}%"></span></i>{qg.progress_percent}%
-                    </span>
-                  {/if}
-                  <button
-                    class="nut-icon"
-                    title="Thêm mục tiêu tuần"
-                    onclick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      openAdd('week', qg.id);
-                    }}
-                  >＋</button>
-                </summary>
+                {@render branchRow(qg, 'quarter')}
 
                 <div class="con">
                   {#each weeks as wg (wg.id)}
@@ -267,66 +217,54 @@
 </section>
 
 {#if dialogOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-them-muc-tieu">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-them-muc-tieu-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-them-muc-tieu-tieu-de">{editId ? 'Sửa mục tiêu' : 'Thêm mục tiêu'}</h2>
-        <button class="nut-icon" data-id="o-them-muc-tieu-dong" onclick={() => (dialogOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <div class="nhom-o">
-          <label class="nhan-o" for="mt-o-tang">Tầng</label>
-          <select
-            id="mt-o-tang"
-            class="o-dien"
-            data-id="mt-o-tang"
-            disabled={editId !== null}
-            bind:value={fLevel}
-            onchange={() => {
-              if (fLevel === 'year') fParentId = null;
-              else fParentId = validParents[0]?.id ?? null;
-            }}
-          >
-            <option value="year">Mục tiêu 1 năm</option>
-            <option value="quarter">Mục tiêu 3 tháng</option>
-            <option value="week">Mục tiêu 1 tuần</option>
-          </select>
-        </div>
-
-        {#if fLevel !== 'year'}
-          <div class="nhom-o">
-            <label class="nhan-o" for="mt-o-cha">Thuộc mục tiêu</label>
-            <select id="mt-o-cha" class="o-dien" data-id="mt-o-cha" bind:value={fParentId}>
-              {#each validParents as p (p.id)}
-                <option value={p.id}>{p.title}</option>
-              {/each}
-            </select>
-          </div>
-        {/if}
-
-        <div class="nhom-o">
-          <label class="nhan-o" for="mt-o-ten">Nội dung</label>
-          <input
-            id="mt-o-ten"
-            class="o-dien"
-            placeholder="Ví dụ: Lấy chứng chỉ AWS Cloud Practitioner"
-            data-id="mt-o-ten"
-            bind:value={fTitle}
-            onkeydown={(e) => { if (e.key === 'Enter') saveGoal(); }}
-          />
-        </div>
-
-        {#if fError}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{fError}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        {#if editId}
-          <button class="nut-phu nut-nguy" style="margin-right:auto" onclick={deleteGoalDialog}>Xóa</button>
-        {/if}
-        <button class="nut-phu" data-id="mt-o-huy" onclick={() => (dialogOpen = false)}>Hủy</button>
-        <button class="nut" data-id="mt-o-luu" onclick={saveGoal}>{editId ? 'Lưu' : 'Thêm'}</button>
-      </div>
+  <Dialog id="o-them-muc-tieu" title={editId ? 'Sửa mục tiêu' : 'Thêm mục tiêu'} closeId="o-them-muc-tieu-dong" onClose={() => (dialogOpen = false)}>
+    <div class="nhom-o">
+      <label class="nhan-o" for="mt-o-tang">Tầng</label>
+      <select
+        id="mt-o-tang"
+        class="o-dien"
+        data-id="mt-o-tang"
+        disabled={editId !== null}
+        bind:value={fLevel}
+        onchange={() => {
+          if (fLevel === 'year') fParentId = null;
+          else fParentId = validParents[0]?.id ?? null;
+        }}
+      >
+        <option value="year">Mục tiêu 1 năm</option>
+        <option value="quarter">Mục tiêu 3 tháng</option>
+        <option value="week">Mục tiêu 1 tuần</option>
+      </select>
     </div>
-  </div>
+
+    {#if fLevel !== 'year'}
+      <div class="nhom-o">
+        <label class="nhan-o" for="mt-o-cha">Thuộc mục tiêu</label>
+        <select id="mt-o-cha" class="o-dien" data-id="mt-o-cha" bind:value={fParentId}>
+          {#each validParents as p (p.id)}
+            <option value={p.id}>{p.title}</option>
+          {/each}
+        </select>
+      </div>
+    {/if}
+
+    <TextField
+      id="mt-o-ten"
+      label="Nội dung"
+      placeholder="Ví dụ: Lấy chứng chỉ AWS Cloud Practitioner"
+      bind:value={fTitle}
+      onkeydown={(e) => { if (e.key === 'Enter') saveGoal(); }}
+    />
+
+    {#if fError}
+      <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{fError}</p>
+    {/if}
+    {#snippet footer()}
+      {#if editId}
+        <button class="nut-phu nut-nguy" style="margin-right:auto" onclick={deleteGoalDialog}>Xóa</button>
+      {/if}
+      <button class="nut-phu" data-id="mt-o-huy" onclick={() => (dialogOpen = false)}>Hủy</button>
+      <button class="nut" data-id="mt-o-luu" onclick={saveGoal}>{editId ? 'Lưu' : 'Thêm'}</button>
+    {/snippet}
+  </Dialog>
 {/if}

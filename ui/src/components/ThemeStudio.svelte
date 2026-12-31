@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
+  import { api, errorMessage, onEvents } from '../lib/api';
   import { formatDdMmYyyy, toLocalInputDate, toLocalInputTime } from '../lib/format';
   import { defaultTheme, loadPicture, loadTheme, pictures, themeState } from '../lib/theme.svelte';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
@@ -41,11 +41,7 @@
     images.forEach((x) => void loadPicture(x.id));
   }
 
-  onMount(() => {
-    let unlisten: (() => void) | null = null;
-    api.onEvent('data_changed', () => void refresh().catch(() => {})).then((u) => (unlisten = u));
-    return () => unlisten?.();
-  });
+  onMount(() => onEvents({ data_changed: () => void refresh().catch(() => {}) }));
 
   async function open(d: ThemeDevice) {
     turn++;
@@ -153,10 +149,15 @@
       reader.readAsDataURL(file);
     });
 
-  async function addImage(e: Event) {
+  function takeFile(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
+    return file;
+  }
+
+  async function addImage(e: Event) {
+    const file = takeFile(e);
     if (!file) return;
     err = '';
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
@@ -195,9 +196,7 @@
   }
 
   async function importFile(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+    const file = takeFile(e);
     if (!file || !device) return;
     const mine = ++turn;
     err = '';

@@ -16,6 +16,7 @@ use self_manager_core::service::CoreService;
 use tools::{Effect, Tool};
 
 pub use self_manager_mcp::wire::PROTOCOL_VERSIONS;
+use self_manager_mcp::wire::{error, initialized, reply};
 
 const INSTRUCTIONS: &str = "Self Manager is the user's personal planner on this computer. \
 Actually Output holds tasks with checkable outputs in four quadrants (deadline, important, minor, \
@@ -81,14 +82,6 @@ impl Session {
     }
 }
 
-fn reply(id: Value, result: Value) -> String {
-    json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string()
-}
-
-fn error(id: Value, code: i64, message: &str) -> String {
-    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }).to_string()
-}
-
 fn tool_error(err: &AppError) -> Value {
     let reason = &err.details.reason;
     let code = serde_json::to_value(err.code).unwrap_or(Value::Null);
@@ -122,33 +115,15 @@ impl Server {
             Some(m) if msg.get("jsonrpc").and_then(Value::as_str) == Some("2.0") => m,
             _ => return id.map(|id| error(id, INVALID_REQUEST, "Invalid request")),
         };
-        let Some(id) = id else {
-            return None;
-        };
+        let id = id?;
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
 
         Some(match method {
             "initialize" => {
-                let asked = params.get("protocolVersion").and_then(Value::as_str);
-                let version = asked
-                    .filter(|v| PROTOCOL_VERSIONS.contains(v))
-                    .unwrap_or(PROTOCOL_VERSIONS[0]);
                 if let Some(name) = params.pointer("/clientInfo/name").and_then(Value::as_str) {
                     session.client = Some(name.chars().take(64).collect());
                 }
-                reply(
-                    id,
-                    json!({
-                        "protocolVersion": version,
-                        "capabilities": { "tools": { "listChanged": true } },
-                        "serverInfo": {
-                            "name": "self-manager",
-                            "title": "Self Manager",
-                            "version": self.version,
-                        },
-                        "instructions": INSTRUCTIONS,
-                    }),
-                )
+                initialized(id, &params, &self.version, INSTRUCTIONS)
             }
             "ping" => reply(id, json!({})),
             "tools/list" => {

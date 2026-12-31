@@ -8,6 +8,7 @@ use super::cells::{self, Cell};
 use super::{layout, Draft, Parsed, SkipReason, SkippedRow};
 use crate::error::{AppError, AppResult};
 use crate::platform::Pdf;
+use crate::util::format_hhmm;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -119,10 +120,7 @@ fn from_csv(bytes: &[u8]) -> AppResult<Vec<Cell>> {
 }
 
 fn data_text(d: &Data) -> String {
-    let clock = |t: f64| {
-        let minutes = ((t.fract() * 1440.0).round() as i64).rem_euclid(1440);
-        format!("{:02}:{:02}", minutes / 60, minutes % 60)
-    };
+    let clock = |t: f64| format_hhmm((t.fract() * 1440.0).round() as i64);
     match d {
         Data::DateTime(t) => clock(t.as_f64()),
         Data::DateTimeIso(s) => s.split('T').next_back().unwrap_or(s).to_string(),
@@ -211,28 +209,21 @@ fn from_ics(bytes: &[u8], offset_secs: i32) -> AppResult<Parsed> {
             skip(SkipReason::Unreadable);
             continue;
         }
-        let Some(raw_start) = get("DTSTART") else {
+        let all_day = |start: &String| NaiveDate::parse_from_str(start, "%Y%m%d").is_ok();
+        let Some(raw_start) = get("DTSTART").filter(|start| !all_day(start)) else {
             skip(SkipReason::NoTime);
             continue;
         };
-        if NaiveDate::parse_from_str(&raw_start, "%Y%m%d").is_ok() {
-            skip(SkipReason::NoTime);
-            continue;
-        }
         let start = ics_time(&raw_start, offset_secs);
         let end = match (get("DTEND"), get("DURATION")) {
             (Some(v), _) => ics_time(&v, offset_secs),
             (None, Some(d)) => start.zip(ics_duration(&d)).map(|(s, m)| s + Duration::minutes(m)),
             _ => None,
         };
-        let (Some(start), Some(end)) = (start, end) else {
+        let Some((start, end)) = start.zip(end).filter(|(s, e)| *e - *s < Duration::days(1)) else {
             skip(SkipReason::Unreadable);
             continue;
         };
-        if end - start >= Duration::days(1) {
-            skip(SkipReason::Unreadable);
-            continue;
-        }
         let minute = i64::from(start.hour() * 60 + start.minute());
         let days_moved = ics_time(raw_start.trim_end_matches('Z'), 0)
             .map_or(0, |written| (start.date() - written.date()).num_days());

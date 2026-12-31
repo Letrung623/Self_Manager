@@ -53,25 +53,22 @@ fn weekday(v: &Value) -> Option<i64> {
 
 pub fn parse(text: &str) -> AppResult<Parsed> {
     let v: Value = serde_json::from_str(json_part(text).ok_or_else(bad_answer)?).map_err(|_| bad_answer())?;
-    let rows = v.get("rows").and_then(Value::as_array).ok_or_else(bad_answer)?;
+    let rows = v["rows"].as_array().ok_or_else(bad_answer)?;
     let mut out = Parsed::default();
     for (i, r) in rows.iter().take(MAX_ROWS).enumerate() {
         let row = i as i64 + 1;
-        let Some(subject) = r.get("subject").and_then(|s| clean(s, MAX_SUBJECT)) else {
+        let Some(subject) = clean(&r["subject"], MAX_SUBJECT) else {
             out.skipped.push(SkippedRow { row, text: String::new(), reason: SkipReason::Unreadable });
             continue;
         };
-        let day = r.get("weekday").and_then(weekday);
-        let (mut start, mut end) = (
-            r.get("start").and_then(minutes),
-            r.get("end").and_then(minutes),
-        );
+        let day = weekday(&r["weekday"]);
+        let (mut start, mut end) = (minutes(&r["start"]), minutes(&r["end"]));
         if let (Some(s), Some(e)) = (start, end)
             && s >= e
         {
             (start, end) = (None, None);
         }
-        let room = r.get("room").and_then(|s| clean(s, MAX_ROOM));
+        let room = clean(&r["room"], MAX_ROOM);
         if day.is_none() && start.is_none() {
             out.skipped.push(SkippedRow { row, text: subject, reason: SkipReason::NoTime });
             continue;

@@ -2,13 +2,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use self_manager_core::db::{get_meta, set_meta};
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::pomodoro::TimerStatus;
 use self_manager_core::service::CoreService;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex;
+
+use crate::background::windows::{is_on, swap_meta};
 
 use super::{UpdateStatus, CHECK_EVERY_MS, META_ENABLED};
 
@@ -38,15 +39,10 @@ fn supported(app: &AppHandle) -> bool {
     !cfg!(debug_assertions) || from_here()
 }
 
-async fn enabled(svc: &CoreService) -> AppResult<bool> {
-    let mut tx = svc.pool.begin().await?;
-    Ok(get_meta(&mut tx, META_ENABLED).await?.as_deref() != Some("off"))
-}
-
 pub async fn status(app: &AppHandle, svc: &CoreService) -> AppResult<UpdateStatus> {
     Ok(UpdateStatus {
         available: supported(app),
-        enabled: enabled(svc).await?,
+        enabled: is_on(svc, META_ENABLED).await?,
         version: app.package_info().version.to_string(),
         can_check: true,
         ready_version: app.state::<Updates>().ready_version(),
@@ -54,9 +50,7 @@ pub async fn status(app: &AppHandle, svc: &CoreService) -> AppResult<UpdateStatu
 }
 
 pub async fn set_enabled(app: &AppHandle, svc: &Arc<CoreService>, on: bool) -> AppResult<UpdateStatus> {
-    let mut tx = svc.pool.begin().await?;
-    set_meta(&mut tx, META_ENABLED, if on { "on" } else { "off" }).await?;
-    tx.commit().await?;
+    swap_meta(svc, META_ENABLED, if on { "on" } else { "off" }).await?;
     if on {
         let app = app.clone();
         tauri::async_runtime::spawn(async move { check(&app).await });
@@ -69,7 +63,7 @@ pub async fn keep_checking(app: AppHandle, svc: Arc<CoreService>) {
         return;
     }
     loop {
-        let failed = enabled(&svc).await.unwrap_or(false) && check(&app).await.is_err();
+        let failed = is_on(&svc, META_ENABLED).await.unwrap_or(false) && check(&app).await.is_err();
         let wait = if failed { RETRY_AFTER_FAILURE } else { Duration::from_millis(CHECK_EVERY_MS as u64) };
         tokio::time::sleep(wait).await;
     }

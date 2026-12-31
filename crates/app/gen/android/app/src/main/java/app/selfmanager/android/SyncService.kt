@@ -2,7 +2,6 @@ package app.selfmanager.android
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -27,18 +26,13 @@ class SyncService : Service() {
         NotificationChannel(CHANNEL, "Đồng bộ nền", NotificationManager.IMPORTANCE_LOW),
       )
     }
-    val open = PendingIntent.getActivity(
-      this, 0,
-      Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-      PendingIntent.FLAG_IMMUTABLE,
-    )
     val notification = NotificationCompat.Builder(this, CHANNEL)
       .setSmallIcon(R.drawable.ic_launcher_foreground)
       .setContentTitle("Self Manager đang đồng bộ")
       .setContentText("Giữ kết nối với máy đã ghép cả khi tắt màn hình")
       .setOngoing(true)
       .setPriority(NotificationCompat.PRIORITY_LOW)
-      .setContentIntent(open)
+      .setContentIntent(MatrixWidget.openApp(this))
       .build()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)

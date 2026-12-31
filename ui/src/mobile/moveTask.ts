@@ -28,21 +28,18 @@ export function checkMove(
   return { ok: true, dueAt: dueAt ?? undefined };
 }
 
-export const BOARDS: { key: Board; label: string; short: string; color: string; light: string }[] = [
-  { key: 'deadline', label: 'Deadline', short: 'Deadline', color: 'var(--do)', light: 'var(--do-nhat)' },
-  { key: 'important', label: 'Quan trọng', short: 'Quan trọng', color: 'var(--cam)', light: 'var(--cam-nhat)' },
-  { key: 'minor', label: 'Không quan trọng lắm', short: 'Không QT', color: 'var(--lam)', light: 'var(--lam-nhat)' },
-  { key: 'delegated', label: 'Nhờ người khác', short: 'Nhờ người', color: 'var(--xam)', light: 'var(--xam-nhat)' }
+export const BOARDS: { key: Board; id: string; label: string; short: string; color: string; light: string }[] = [
+  { key: 'deadline', id: 'deadline', label: 'Deadline', short: 'Deadline', color: 'var(--do)', light: 'var(--do-nhat)' },
+  { key: 'important', id: 'quan-trong', label: 'Quan trọng', short: 'Quan trọng', color: 'var(--cam)', light: 'var(--cam-nhat)' },
+  { key: 'minor', id: 'khong-qt', label: 'Không quan trọng lắm', short: 'Không QT', color: 'var(--lam)', light: 'var(--lam-nhat)' },
+  { key: 'delegated', id: 'nho', label: 'Nhờ người khác', short: 'Nhờ người', color: 'var(--xam)', light: 'var(--xam-nhat)' }
 ];
 
-export const BOARD_IDS: Record<Board, string> = {
-  deadline: 'deadline',
-  important: 'quan-trong',
-  minor: 'khong-qt',
-  delegated: 'nho'
-};
+export function boardBeside(board: Board, step: -1 | 1): Board | undefined {
+  return BOARDS[BOARDS.findIndex((b) => b.key === board) + step]?.key;
+}
 
-export const SWIPE_MIN_PX = 50;
+const SWIPE_MIN_PX = 50;
 
 export function swipeStep(dx: number, dy: number): -1 | 0 | 1 {
   if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 1.5 * Math.abs(dy)) return 0;
@@ -51,8 +48,21 @@ export function swipeStep(dx: number, dy: number): -1 | 0 | 1 {
 
 export function swipeBoard(current: Board, dx: number, dy: number): Board | null {
   const step = swipeStep(dx, dy);
-  if (step === 0) return null;
-  return BOARDS[BOARDS.findIndex((b) => b.key === current) + step]?.key ?? null;
+  return (step && boardBeside(current, step)) || null;
+}
+
+/** The click that ends a swipe or a drag must not also press what is under it. A touch that moved may
+ * fire no click at all, so this is a short window rather than a flag. */
+export function clickSwallower() {
+  let until = 0;
+  return {
+    swallowNextClick: () => (until = performance.now() + 400),
+    onClickCapture(e: MouseEvent) {
+      if (performance.now() > until) return;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
 }
 
 const THREE_DAYS_MS = 72 * 3600 * 1000;

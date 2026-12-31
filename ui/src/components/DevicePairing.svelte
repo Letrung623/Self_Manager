@@ -6,7 +6,7 @@
   import { readQr } from '../lib/qr';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { PairedDevice, PairResult, SyncLogEntry, SyncStatus } from '../lib/types';
-  import { fadeOut } from '../lib/motion';
+  import Dialog from './Dialog.svelte';
 
   let { sync, onChanged }: { sync: SyncStatus; onChanged: () => void } = $props();
 
@@ -387,82 +387,58 @@
 </div>
 
 {#if bigOpen && offerSvg}
-  <div class="o-bat-len" out:fadeOut data-id="o-ma-qr-lon">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-ma-qr-lon-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-ma-qr-lon-tieu-de">Mã QR của máy này</h2>
-        <button class="nut-icon" aria-label="Đóng" onclick={() => (bigOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <div class="qr-lon">{@html offerSvg}</div>
-        <p class="mo-ta">Trên máy kia: Cài đặt → <b>Quét mã QR</b>. Mã tự đổi sau vài phút và chỉ dùng được một lần.</p>
-      </div>
-    </div>
-  </div>
+  <Dialog id="o-ma-qr-lon" title="Mã QR của máy này" onClose={() => (bigOpen = false)} closeLabel="Đóng">
+    <div class="qr-lon">{@html offerSvg}</div>
+    <p class="mo-ta">Trên máy kia: Cài đặt → <b>Quét mã QR</b>. Mã tự đổi sau vài phút và chỉ dùng được một lần.</p>
+  </Dialog>
 {/if}
 
 {#if scanOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-quet-qr">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-quet-qr-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-quet-qr-tieu-de">Quét mã QR</h2>
-        <button class="nut-icon" data-id="o-quet-qr-dong" aria-label="Đóng" onclick={closeScan}>✕</button>
+  <Dialog id="o-quet-qr" title="Quét mã QR" onClose={closeScan} closeId="o-quet-qr-dong" closeLabel="Đóng">
+    {#if nativeScan}
+      <button class="nut" data-id="qr-quet-lai" disabled={connecting} onclick={scanWithPhone}>📷 Quét lại</button>
+    {:else}
+      <div class="khung-quet" data-id="khung-camera">
+        <!-- svelte-ignore a11y_media_has_caption -->
+        <video bind:this={video} playsinline muted></video>
+        <span>Hướng camera vào mã QR trên máy kia</span>
       </div>
-      <div class="o-bat-len-noi">
-        {#if nativeScan}
-          <button class="nut" data-id="qr-quet-lai" disabled={connecting} onclick={scanWithPhone}>📷 Quét lại</button>
-        {:else}
-          <div class="khung-quet" data-id="khung-camera">
-            <!-- svelte-ignore a11y_media_has_caption -->
-            <video bind:this={video} playsinline muted></video>
-            <span>Hướng camera vào mã QR trên máy kia</span>
-          </div>
-        {/if}
-        {#if scanMessage}
-          <p class="mo-ta" role="status">{scanMessage}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <label class="nut-phu" style="margin-right:auto">
-          Chọn ảnh mã QR
-          <input type="file" accept="image/*" hidden onchange={readPicture} />
-        </label>
-        <button class="nut-phu" data-id="qr-huy" onclick={closeScan}>Hủy</button>
-      </div>
-    </div>
-  </div>
+    {/if}
+    {#if scanMessage}
+      <p class="mo-ta" role="status">{scanMessage}</p>
+    {/if}
+    {#snippet footer()}
+      <label class="nut-phu" style="margin-right:auto">
+        Chọn ảnh mã QR
+        <input type="file" accept="image/*" hidden onchange={readPicture} />
+      </label>
+      <button class="nut-phu" data-id="qr-huy" onclick={closeScan}>Hủy</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if pending}
-  <div class="o-bat-len" out:fadeOut data-id="o-gop-nhat-ky">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-gop-nhat-ky-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-gop-nhat-ky-tieu-de">Cả hai máy đều có nhật ký</h2>
-        <button class="nut-icon" aria-label="Đóng" onclick={cancelPins}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <p class="mo-ta">
-          Nhập PIN của cả hai máy để gộp nhật ký. Sau khi gộp, cả hai máy dùng PIN của
-          <b>{pending.device.name}</b>. Bấm Hủy thì không máy nào thay đổi.
-        </p>
-        <div class="nhom-o">
-          <label class="nhan-o" for="gd-pin-minh">PIN nhật ký máy này</label>
-          <input id="gd-pin-minh" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={ownPin} />
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="gd-pin-kia">PIN nhật ký của {pending.device.name}</label>
-          <input id="gd-pin-kia" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={otherPin} />
-        </div>
-        {#if pinError}
-          <p class="nho loi">{pinError}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" onclick={cancelPins}>Hủy</button>
-        <button class="nut" disabled={connecting} onclick={resolvePins}>Gộp và ghép đôi</button>
-      </div>
+  <Dialog id="o-gop-nhat-ky" title="Cả hai máy đều có nhật ký" onClose={cancelPins} closeLabel="Đóng">
+    <p class="mo-ta">
+      Nhập PIN của cả hai máy để gộp nhật ký. Sau khi gộp, cả hai máy dùng PIN của
+      <b>{pending.device.name}</b>. Bấm Hủy thì không máy nào thay đổi.
+    </p>
+    <div class="nhom-o">
+      <label class="nhan-o" for="gd-pin-minh">PIN nhật ký máy này</label>
+      <input id="gd-pin-minh" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={ownPin} />
     </div>
-  </div>
+    <div class="nhom-o">
+      <label class="nhan-o" for="gd-pin-kia">PIN nhật ký của {pending.device.name}</label>
+      <input id="gd-pin-kia" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={otherPin} />
+    </div>
+    {#if pinError}
+      <p class="nho loi">{pinError}</p>
+    {/if}
+    {#snippet footer()}
+      <button class="nut-phu" onclick={cancelPins}>Hủy</button>
+      <button class="nut" disabled={connecting} onclick={resolvePins}>Gộp và ghép đôi</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 <style>
@@ -513,9 +489,7 @@
     height: 100%;
     object-fit: cover;
   }
-  .khung-quet::before {
-    z-index: 1;
-  }
+  .khung-quet::before,
   .khung-quet span {
     z-index: 1;
   }

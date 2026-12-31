@@ -144,6 +144,10 @@ pub struct ReportHeader {
     pub exported_at_ms: i64,
 }
 
+fn name_of(value: impl Serialize) -> Option<String> {
+    serde_json::to_value(value).ok()?.as_str().map(str::to_owned)
+}
+
 pub fn render_report(header: &ReportHeader, events: &[ErrorEvent], offset: FixedOffset) -> String {
     let time = |ms: i64| {
         DateTime::from_timestamp_millis(ms)
@@ -162,21 +166,14 @@ pub fn render_report(header: &ReportHeader, events: &[ErrorEvent], offset: Fixed
         out.push_str("Không có lỗi nào\n");
     }
     for e in events.iter().map(ErrorEvent::sanitized) {
-        let source = serde_json::to_value(e.source).ok();
-        let mut line = format!("{} | {}", time(e.at_ms), source.as_ref().and_then(|v| v.as_str()).unwrap_or(""));
-        if let Some(c) = &e.command {
-            let _ = write!(line, " | command={c}");
+        let _ = write!(out, "{} | {}", time(e.at_ms), name_of(e.source).unwrap_or_default());
+        for (label, value) in
+            [("command", e.command), ("code", e.code.and_then(name_of)), ("reason", e.reason), ("at", e.location)]
+        {
+            if let Some(value) = value {
+                let _ = write!(out, " | {label}={value}");
+            }
         }
-        if let Some(code) = e.code.and_then(|c| serde_json::to_value(c).ok()) {
-            let _ = write!(line, " | code={}", code.as_str().unwrap_or(""));
-        }
-        if let Some(r) = &e.reason {
-            let _ = write!(line, " | reason={r}");
-        }
-        if let Some(l) = &e.location {
-            let _ = write!(line, " | at={l}");
-        }
-        out.push_str(&line);
         out.push('\n');
     }
     out

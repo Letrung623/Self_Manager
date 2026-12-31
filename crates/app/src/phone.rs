@@ -57,6 +57,7 @@ pub fn dark_page(look: Option<&Look>) -> bool {
 
 #[cfg(target_os = "android")]
 pub mod android {
+    use std::path::Path;
     use std::sync::atomic::Ordering;
     use std::sync::Arc;
     use std::time::Duration;
@@ -65,6 +66,7 @@ pub mod android {
     use self_manager_core::reminders::Reminder;
     use self_manager_core::service::CoreService;
     use self_manager_core::theme::Device;
+    use serde::de::DeserializeOwned;
     use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
     use tauri::{AppHandle, Listener, Manager, Wry};
     use tokio::sync::Notify;
@@ -90,43 +92,29 @@ pub mod android {
             .build()
     }
 
+    async fn answer<T: DeserializeOwned>(app: &AppHandle, cmd: &str, payload: impl Serialize) -> Result<T, String> {
+        app.state::<Phone>().0.run_mobile_plugin_async(cmd, payload).await.map_err(|e| e.to_string())
+    }
+
     async fn ask(app: &AppHandle, cmd: &str, payload: impl Serialize) -> Result<(), String> {
-        app.state::<Phone>()
-            .0
-            .run_mobile_plugin_async::<serde_json::Value>(cmd, payload)
-            .await
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        answer::<serde_json::Value>(app, cmd, payload).await.map(drop)
     }
 
-    pub(crate) async fn save_to_downloads(app: &AppHandle, from: &std::path::Path, name: &str) -> Result<(), String> {
-        ask(app, "saveToDownloads", serde_json::json!({ "from": from, "name": name })).await
+    /// Moves a file to the photo library, or to Downloads when `mime` is empty.
+    pub(crate) async fn save_shared(app: &AppHandle, from: &Path, name: &str, mime: &str) -> Result<(), String> {
+        ask(app, "saveShared", serde_json::json!({ "from": from, "name": name, "mime": mime })).await
     }
 
-    pub(crate) async fn save_to_pictures(
-        app: &AppHandle,
-        from: &std::path::Path,
-        name: &str,
-        mime: &str,
-    ) -> Result<(), String> {
-        ask(app, "saveToPictures", serde_json::json!({ "from": from, "name": name, "mime": mime })).await
-    }
-
-    pub(crate) async fn copy_image(app: &AppHandle, from: &std::path::Path) -> Result<(), String> {
+    pub(crate) async fn copy_image(app: &AppHandle, from: &Path) -> Result<(), String> {
         ask(app, "copyImage", serde_json::json!({ "from": from })).await
     }
 
-    pub(crate) async fn clipboard_image(app: &AppHandle, to: &std::path::Path) -> Result<bool, String> {
+    pub(crate) async fn clipboard_image(app: &AppHandle, to: &Path) -> Result<bool, String> {
         #[derive(serde::Deserialize)]
         struct Answer {
             found: bool,
         }
-        app.state::<Phone>()
-            .0
-            .run_mobile_plugin_async::<Answer>("clipboardImage", serde_json::json!({ "to": to }))
-            .await
-            .map(|a| a.found)
-            .map_err(|e| e.to_string())
+        answer::<Answer>(app, "clipboardImage", serde_json::json!({ "to": to })).await.map(|a| a.found)
     }
 
     async fn push_notes(app: &AppHandle, svc: &CoreService) -> Result<(), String> {
@@ -134,12 +122,7 @@ pub mod android {
         struct Pinned {
             ids: Vec<String>,
         }
-        let pinned = app
-            .state::<Phone>()
-            .0
-            .run_mobile_plugin_async::<Pinned>("pinnedNotes", serde_json::json!({}))
-            .await
-            .map_err(|e| e.to_string())?;
+        let pinned: Pinned = answer(app, "pinnedNotes", serde_json::json!({})).await?;
         let list = list_rows(svc.note_list().await.map_err(|e| e.message)?);
         let mut notes = Vec::new();
         let mut gone = Vec::new();
@@ -159,12 +142,7 @@ pub mod android {
             added: bool,
         }
         let note = note_widget(svc.note_get(id).await?);
-        Ok(app
-            .state::<Phone>()
-            .0
-            .run_mobile_plugin_async::<Answer>("pinNote", serde_json::json!({ "note": note }))
-            .await
-            .is_ok_and(|a| a.added))
+        Ok(answer::<Answer>(app, "pinNote", serde_json::json!({ "note": note })).await.is_ok_and(|a| a.added))
     }
 
     pub(crate) async fn show_keyboard(app: &AppHandle) {
@@ -176,12 +154,7 @@ pub mod android {
         struct Answer {
             target: Option<NoteTarget>,
         }
-        let answer = app
-            .state::<Phone>()
-            .0
-            .run_mobile_plugin_async::<Answer>("noteTarget", serde_json::json!({}))
-            .await;
-        answer.ok().and_then(|a| a.target)
+        answer::<Answer>(app, "noteTarget", serde_json::json!({})).await.ok()?.target
     }
 
     #[derive(serde::Deserialize, Serialize)]
@@ -197,12 +170,17 @@ pub mod android {
         ask(app, "showWidget", snap).await
     }
 
-    pub fn watch_widget(app: AppHandle, svc: Arc<CoreService>) {
+    fn on_events(app: &AppHandle, events: &[&str]) -> Arc<Notify> {
         let changed = Arc::new(Notify::new());
-        for event in ["data_changed", "day_changed", "timer_phase_ended"] {
+        for event in events {
             let changed = changed.clone();
-            app.listen_any(event, move |_| changed.notify_one());
+            app.listen_any(*event, move |_| changed.notify_one());
         }
+        changed
+    }
+
+    pub fn watch_widget(app: AppHandle, svc: Arc<CoreService>) {
+        let changed = on_events(&app, &["data_changed", "day_changed", "timer_phase_ended"]);
         changed.notify_one();
         tauri::async_runtime::spawn(async move {
             loop {
@@ -224,11 +202,7 @@ pub mod android {
     }
 
     pub fn watch_reminders(app: AppHandle, svc: Arc<CoreService>) {
-        let changed = Arc::new(Notify::new());
-        for event in ["data_changed", "day_changed"] {
-            let changed = changed.clone();
-            app.listen_any(event, move |_| changed.notify_one());
-        }
+        let changed = on_events(&app, &["data_changed", "day_changed"]);
         changed.notify_one();
         tauri::async_runtime::spawn(async move {
             let mut planned = None;
@@ -246,11 +220,7 @@ pub mod android {
     }
 
     pub fn watch_look(app: AppHandle, svc: Arc<CoreService>) {
-        let changed = Arc::new(Notify::new());
-        {
-            let changed = changed.clone();
-            app.listen_any("data_changed", move |_| changed.notify_one());
-        }
+        let changed = on_events(&app, &["data_changed"]);
         changed.notify_one();
         tauri::async_runtime::spawn(async move {
             let mut shown = None;
@@ -283,11 +253,7 @@ pub mod android {
     }
 
     pub fn watch_pairing(app: AppHandle, svc: Arc<CoreService>) {
-        let changed = Arc::new(Notify::new());
-        {
-            let changed = changed.clone();
-            app.listen_any("sync_status_changed", move |_| changed.notify_one());
-        }
+        let changed = on_events(&app, &["sync_status_changed"]);
         tauri::async_runtime::spawn(async move {
             let mut known = svc.paired_count().await.unwrap_or(0);
             loop {
@@ -310,10 +276,7 @@ pub mod android {
             if ask && !may_ask {
                 return false;
             }
-            let allowed = app
-                .state::<Phone>()
-                .0
-                .run_mobile_plugin_async::<Answer>("localNetwork", serde_json::json!({ "ask": ask }))
+            let allowed = answer::<Answer>(app, "localNetwork", serde_json::json!({ "ask": ask }))
                 .await
                 .map_or(true, |a| a.allowed);
             let was_blocked = LOCAL_NETWORK_BLOCKED.swap(!allowed, Ordering::Relaxed);

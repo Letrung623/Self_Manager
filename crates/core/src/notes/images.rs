@@ -38,17 +38,9 @@ fn not_an_image() -> AppError {
     AppError::validation("Chỉ nhận ảnh PNG, JPG, WebP hoặc GIF", "note_image_invalid")
 }
 
-fn too_large() -> AppError {
-    AppError::validation("Ảnh này lớn quá", "note_image_too_large")
-}
-
-fn missing() -> AppError {
-    AppError::not_found("Ảnh này chưa có trên máy", "note_image_not_found")
-}
-
 fn read(data: &str) -> AppResult<ImageFile> {
     if data.len() > MAX_BYTES.div_ceil(3) * 4 {
-        return Err(too_large());
+        return Err(AppError::validation("Ảnh này lớn quá", "note_image_too_large"));
     }
     let bytes = BASE64_STANDARD.decode(data).map_err(|_| not_an_image())?;
     let (mime, extension) = match image::guess_format(&bytes) {
@@ -97,9 +89,15 @@ pub fn check(row: &Row) -> AppResult<()> {
 }
 
 pub async fn send_new(tx: &mut Transaction<'_, Sqlite>, before: &str, body: &str) -> AppResult<()> {
-    let had = used_in(before);
-    let new: Vec<String> = used_in(body).into_iter().filter(|id| !had.contains(id)).map(str::to_string).collect();
-    send_again(tx, &new).await
+    for id in used_in(body).difference(&used_in(before)) {
+        let seq = next_local_seq(tx).await?;
+        sqlx::query("UPDATE note_image SET local_seq = ?, unused_since = NULL WHERE id = ?")
+            .bind(seq)
+            .bind(*id)
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
 }
 
 pub fn used_in(body: &str) -> BTreeSet<&str> {
@@ -141,7 +139,7 @@ async fn data_of(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<String
         .bind(id)
         .fetch_optional(&mut **tx)
         .await?
-        .ok_or_else(missing)
+        .ok_or_else(|| AppError::not_found("Ảnh này chưa có trên máy", "note_image_not_found"))
 }
 
 pub async fn get(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<NoteImage> {
@@ -152,18 +150,6 @@ pub async fn get(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<NoteIm
 
 pub async fn file(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<ImageFile> {
     read(&data_of(tx, id).await?)
-}
-
-async fn send_again(tx: &mut Transaction<'_, Sqlite>, ids: &[String]) -> AppResult<()> {
-    for id in ids {
-        let seq = next_local_seq(tx).await?;
-        sqlx::query("UPDATE note_image SET local_seq = ?, unused_since = NULL WHERE id = ?")
-            .bind(seq)
-            .bind(id)
-            .execute(&mut **tx)
-            .await?;
-    }
-    Ok(())
 }
 
 pub async fn sweep(tx: &mut Transaction<'_, Sqlite>, now: i64) -> AppResult<()> {
@@ -179,22 +165,15 @@ pub async fn sweep(tx: &mut Transaction<'_, Sqlite>, now: i64) -> AppResult<()> 
             .await?;
     let used: BTreeSet<&str> = bodies.iter().flat_map(|b| used_in(b)).collect();
     for (id, unused_since) in &known {
-        match (used.contains(id.as_str()), unused_since) {
-            (true, Some(_)) => {
-                sqlx::query("UPDATE note_image SET unused_since = NULL WHERE id = ?").bind(id).execute(&mut **tx).await?;
-            }
-            (false, None) => {
-                sqlx::query("UPDATE note_image SET unused_since = ? WHERE id = ?")
-                    .bind(now)
-                    .bind(id)
-                    .execute(&mut **tx)
-                    .await?;
-            }
+        let query = match (used.contains(id.as_str()), unused_since) {
+            (true, Some(_)) => sqlx::query("UPDATE note_image SET unused_since = NULL WHERE id = ?"),
+            (false, None) => sqlx::query("UPDATE note_image SET unused_since = ? WHERE id = ?").bind(now),
             (false, Some(since)) if now - since >= KEEP_UNUSED_MS => {
-                sqlx::query("DELETE FROM note_image WHERE id = ?").bind(id).execute(&mut **tx).await?;
+                sqlx::query("DELETE FROM note_image WHERE id = ?")
             }
-            _ => {}
-        }
+            _ => continue,
+        };
+        query.bind(id).execute(&mut **tx).await?;
     }
     Ok(())
 }

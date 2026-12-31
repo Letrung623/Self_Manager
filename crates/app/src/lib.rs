@@ -28,13 +28,13 @@ use std::time::{Duration, Instant};
 
 use crate::commands::AppCoreState;
 use crate::platform::{
-    init_secret_store, make_local_qr, KeyringSecrets, MdnsDiscovery, NotifyAlarm, OsFiles,
+    init_secret_store, KeyringSecrets, MdnsDiscovery, NotifyAlarm, OsFiles,
     TauriEventSink,
 };
 use crate::reading::PdfiumReader;
 use crate::web::HttpsWeb;
 use self_manager_core::errlog::ErrorLog;
-use self_manager_core::platform::{OsRandom, Platform, SystemClock};
+use self_manager_core::platform::{Agents, LocalQr, OsRandom, Platform, SystemClock};
 use self_manager_core::pomodoro::TimerStatus;
 use self_manager_core::service::CoreService;
 #[cfg(windows)]
@@ -53,6 +53,19 @@ pub(crate) fn test_data_dir() -> Option<std::path::PathBuf> {
     }
     // The compiled-in value is for the update test: an installer starts the app without our environment.
     std::env::var_os("SELF_MANAGER_TEST_DIR").or(option_env!("SELF_MANAGER_TEST_DIR").map(Into::into)).map(Into::into)
+}
+
+/// Where to write a file made for the user: Downloads, or on the phone a folder the file is then moved out of.
+pub(crate) fn output_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, ()> {
+    let dir = match test_data_dir() {
+        Some(dir) => dir.join("Downloads"),
+        #[cfg(target_os = "android")]
+        None => app.path().app_cache_dir().map_err(drop)?,
+        #[cfg(windows)]
+        None => app.path().download_dir().map_err(drop)?,
+    };
+    std::fs::create_dir_all(&dir).map_err(drop)?;
+    Ok(dir)
 }
 
 /// Tauri's `is_focused` is false while the page itself has the keyboard, which is nearly always.
@@ -112,13 +125,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            init_secret_store()
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+            init_secret_store().map_err(std::io::Error::other)?;
             let handle = app.handle().clone();
-            let data_dir = handle
-                .path()
-                .app_data_dir()
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let data_dir = handle.path().app_data_dir().map_err(|e| std::io::Error::other(e.to_string()))?;
             let data_dir = test_data_dir().unwrap_or(data_dir);
             let errors = Arc::new(ErrorLog::new(&data_dir));
             crate::errors::install_panic_hook(errors.clone());
@@ -126,13 +135,13 @@ pub fn run() {
 
             let reading = handle.path().resource_dir().unwrap_or_default().join("resources/reading");
             #[cfg(windows)]
-            let (device_name, platform_name, agents): (_, _, Arc<dyn self_manager_core::platform::Agents>) = (
+            let (device_name, platform_name, agents): (_, _, Arc<dyn Agents>) = (
                 std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".into()),
                 "windows",
                 Arc::new(crate::agents::LocalAgents),
             );
             #[cfg(target_os = "android")]
-            let (device_name, platform_name, agents): (_, _, Arc<dyn self_manager_core::platform::Agents>) = (
+            let (device_name, platform_name, agents): (_, _, Arc<dyn Agents>) = (
                 "Điện thoại Android".to_string(),
                 "android",
                 Arc::new(self_manager_core::platform::NoAgents),
@@ -148,7 +157,7 @@ pub fn run() {
                 pdf: Arc::new(PdfiumReader::new(&reading)),
                 files: Arc::new(OsFiles::new(handle.clone())),
                 discovery: Arc::new(MdnsDiscovery::default()),
-                qr: Arc::from(make_local_qr()),
+                qr: Arc::new(LocalQr),
                 events: Arc::new(TauriEventSink::new(handle.clone())),
                 platform_name,
             });
@@ -157,7 +166,7 @@ pub fn run() {
                 let restored = crate::copies::before_open(&handle, &db_path).await?;
                 Ok::<_, self_manager_core::error::AppError>((CoreService::open(&db_path, &device_name, plat).await?, restored))
             })
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
             let svc = Arc::new(svc);
 
             app.manage(AppCoreState { svc: svc.clone(), errors, db_path });
@@ -185,23 +194,17 @@ pub fn run() {
                 note_desktop::watch(handle.clone());
                 tauri::async_runtime::spawn(note_windows::keep(handle.clone(), svc.clone()));
                 app.manage(note_folder::start(&handle, svc.clone()));
-            }
 
-            #[cfg(windows)]
-            {
                 app.manage(crate::update::windows::Updates::default());
                 tauri::async_runtime::spawn(crate::update::windows::keep_checking(handle.clone(), svc.clone()));
-            }
 
-            #[cfg(windows)]
-            {
                 let ui = Arc::new(crate::mcp::window::WindowUi::new(handle.clone()));
                 app.manage(ui.clone());
                 let host = Arc::new(crate::mcp::host::McpHost::new(
                     &data_dir,
                     svc.clone(),
                     ui,
-                    &app.package_info().version.to_string(),
+                    &version,
                 ));
                 app.manage(host.clone());
                 tauri::async_runtime::spawn(async move {
@@ -230,16 +233,11 @@ pub fn run() {
                     crate::phone::android::on_start(&h, &svc_update).await;
                     crate::update::android::on_start(h, svc_update).await;
                 });
+                crate::phone::android::watch_widget(handle.clone(), svc.clone());
+                crate::phone::android::watch_look(handle.clone(), svc.clone());
+                crate::phone::android::watch_reminders(handle.clone(), svc.clone());
+                crate::phone::android::watch_pairing(handle.clone(), svc.clone());
             }
-
-            #[cfg(target_os = "android")]
-            crate::phone::android::watch_widget(handle.clone(), svc.clone());
-            #[cfg(target_os = "android")]
-            crate::phone::android::watch_look(handle.clone(), svc.clone());
-            #[cfg(target_os = "android")]
-            crate::phone::android::watch_reminders(handle.clone(), svc.clone());
-            #[cfg(target_os = "android")]
-            crate::phone::android::watch_pairing(handle.clone(), svc.clone());
 
             let svc_sync = svc.clone();
             tauri::async_runtime::spawn(async move {

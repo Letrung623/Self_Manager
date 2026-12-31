@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use chrono::{FixedOffset, Utc};
 use self_manager_core::errlog::{render_report, ErrorEvent, ErrorLog, ErrorSource, ReportHeader};
-use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{Clock, SystemClock};
 
 pub fn panic_event(at_ms: i64, location: Option<&Location<'_>>) -> ErrorEvent {
@@ -64,16 +63,6 @@ pub fn os_version() -> String {
         String::from_utf8_lossy(&buf[..n.clamp(0, 91) as usize]).into_owned()
     }
     format!("Android {} (API {})", prop(c"ro.build.version.release"), prop(c"ro.build.version.sdk"))
-}
-
-#[cfg(not(any(windows, target_os = "android")))]
-pub fn os_version() -> String {
-    std::env::consts::OS.to_string()
-}
-
-pub fn write_report(app: &tauri::AppHandle, destination: &str, text: &str) -> AppResult<()> {
-    write_text(app, destination, text)
-        .map_err(|()| AppError::io("Không lưu được báo cáo lỗi vào nơi đã chọn", "error_report_write_failed"))
 }
 
 pub fn write_text(app: &tauri::AppHandle, destination: &str, text: &str) -> Result<(), ()> {

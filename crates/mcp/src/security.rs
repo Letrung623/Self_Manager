@@ -10,6 +10,7 @@ use std::fs::File;
 use std::io::Write;
 use std::os::windows::io::FromRawHandle;
 use std::path::Path;
+use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, LocalFree, ERROR_FILE_NOT_FOUND, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
@@ -53,12 +54,12 @@ fn last_error(what: &str) -> std::io::Error {
 
 pub fn current_user_sid() -> std::io::Result<String> {
     unsafe {
-        let mut token: HANDLE = std::ptr::null_mut();
+        let mut token: HANDLE = null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
             return Err(last_error("OpenProcessToken"));
         }
         let mut len = 0u32;
-        GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut len);
+        GetTokenInformation(token, TokenUser, null_mut(), 0, &mut len);
         // u64 elements keep TOKEN_USER aligned.
         let mut buf = vec![0u64; (len as usize).div_ceil(8)];
         let ok = GetTokenInformation(token, TokenUser, buf.as_mut_ptr() as *mut c_void, len, &mut len);
@@ -67,7 +68,7 @@ pub fn current_user_sid() -> std::io::Result<String> {
             return Err(last_error("GetTokenInformation"));
         }
         let user = &*(buf.as_ptr() as *const TOKEN_USER);
-        let mut text: *mut u16 = std::ptr::null_mut();
+        let mut text: *mut u16 = null_mut();
         if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
             return Err(last_error("ConvertSidToStringSidW"));
         }
@@ -90,13 +91,13 @@ unsafe impl Sync for OwnerOnly {}
 impl OwnerOnly {
     pub fn new() -> std::io::Result<Self> {
         let sddl = wide(&owner_only_sddl(&current_user_sid()?));
-        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
         let ok = unsafe {
             ConvertStringSecurityDescriptorToSecurityDescriptorW(
                 sddl.as_ptr(),
                 SDDL_REVISION_1,
                 &mut descriptor,
-                std::ptr::null_mut(),
+                null_mut(),
             )
         };
         if ok == 0 {
@@ -142,7 +143,7 @@ pub fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             &attrs,
             CREATE_NEW,
             FILE_ATTRIBUTE_NORMAL,
-            std::ptr::null_mut(),
+            null_mut(),
         )
     };
     if handle == INVALID_HANDLE_VALUE {
@@ -161,15 +162,21 @@ pub fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
-unsafe fn dacl_text(descriptor: PSECURITY_DESCRIPTOR) -> std::io::Result<String> {
-    let mut text: *mut u16 = std::ptr::null_mut();
+/// The access list of what `read`, the system call named `call`, stores a descriptor of.
+fn dacl_text(call: &str, read: impl FnOnce(*mut PSECURITY_DESCRIPTOR) -> u32) -> std::io::Result<String> {
+    let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+    let rc = read(&mut descriptor);
+    if rc != 0 {
+        return Err(std::io::Error::other(format!("{call} failed ({rc})")));
+    }
+    let mut text: *mut u16 = null_mut();
     let ok = unsafe {
         ConvertSecurityDescriptorToStringSecurityDescriptorW(
             descriptor,
             SDDL_REVISION_1,
             DACL_SECURITY_INFORMATION,
             &mut text,
-            std::ptr::null_mut(),
+            null_mut(),
         )
     };
     unsafe { LocalFree(descriptor as *mut c_void) };
@@ -180,44 +187,16 @@ unsafe fn dacl_text(descriptor: PSECURITY_DESCRIPTOR) -> std::io::Result<String>
 }
 
 pub fn file_dacl(path: &Path) -> std::io::Result<String> {
-    let path_w = wide_path(path);
-    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
-    let rc = unsafe {
-        GetNamedSecurityInfoW(
-            path_w.as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            &mut descriptor,
-        )
-    };
-    if rc != 0 {
-        return Err(std::io::Error::other(format!("GetNamedSecurityInfoW failed ({rc})")));
-    }
-    unsafe { dacl_text(descriptor) }
+    let path = wide_path(path);
+    dacl_text("GetNamedSecurityInfoW", |out| unsafe {
+        GetNamedSecurityInfoW(path.as_ptr(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, null_mut(), null_mut(), null_mut(), null_mut(), out)
+    })
 }
 
 pub fn handle_dacl(handle: HANDLE) -> std::io::Result<String> {
-    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
-    let rc = unsafe {
-        GetSecurityInfo(
-            handle,
-            SE_KERNEL_OBJECT,
-            DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            &mut descriptor,
-        )
-    };
-    if rc != 0 {
-        return Err(std::io::Error::other(format!("GetSecurityInfo failed ({rc})")));
-    }
-    unsafe { dacl_text(descriptor) }
+    dacl_text("GetSecurityInfo", |out| unsafe {
+        GetSecurityInfo(handle, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, null_mut(), null_mut(), null_mut(), null_mut(), out)
+    })
 }
 
 #[cfg(test)]

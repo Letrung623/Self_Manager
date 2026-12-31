@@ -3,6 +3,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use ts_rs::TS;
 
+use super::providers::claude_content;
 use crate::error::{AppError, AppResult};
 use crate::platform::AgentPipe;
 
@@ -61,9 +62,9 @@ pub struct AiAgents {
 }
 
 pub(crate) fn args_for(k: &Known, system: &str) -> Vec<String> {
-    match k.driver {
-        Driver::Acp => k.args.iter().map(|a| a.to_string()).collect(),
-        Driver::ClaudeCode => [
+    let args: &[&str] = match k.driver {
+        Driver::Acp => k.args,
+        Driver::ClaudeCode => &[
             "-p",
             "--input-format",
             "stream-json",
@@ -79,11 +80,9 @@ pub(crate) fn args_for(k: &Known, system: &str) -> Vec<String> {
             "--no-session-persistence",
             "--system-prompt",
             system,
-        ]
-        .iter()
-        .map(|a| a.to_string())
-        .collect(),
-    }
+        ],
+    };
+    args.iter().map(|a| a.to_string()).collect()
 }
 
 fn unsafe_run() -> AppError {
@@ -118,35 +117,23 @@ async fn next_json(pipe: &mut dyn AgentPipe, wait_ms: u64) -> AppResult<Value> {
 }
 
 pub(crate) async fn claude_read(pipe: &mut dyn AgentPipe, text: &str, jpeg: Option<&[u8]>) -> AppResult<String> {
-    let mut content = Vec::new();
-    if let Some(jpeg) = jpeg {
-        content.push(json!({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": BASE64_STANDARD.encode(jpeg)}}));
-    }
-    content.push(json!({"type": "text", "text": text}));
-    let message = json!({
-        "type": "user",
-        "message": {
-            "role": "user",
-            "content": content
-        }
-    });
+    let message = json!({"type": "user", "message": {"role": "user", "content": claude_content(text, jpeg)}});
     pipe.send(message.to_string()).await?;
     let mut checked = false;
     loop {
         let v = next_json(pipe, if checked { READ_MS } else { START_MS }).await?;
-        match v.get("type").and_then(Value::as_str) {
-            Some("system") if v.get("subtype").and_then(Value::as_str) == Some("init") => {
-                let none = |k: &str| v.get(k).and_then(Value::as_array).is_some_and(|a| a.is_empty());
+        match v["type"].as_str() {
+            Some("system") if v["subtype"] == "init" => {
+                let none = |k: &str| v[k].as_array().is_some_and(|a| a.is_empty());
                 if !none("tools") || !none("mcp_servers") {
                     return Err(unsafe_run());
                 }
                 checked = true;
             }
             Some("assistant") => {
-                let uses_tool = v
-                    .pointer("/message/content")
-                    .and_then(Value::as_array)
-                    .is_some_and(|c| c.iter().any(|b| b.get("type").and_then(Value::as_str) == Some("tool_use")));
+                let uses_tool = v["message"]["content"]
+                    .as_array()
+                    .is_some_and(|c| c.iter().any(|b| b["type"] == "tool_use"));
                 if uses_tool || !checked {
                     return Err(unsafe_run());
                 }
@@ -155,8 +142,8 @@ pub(crate) async fn claude_read(pipe: &mut dyn AgentPipe, text: &str, jpeg: Opti
                 if !checked {
                     return Err(unsafe_run());
                 }
-                let answer = v.get("result").and_then(Value::as_str).unwrap_or_default();
-                if v.get("is_error").and_then(Value::as_bool).unwrap_or(false) {
+                let answer = v["result"].as_str().unwrap_or_default();
+                if v["is_error"] == true {
                     return Err(AppError::network(
                         format!("Claude Code báo lỗi: {}. Mở Claude Code kiểm tra đăng nhập rồi thử lại.", short(answer)),
                         "agent_failed",
@@ -191,30 +178,29 @@ impl<'p> Acp<'p> {
             .await?;
         loop {
             let v = next_json(self.pipe, wait_ms).await?;
-            match (v.get("id"), v.get("method").and_then(Value::as_str)) {
+            match (v.get("id"), v["method"].as_str()) {
                 (Some(their), Some(m)) => {
-                    let mut reply = refuse(m, v.get("params"));
+                    let mut reply = refuse(m, &v["params"]);
                     reply["jsonrpc"] = json!("2.0");
                     reply["id"] = their.clone();
                     self.pipe.send(reply.to_string()).await?;
                 }
-                (None, Some("session/update")) => self.update(v.get("params"))?,
+                (None, Some("session/update")) => self.update(&v["params"]["update"])?,
                 (Some(their), None) if their.as_i64() == Some(id) => {
                     if let Some(err) = v.get("error") {
                         return Err(acp_error(err));
                     }
-                    return Ok(v.get("result").cloned().unwrap_or(Value::Null));
+                    return Ok(v["result"].clone());
                 }
                 _ => {}
             }
         }
     }
 
-    fn update(&mut self, params: Option<&Value>) -> AppResult<()> {
-        let Some(update) = params.and_then(|p| p.get("update")) else { return Ok(()) };
-        match update.get("sessionUpdate").and_then(Value::as_str) {
+    fn update(&mut self, update: &Value) -> AppResult<()> {
+        match update["sessionUpdate"].as_str() {
             Some("agent_message_chunk") => {
-                if let Some(t) = update.pointer("/content/text").and_then(Value::as_str) {
+                if let Some(t) = update["content"]["text"].as_str() {
                     self.answer.push_str(t);
                     if self.answer.len() > MAX_ANSWER {
                         return Err(bad_answer());
@@ -239,7 +225,7 @@ impl<'p> Acp<'p> {
                 START_MS,
             )
             .await?;
-        Ok(init.pointer("/agentCapabilities/promptCapabilities/image").and_then(Value::as_bool) == Some(true))
+        Ok(init["agentCapabilities"]["promptCapabilities"]["image"] == true)
     }
 
     pub async fn read(mut self, system: &str, text: &str, jpeg: Option<&[u8]>) -> AppResult<String> {
@@ -253,18 +239,9 @@ impl<'p> Acp<'p> {
             prompt.push(json!({"type": "image", "mimeType": "image/jpeg", "data": BASE64_STANDARD.encode(jpeg)}));
         }
         prompt.push(json!({"type": "text", "text": format!("{system}\n\n{text}")}));
-        let session = session.get("sessionId").and_then(Value::as_str).ok_or_else(bad_answer)?.to_string();
-        let done = self
-            .request(
-                "session/prompt",
-                json!({
-                    "sessionId": session,
-                    "prompt": prompt
-                }),
-                READ_MS,
-            )
-            .await?;
-        match done.get("stopReason").and_then(Value::as_str) {
+        let session = session["sessionId"].as_str().ok_or_else(bad_answer)?;
+        let done = self.request("session/prompt", json!({"sessionId": session, "prompt": prompt}), READ_MS).await?;
+        match done["stopReason"].as_str() {
             Some("end_turn") => Ok(self.answer),
             Some("refusal") => Err(AppError::network("AI trên máy từ chối yêu cầu này", "ai_refused")),
             _ => Err(AppError::network("AI trên máy dừng giữa chừng, hãy thử lại", "agent_stopped")),
@@ -272,15 +249,12 @@ impl<'p> Acp<'p> {
     }
 }
 
-fn refuse(method: &str, params: Option<&Value>) -> Value {
+fn refuse(method: &str, params: &Value) -> Value {
     if method != "session/request_permission" {
         return json!({"error": {"code": -32601, "message": "not supported"}});
     }
-    let options = params.and_then(|p| p.get("options")).and_then(Value::as_array);
-    let reject = options.and_then(|o| {
-        o.iter()
-            .find(|x| x.get("kind").and_then(Value::as_str) == Some("reject_once"))
-            .or_else(|| o.iter().find(|x| x.get("kind").and_then(Value::as_str) == Some("reject_always")))
+    let reject = params["options"].as_array().and_then(|options| {
+        ["reject_once", "reject_always"].iter().find_map(|kind| options.iter().find(|o| o["kind"] == *kind))
     });
     match reject.and_then(|r| r.get("optionId")) {
         Some(option) => json!({"result": {"outcome": {"outcome": "selected", "optionId": option}}}),
@@ -293,8 +267,8 @@ pub(crate) fn no_images() -> AppError {
 }
 
 fn acp_error(err: &Value) -> AppError {
-    let message = err.get("message").and_then(Value::as_str).unwrap_or_default();
-    if err.get("code").and_then(Value::as_i64) == Some(-32000) || message.contains("auth") {
+    let message = err["message"].as_str().unwrap_or_default();
+    if err["code"].as_i64() == Some(-32000) || message.contains("auth") {
         return AppError::auth_failed(
             "AI trên máy chưa đăng nhập. Mở chương trình đó, đăng nhập rồi thử lại",
             "agent_login",

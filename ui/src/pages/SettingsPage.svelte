@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
+  import { api, errorMessage, onEvents } from '../lib/api';
+  import Dialog from '../components/Dialog.svelte';
+  import TextField from '../lib/TextField.svelte';
   import AiSettings from '../components/AiSettings.svelte';
   import LocalAiSettings from '../components/LocalAiSettings.svelte';
   import DevicePairing from '../components/DevicePairing.svelte';
@@ -9,10 +11,10 @@
   import UpdateSettings from '../components/UpdateSettings.svelte';
   import ThemeStudio from '../components/ThemeStudio.svelte';
   import { formatRecoveryCode, toLocalInputDate } from '../lib/format';
-  import { showToast } from '../lib/uiState.svelte';
+  import { orToast, showToast } from '../lib/uiState.svelte';
   import { confirmAiDialog, takeAiDialog } from '../lib/aiDialog.svelte';
+  import { SETTINGS_BEFORE_LOAD, SYNC_BEFORE_LOAD } from '../lib/types';
   import type { BackupSummary, DiaryStatus, Settings, SyncStatus } from '../lib/types';
-  import { fadeOut } from '../lib/motion';
 
   let {
     onSettingsChanged
@@ -20,38 +22,16 @@
     onSettingsChanged?: (s: Settings, sync: SyncStatus) => void;
   } = $props();
 
-  let settings = $state<Settings>({
-    owner_name: null,
-    default_reward_pomodoro: null,
-    default_penalty_overdue: null,
-    default_penalty_pomodoro: null,
-    night_enabled: false,
-    prep_minutes: 10,
-    work_minutes: 25,
-    rest_minutes: 5,
-    timer_mode: 'continuous',
-    first_launch_done: false,
-    remind_events: true,
-    remind_events_minutes: 15,
-    remind_deadlines: true
-  });
+  let settings = $state<Settings>(SETTINGS_BEFORE_LOAD);
   let diaryStatus = $state<DiaryStatus>({
     state: 'none',
     has_recovery_code: false,
     retry_after_s: 0
   });
-  let sync = $state<SyncStatus>({
-    state: 'unpaired',
-    this_device_name: 'Windows',
-    devices: [],
-    problem: 'none',
-    problem_device_id: null
-  });
+  let sync = $state<SyncStatus>(SYNC_BEFORE_LOAD);
 
   let ownerName = $state('');
-  let rewardPomo = $state('');
-  let penaltyOverdue = $state('');
-  let penaltyPomo = $state('');
+  let defaults = $state({ default_reward_pomodoro: '', default_penalty_overdue: '', default_penalty_pomodoro: '' });
 
   let changePinOpen = $state(false);
   let oldPin = $state('');
@@ -79,7 +59,7 @@
   let restoreErr = $state('');
 
   export async function reload() {
-    try {
+    await orToast(async () => {
       const [s, ds, sy] = await Promise.all([
         api.settingsGet(),
         api.diaryStatus(),
@@ -89,13 +69,13 @@
       diaryStatus = ds;
       sync = sy;
       ownerName = s.owner_name ?? '';
-      rewardPomo = s.default_reward_pomodoro ?? '';
-      penaltyOverdue = s.default_penalty_overdue ?? '';
-      penaltyPomo = s.default_penalty_pomodoro ?? '';
+      defaults = {
+        default_reward_pomodoro: s.default_reward_pomodoro ?? '',
+        default_penalty_overdue: s.default_penalty_overdue ?? '',
+        default_penalty_pomodoro: s.default_penalty_pomodoro ?? ''
+      };
       onSettingsChanged?.(s, sy);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   async function refreshQuietly() {
@@ -108,39 +88,24 @@
 
   onMount(() => {
     reload();
-    let unlistenSync: (() => void) | null = null;
-    let unlistenData: (() => void) | null = null;
-    api
-      .onEvent('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status))
-      .then((u) => (unlistenSync = u));
-    api.onEvent('data_changed', () => refreshQuietly()).then((u) => (unlistenData = u));
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        changePinOpen = false;
-        recPromptOpen = false;
-        recDisplayOpen = false;
-        exportOpen = false;
-        restoreOpen = false;
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      unlistenSync?.();
-      unlistenData?.();
-      window.removeEventListener('keydown', onKey);
-    };
+    return onEvents({
+      sync_status_changed: (p) => (sync = (p as { status: SyncStatus }).status),
+      data_changed: refreshQuietly
+    });
   });
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') changePinOpen = recPromptOpen = recDisplayOpen = exportOpen = restoreOpen = false;
+  }
 
   async function savePatch(patch: Partial<Settings>) {
     const keys = Object.keys(patch) as (keyof Settings)[];
     if (keys.every((k) => patch[k] === settings[k])) return;
-    try {
+    await orToast(async () => {
       settings = await api.settingsUpdate(patch);
       onSettingsChanged?.(settings, sync);
       showToast('Đã lưu cài đặt');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   async function submitChangePin() {
@@ -216,10 +181,11 @@
       exportOpen = false;
       exportPass1 = '';
       exportPass2 = '';
+      const saved = `Đã lưu vào thư mục Downloads: ${res.file_name}`;
       if (res.warning === 'no_recovery_code') {
-        showToast(`Đã lưu vào thư mục Downloads: ${res.file_name} (lưu ý: chưa có mã khôi phục nên nhật ký không mở được trên máy khác)`, 8000);
+        showToast(`${saved} (lưu ý: chưa có mã khôi phục nên nhật ký không mở được trên máy khác)`, 8000);
       } else {
-        showToast(`Đã lưu vào thư mục Downloads: ${res.file_name}`, 6000);
+        showToast(saved, 6000);
       }
     } catch (e) {
       exportErr = errorMessage(e);
@@ -233,20 +199,18 @@
     const dest = await api.pickSaveFile(`SelfManager-bao-cao-loi-${today}.txt`, [
       { name: 'Văn bản', extensions: ['txt'] }
     ]);
-    if (!dest || typeof dest !== 'string') return;
-    try {
+    if (!dest) return;
+    await orToast(async () => {
       await api.errorsExport(dest);
       showToast('Đã lưu báo cáo lỗi ra file');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   async function pickRestoreFile() {
     const src = await api.pickFile([
       { name: 'Self Manager Backup', extensions: ['smbackup'] }
     ]);
-    if (!src || typeof src !== 'string') return;
+    if (!src) return;
     restoreSource = src;
     restorePass = '';
     restoreSummary = null;
@@ -285,6 +249,24 @@
   const hasDiaryPin = $derived(diaryStatus.state !== 'none');
 </script>
 
+<svelte:window onkeydown={onKey} />
+
+{#snippet problem(text: string)}
+  {#if text}
+    <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{text}</p>
+  {/if}
+{/snippet}
+
+{#snippet defaultField(id: string, label: string, key: keyof typeof defaults)}
+  <TextField
+    {id}
+    {label}
+    placeholder="Để trống nếu không đặt"
+    bind:value={defaults[key]}
+    onblur={() => savePatch({ [key]: defaults[key] || null })}
+  />
+{/snippet}
+
 <section data-page data-id="trang-cai-dat" data-feature="cai-dat">
   <div class="trang">
     <div class="tieu-de-trang">
@@ -303,43 +285,13 @@
         <div class="cot-thuong-phat">
           <div class="cot-thuong" data-id="cd-cot-thuong">
             <h3>🎁 Thưởng</h3>
-            <div class="nhom-o">
-              <label class="nhan-o" for="cd-thuong-pomo">Khi xong hết danh sách Pomodoro trong ngày</label>
-              <input
-                id="cd-thuong-pomo"
-                class="o-dien"
-                data-id="cd-thuong-pomo"
-                placeholder="Để trống nếu không đặt"
-                bind:value={rewardPomo}
-                onblur={() => savePatch({ default_reward_pomodoro: rewardPomo || null })}
-              />
-            </div>
+            {@render defaultField('cd-thuong-pomo', 'Khi xong hết danh sách Pomodoro trong ngày', 'default_reward_pomodoro')}
             <p class="nho">Phần thưởng này treo trên đầu trang Pomodoro.</p>
           </div>
           <div class="cot-phat" data-id="cd-cot-phat">
             <h3>⚡ Phạt</h3>
-            <div class="nhom-o">
-              <label class="nhan-o" for="cd-phat-qua-han">Khi có việc Quá hạn ở ô Deadline</label>
-              <input
-                id="cd-phat-qua-han"
-                class="o-dien"
-                data-id="cd-phat-qua-han"
-                placeholder="Để trống nếu không đặt"
-                bind:value={penaltyOverdue}
-                onblur={() => savePatch({ default_penalty_overdue: penaltyOverdue || null })}
-              />
-            </div>
-            <div class="nhom-o">
-              <label class="nhan-o" for="cd-phat-pomo">Khi hết ngày chưa xong danh sách Pomodoro</label>
-              <input
-                id="cd-phat-pomo"
-                class="o-dien"
-                data-id="cd-phat-pomo"
-                placeholder="Để trống nếu không đặt"
-                bind:value={penaltyPomo}
-                onblur={() => savePatch({ default_penalty_pomodoro: penaltyPomo || null })}
-              />
-            </div>
+            {@render defaultField('cd-phat-qua-han', 'Khi có việc Quá hạn ở ô Deadline', 'default_penalty_overdue')}
+            {@render defaultField('cd-phat-pomo', 'Khi hết ngày chưa xong danh sách Pomodoro', 'default_penalty_pomodoro')}
           </div>
         </div>
       </section>
@@ -370,7 +322,7 @@
             class="cong-tac"
             data-id="cd-cong-tac-buoi-khuya"
             checked={settings.night_enabled}
-            onchange={(e) => savePatch({ night_enabled: (e.currentTarget as HTMLInputElement).checked })}
+            onchange={(e) => savePatch({ night_enabled: e.currentTarget.checked })}
           />
         </div>
         <div class="dong-cai-dat" data-id="cd-dong-cac-buoi">
@@ -466,150 +418,84 @@
 </section>
 
 {#if changePinOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-doi-pin">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-doi-pin-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-doi-pin-tieu-de">Đổi mã PIN</h2>
-        <button class="nut-icon" data-id="o-doi-pin-dong" onclick={() => (changePinOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <div class="nhom-o">
-          <label class="nhan-o" for="pin-cu">PIN hiện tại</label>
-          <input id="pin-cu" type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="pin-cu" bind:value={oldPin} />
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="pin-moi">PIN mới (6 số)</label>
-          <input id="pin-moi" type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="pin-moi" bind:value={newPin1} />
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="pin-moi-2">Nhập lại PIN mới</label>
-          <input id="pin-moi-2" type="password" inputmode="numeric" maxlength="6" class="o-dien" data-id="pin-moi-2" bind:value={newPin2} />
-        </div>
-        {#if pinErr}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{pinErr}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" data-id="pin-huy" onclick={() => (changePinOpen = false)}>Hủy</button>
-        <button class="nut" data-id="pin-luu" onclick={submitChangePin}>Lưu PIN</button>
-      </div>
-    </div>
-  </div>
+  <Dialog id="o-doi-pin" title="Đổi mã PIN" closeId="o-doi-pin-dong" onClose={() => (changePinOpen = false)}>
+    <TextField id="pin-cu" label="PIN hiện tại" type="password" inputmode="numeric" maxlength={6} bind:value={oldPin} />
+    <TextField id="pin-moi" label="PIN mới (6 số)" type="password" inputmode="numeric" maxlength={6} bind:value={newPin1} />
+    <TextField id="pin-moi-2" label="Nhập lại PIN mới" type="password" inputmode="numeric" maxlength={6} bind:value={newPin2} />
+    {@render problem(pinErr)}
+    {#snippet footer()}
+      <button class="nut-phu" data-id="pin-huy" onclick={() => (changePinOpen = false)}>Hủy</button>
+      <button class="nut" data-id="pin-luu" onclick={submitChangePin}>Lưu PIN</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if recPromptOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-nhap-pin-tao-ma">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-nhap-pin-tao-ma-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-nhap-pin-tao-ma-tieu-de">Xác nhận mã PIN</h2>
-        <button class="nut-icon" onclick={() => (recPromptOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <p class="mo-ta">Nhập mã PIN hiện tại để tạo mã khôi phục mới. Mã cũ sẽ hết hiệu lực.</p>
-        <input type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={recPromptPin} />
-        {#if recPromptErr}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{recPromptErr}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" onclick={() => (recPromptOpen = false)}>Hủy</button>
-        <button class="nut" onclick={submitNewRecoveryCode}>Tạo mã</button>
-      </div>
-    </div>
-  </div>
+  <Dialog id="o-nhap-pin-tao-ma" title="Xác nhận mã PIN" onClose={() => (recPromptOpen = false)}>
+    <p class="mo-ta">Nhập mã PIN hiện tại để tạo mã khôi phục mới. Mã cũ sẽ hết hiệu lực.</p>
+    <input type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={recPromptPin} />
+    {@render problem(recPromptErr)}
+    {#snippet footer()}
+      <button class="nut-phu" onclick={() => (recPromptOpen = false)}>Hủy</button>
+      <button class="nut" onclick={submitNewRecoveryCode}>Tạo mã</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if recDisplayOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-ma-khoi-phuc">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-ma-khoi-phuc-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-ma-khoi-phuc-tieu-de">Mã khôi phục của bạn</h2>
-        <button class="nut-icon" data-id="o-ma-khoi-phuc-dong" onclick={() => (recDisplayOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <p class="mo-ta">Chép mã này ra giấy hoặc lưu nơi an toàn. <b>Đóng lại là không xem được nữa.</b> Tạo mã mới thì mã cũ hết hiệu lực.</p>
-        <div class="ma-khoi-phuc" data-id="ma-khoi-phuc-hien">{recCode}</div>
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button
-          class="nut-phu"
-          data-id="kp-sao-chep"
-          onclick={async () => {
-            await navigator.clipboard?.writeText(recCode);
-            showToast('Đã sao chép mã');
-          }}
-        >Sao chép</button>
-        <button class="nut" data-id="kp-da-chep" onclick={() => (recDisplayOpen = false)}>Tôi đã chép lại</button>
-      </div>
-    </div>
-  </div>
+  <Dialog id="o-ma-khoi-phuc" title="Mã khôi phục của bạn" closeId="o-ma-khoi-phuc-dong" onClose={() => (recDisplayOpen = false)}>
+    <p class="mo-ta">Chép mã này ra giấy hoặc lưu nơi an toàn. <b>Đóng lại là không xem được nữa.</b> Tạo mã mới thì mã cũ hết hiệu lực.</p>
+    <div class="ma-khoi-phuc" data-id="ma-khoi-phuc-hien">{recCode}</div>
+    {#snippet footer()}
+      <button
+        class="nut-phu"
+        data-id="kp-sao-chep"
+        onclick={async () => {
+          await navigator.clipboard?.writeText(recCode);
+          showToast('Đã sao chép mã');
+        }}
+      >Sao chép</button>
+      <button class="nut" data-id="kp-da-chep" onclick={() => (recDisplayOpen = false)}>Tôi đã chép lại</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if exportOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-xuat-sao-luu">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-xuat-sao-luu-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-xuat-sao-luu-tieu-de">Lưu bản dự phòng</h2>
-        <button class="nut-icon" onclick={() => (exportOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        <p class="mo-ta">Đặt mật khẩu (tối thiểu 8 ký tự) để mã hóa file dự phòng. Hãy nhớ mật khẩu này vì không có cách khôi phục nếu quên. File được lưu vào thư mục Downloads.</p>
-        <div class="nhom-o">
-          <label class="nhan-o" for="bk-p1">Mật khẩu sao lưu</label>
-          <input id="bk-p1" type="password" class="o-dien" bind:value={exportPass1} />
-        </div>
-        <div class="nhom-o">
-          <label class="nhan-o" for="bk-p2">Nhập lại mật khẩu</label>
-          <input id="bk-p2" type="password" class="o-dien" bind:value={exportPass2} />
-        </div>
-        {#if exportErr}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{exportErr}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" onclick={() => (exportOpen = false)}>Hủy</button>
-        <button class="nut" disabled={exporting} onclick={startExportBackup}>{exporting ? 'Đang lưu…' : 'Lưu'}</button>
-      </div>
-    </div>
-  </div>
+  <Dialog id="o-xuat-sao-luu" title="Lưu bản dự phòng" onClose={() => (exportOpen = false)}>
+    <p class="mo-ta">Đặt mật khẩu (tối thiểu 8 ký tự) để mã hóa file dự phòng. Hãy nhớ mật khẩu này vì không có cách khôi phục nếu quên. File được lưu vào thư mục Downloads.</p>
+    <TextField id="bk-p1" label="Mật khẩu sao lưu" data-id={undefined} type="password" bind:value={exportPass1} />
+    <TextField id="bk-p2" label="Nhập lại mật khẩu" data-id={undefined} type="password" bind:value={exportPass2} />
+    {@render problem(exportErr)}
+    {#snippet footer()}
+      <button class="nut-phu" onclick={() => (exportOpen = false)}>Hủy</button>
+      <button class="nut" disabled={exporting} onclick={startExportBackup}>{exporting ? 'Đang lưu…' : 'Lưu'}</button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if restoreOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-khoi-phuc-sao-luu">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-khoi-phuc-sao-luu-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-khoi-phuc-sao-luu-tieu-de">Khôi phục từ bản dự phòng</h2>
-        <button class="nut-icon" onclick={() => (restoreOpen = false)}>✕</button>
+  <Dialog id="o-khoi-phuc-sao-luu" title="Khôi phục từ bản dự phòng" onClose={() => (restoreOpen = false)}>
+    {#if !restoreSummary}
+      <p class="mo-ta">Nhập mật khẩu đã dùng khi tạo bản dự phòng:</p>
+      <input type="password" class="o-dien" placeholder="Mật khẩu sao lưu" bind:value={restorePass} onkeydown={(e) => { if (e.key === 'Enter') inspectBackup(); }} />
+    {:else}
+      <div class="the" style="background:var(--be-mat-2)">
+        <p><b>Từ máy:</b> {restoreSummary.device_name}</p>
+        <p><b>Ngày tạo:</b> {new Date(restoreSummary.created_at).toLocaleString('vi-VN')}</p>
+        <p><b>Nội dung:</b> {restoreSummary.tasks} việc · {restoreSummary.timetables} thời khóa biểu · {restoreSummary.goals} mục tiêu · {restoreSummary.diary_pages} trang nhật ký · {restoreSummary.notes} ghi chú</p>
       </div>
-      <div class="o-bat-len-noi">
-        {#if !restoreSummary}
-          <p class="mo-ta">Nhập mật khẩu đã dùng khi tạo bản dự phòng:</p>
-          <input type="password" class="o-dien" placeholder="Mật khẩu sao lưu" bind:value={restorePass} onkeydown={(e) => { if (e.key === 'Enter') inspectBackup(); }} />
-        {:else}
-          <div class="the" style="background:var(--be-mat-2)">
-            <p><b>Từ máy:</b> {restoreSummary.device_name}</p>
-            <p><b>Ngày tạo:</b> {new Date(restoreSummary.created_at).toLocaleString('vi-VN')}</p>
-            <p><b>Nội dung:</b> {restoreSummary.tasks} việc · {restoreSummary.timetables} thời khóa biểu · {restoreSummary.goals} mục tiêu · {restoreSummary.diary_pages} trang nhật ký · {restoreSummary.notes} ghi chú</p>
-          </div>
-          {#if restoreSummary.needs_recovery_code}
-            <div class="nhom-o">
-              <label class="nhan-o" for="bk-rec">Mã khôi phục nhật ký của bản dự phòng</label>
-              <input id="bk-rec" class="o-dien" placeholder="XXXX-XXXX-XXXX-XXXX" bind:value={restoreRecovery} />
-            </div>
-          {/if}
-        {/if}
-        {#if restoreErr}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{restoreErr}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu" onclick={() => (restoreOpen = false)}>Hủy</button>
-        {#if !restoreSummary}
-          <button class="nut" onclick={inspectBackup}>Kiểm tra file</button>
-        {:else}
-          <button class="nut" onclick={confirmRestoreBackup}>Khôi phục & gộp dữ liệu</button>
-        {/if}
-      </div>
-    </div>
-  </div>
+      {#if restoreSummary.needs_recovery_code}
+        <TextField id="bk-rec" label="Mã khôi phục nhật ký của bản dự phòng" data-id={undefined} placeholder="XXXX-XXXX-XXXX-XXXX" bind:value={restoreRecovery} />
+      {/if}
+    {/if}
+    {@render problem(restoreErr)}
+    {#snippet footer()}
+      <button class="nut-phu" onclick={() => (restoreOpen = false)}>Hủy</button>
+      {#if !restoreSummary}
+        <button class="nut" onclick={inspectBackup}>Kiểm tra file</button>
+      {:else}
+        <button class="nut" onclick={confirmRestoreBackup}>Khôi phục & gộp dữ liệu</button>
+      {/if}
+    {/snippet}
+  </Dialog>
 {/if}

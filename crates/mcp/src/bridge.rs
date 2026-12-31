@@ -6,58 +6,34 @@
 //! up on it), lists no tools and explains why on every other request; once it reaches the app
 //! it tells the AI app that the tool list changed.
 
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufRead, AsyncWrite, AsyncWriteExt};
 
-use crate::wire::{self, LineError, MAX_LINE, PROTOCOL_VERSIONS};
+use crate::wire::{self, LineError, MAX_LINE};
 
 #[cfg(windows)]
-use crate::client::{self, ConnectError, Connection};
+use crate::client::{self, Connection};
+
+type Pending<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// What the bridge needs from a connection to the app; a trait so tests can fake the app.
 pub trait Link: Send {
     /// Sends one line and, when `wait` is set, returns the answer line.
-    fn exchange<'a>(
-        &'a mut self,
-        line: &'a str,
-        wait: bool,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = std::io::Result<Option<String>>> + Send + 'a>>;
+    fn exchange<'a>(&'a mut self, line: &'a str, wait: bool) -> Pending<'a, std::io::Result<Option<String>>>;
 }
 
 pub trait Connector: Send {
     type L: Link;
-    fn connect<'a>(
-        &'a mut self,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Self::L, String>> + Send + 'a>>;
+    fn connect(&mut self) -> Pending<'_, Result<Self::L, String>>;
 }
 
 const NOT_OPEN_INSTRUCTIONS: &str = "Self Manager (the user's planner app) is not open right now, \
 or its \"Cho app AI dùng Self Manager\" (let AI apps use Self Manager) switch in Settings is off, so no tools are available. Ask the user \
 to open Self Manager; the tools appear on their own once it is open.";
-
-fn reply(id: Value, result: Value) -> String {
-    json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string()
-}
-
-fn error(id: Value, message: &str) -> String {
-    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": message } }).to_string()
-}
-
-fn local_initialize(id: Value, params: &Value) -> String {
-    let asked = params.get("protocolVersion").and_then(Value::as_str);
-    let version = asked.filter(|v| PROTOCOL_VERSIONS.contains(v)).unwrap_or(PROTOCOL_VERSIONS[0]);
-    reply(
-        id,
-        json!({
-            "protocolVersion": version,
-            "capabilities": { "tools": { "listChanged": true } },
-            "serverInfo": { "name": "self-manager", "title": "Self Manager", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": NOT_OPEN_INSTRUCTIONS,
-        }),
-    )
-}
 
 struct State<C: Connector> {
     connector: C,
@@ -139,14 +115,15 @@ where
                 Some(id) => vec![match method.as_str() {
                     "initialize" => {
                         state.hid_tools = true;
-                        local_initialize(id, msg.get("params").unwrap_or(&Value::Null))
+                        let params = msg.get("params").unwrap_or(&Value::Null);
+                        wire::initialized(id, params, env!("CARGO_PKG_VERSION"), NOT_OPEN_INSTRUCTIONS)
                     }
-                    "ping" => reply(id, json!({})),
+                    "ping" => wire::reply(id, json!({})),
                     "tools/list" => {
                         state.hid_tools = true;
-                        reply(id, json!({ "tools": [] }))
+                        wire::reply(id, json!({ "tools": [] }))
                     }
-                    _ => error(id, &why),
+                    _ => wire::error(id, -32000, &why),
                 }],
             },
         };
@@ -163,11 +140,7 @@ pub struct PipeLink(Connection);
 
 #[cfg(windows)]
 impl Link for PipeLink {
-    fn exchange<'a>(
-        &'a mut self,
-        line: &'a str,
-        wait: bool,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = std::io::Result<Option<String>>> + Send + 'a>> {
+    fn exchange<'a>(&'a mut self, line: &'a str, wait: bool) -> Pending<'a, std::io::Result<Option<String>>> {
         Box::pin(async move {
             self.0.writer.write_all(line.as_bytes()).await?;
             self.0.writer.write_all(b"\n").await?;
@@ -191,14 +164,12 @@ pub struct PipeConnector {
 #[cfg(windows)]
 impl Connector for PipeConnector {
     type L = PipeLink;
-    fn connect<'a>(
-        &'a mut self,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<PipeLink, String>> + Send + 'a>> {
+    fn connect(&mut self) -> Pending<'_, Result<PipeLink, String>> {
         Box::pin(async move {
             client::connect(&self.data_dir, env!("CARGO_PKG_VERSION"))
                 .await
                 .map(PipeLink)
-                .map_err(|e: ConnectError| e.to_string())
+                .map_err(|e| e.to_string())
         })
     }
 }

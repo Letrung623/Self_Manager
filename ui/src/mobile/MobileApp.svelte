@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
-  import { HEADER_WEEKDAYS } from '../lib/format';
-  import { askConfirm, runToastAction, showToast, toastState } from '../lib/uiState.svelte';
+  import { api, errorMessage, onEvents } from '../lib/api';
+  import { askDiscard } from '../lib/dismiss';
+  import { formatHeaderDate } from '../lib/format';
+  import { runToastAction, showToast, toastState } from '../lib/uiState.svelte';
   import type { AppStateInfo, Settings, SyncStatus, Timer } from '../lib/types';
   import { slideChosen, toastMove } from '../lib/motion';
   import { areaIcon, themeState } from '../lib/theme.svelte';
@@ -17,7 +18,7 @@
   import CalendarScreen from './CalendarScreen.svelte';
   import MoreScreen from './MoreScreen.svelte';
   import TodayScreen from './TodayScreen.svelte';
-  import { swipeStep } from './moveTask';
+  import { clickSwallower, swipeStep } from './moveTask';
   import { TABS, isDiary, swipeRoute, type MobileRoute } from './route';
   import './mobile.css';
 
@@ -86,15 +87,14 @@
   onMount(() => {
     coverViewport();
     refreshShell();
-    const unlisteners: (() => void)[] = [];
-    const on = (name: string, cb: (p: unknown) => void) =>
-      api.onEvent(name, cb).then((u) => unlisteners.push(u));
-    on('data_changed', () => refreshShell());
-    on('note_open', () => openFromWidget());
+    const stopListening = onEvents({
+      data_changed: refreshShell,
+      day_changed: refreshShell,
+      timer_phase_ended: refreshShell,
+      note_open: openFromWidget,
+      sync_status_changed: (p) => (sync = (p as { status: SyncStatus }).status.state)
+    });
     openFromWidget();
-    on('day_changed', () => refreshShell());
-    on('timer_phase_ended', () => refreshShell());
-    on('sync_status_changed', (p) => (sync = (p as { status: SyncStatus }).status.state));
 
     const onHidden = () => {
       clearTimeout(bgTimer);
@@ -108,7 +108,7 @@
     window.visualViewport?.addEventListener('scroll', onViewport);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      unlisteners.forEach((u) => u());
+      stopListening();
       window.removeEventListener('blur', onHidden);
       window.removeEventListener('focus', onShown);
       window.visualViewport?.removeEventListener('resize', onViewport);
@@ -121,26 +121,16 @@
   async function go(target: MobileRoute) {
     const leavingDiary = isDiary(route) && !isDiary(target);
     if (leavingDiary && diaryRef?.hasUnsavedEdit()) {
-      askConfirm({
-        title: 'Bỏ thay đổi?',
-        body: 'Trang nhật ký cũ đang sửa chưa được lưu.',
-        confirmLabel: 'Bỏ thay đổi',
-        onConfirm: () => {
-          diaryRef?.discardEdit();
-          return go(target);
-        }
+      askDiscard('Trang nhật ký cũ đang sửa chưa được lưu.', () => {
+        diaryRef?.discardEdit();
+        return go(target);
       });
       return;
     }
     if (route.tab === 'ghi-chu' && target.tab !== 'ghi-chu' && !((await notesRef?.flush()) ?? true)) {
-      askConfirm({
-        title: 'Bỏ thay đổi?',
-        body: 'Ghi chú đang mở chưa lưu được.',
-        confirmLabel: 'Bỏ thay đổi',
-        onConfirm: () => {
-          notesRef?.discard();
-          return go(target);
-        }
+      askDiscard('Ghi chú đang mở chưa lưu được.', () => {
+        notesRef?.discard();
+        return go(target);
       });
       return;
     }
@@ -165,7 +155,7 @@
   let enterFrom = $state(0);
   let pull = $state(0);
   let swipe: { x: number; y: number; id: number; sideways: boolean } | null = null;
-  let swallowClicksUntil = 0;
+  const { swallowNextClick, onClickCapture } = clickSwallower();
   const OWN_GESTURE = 'input, textarea, select, [data-own-swipe], .man, .o-bat-len, .lich-cuon';
 
   function onSwipeStart(e: PointerEvent) {
@@ -190,7 +180,7 @@
   function onSwipeEnd(e: PointerEvent) {
     if (!swipe || e.pointerId !== swipe.id) return;
     const step = swipeStep(e.clientX - swipe.x, e.clientY - swipe.y);
-    if (swipe.sideways) swallowClicksUntil = performance.now() + 400;
+    if (swipe.sideways) swallowNextClick();
     onSwipeCancel();
     const target = step ? swipeRoute(route, step) : null;
     if (target) go(target);
@@ -199,12 +189,6 @@
   function onSwipeCancel() {
     swipe = null;
     pull = 0;
-  }
-
-  function onClickCapture(e: MouseEvent) {
-    if (performance.now() > swallowClicksUntil) return;
-    e.stopPropagation();
-    e.preventDefault();
   }
 
   async function finishWelcome(name: string | null) {
@@ -217,11 +201,6 @@
     } catch (e) {
       showToast(errorMessage(e));
     }
-  }
-
-  function headerDate(i: AppStateInfo): string {
-    const [, m, d] = i.today.split('-');
-    return `${HEADER_WEEKDAYS[i.weekday - 1] ?? ''}, ${d}/${m}`;
   }
 </script>
 
@@ -236,7 +215,7 @@
   <header class="dau" data-id="dau-trang" data-feature="chung">
     <img class="logo-dau" src="/logo.png" alt="Self Manager" data-id="logo" />
     <div class="ngay" data-id="ngay-hom-nay">
-      {info ? headerDate(info) : ''}
+      {info ? formatHeaderDate(info.today, info.weekday).replace(/\/\d+$/, '') : ''}
       <small>{info ? `Tuần ${info.iso_week} · ` : ''}<span data-id="trang-thai-dong-bo">{SYNC_TEXT[sync]}</span></small>
     </div>
     <button class="huy-hieu" data-id="chip-dem-pomo" onclick={() => go({ tab: 'pomodoro' })}>⏱ {sessionsToday}/4 phiên</button>
@@ -386,8 +365,6 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-  }
-  .cuon {
     overflow-x: hidden;
     touch-action: pan-y;
   }
@@ -413,9 +390,6 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-  .ve {
-    align-self: flex-start;
   }
   .tab {
     isolation: isolate;

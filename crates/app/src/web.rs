@@ -7,6 +7,15 @@ use zeroize::Zeroizing;
 
 const MAX_ANSWER: usize = 2 * 1024 * 1024;
 
+/// Android has no Java-side verifier wired up, so check certificates against the
+/// Mozilla root list built into the app.
+#[cfg(target_os = "android")]
+pub(crate) fn built_in_roots() -> rustls::ClientConfig {
+    rustls::ClientConfig::builder()
+        .with_root_certificates(rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() })
+        .with_no_client_auth()
+}
+
 pub struct HttpsWeb {
     client: Option<reqwest::Client>,
 }
@@ -15,16 +24,8 @@ impl HttpsWeb {
     pub fn new() -> Self {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let builder = reqwest::Client::builder();
-        // Android has no Java-side verifier wired up, so check certificates against the
-        // Mozilla root list built into the app.
         #[cfg(target_os = "android")]
-        let builder = builder.use_preconfigured_tls(
-            rustls::ClientConfig::builder()
-                .with_root_certificates(rustls::RootCertStore {
-                    roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-                })
-                .with_no_client_auth(),
-        );
+        let builder = builder.use_preconfigured_tls(built_in_roots());
         let client = builder
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())

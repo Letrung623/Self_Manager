@@ -57,13 +57,13 @@ export type UpdateStatus = {
   ready_version: string | null;
 };
 export type BackgroundSyncStatus = { available: boolean; enabled: boolean };
-export type BackgroundStatus = { available: boolean; enabled: boolean; notifications_blocked: boolean };
+export type BackgroundStatus = BackgroundSyncStatus & { notifications_blocked: boolean };
 
 export function setApiTransport(fn: TransportFn | null) {
   customTransport = fn;
 }
 
-async function call<T>(cmd: string, input?: Record<string, unknown>): Promise<T> {
+async function call<T = Record<string, never>>(cmd: string, input?: Record<string, unknown>): Promise<T> {
   if (customTransport) {
     return customTransport<T>(cmd, input);
   }
@@ -136,6 +136,19 @@ export interface McpActivity {
   ok: boolean;
 }
 
+/** Listens until the returned function is called, also when that comes before the listeners are ready. */
+export function onEvents(handlers: Record<string, (payload: unknown) => void>): () => void {
+  let gone = false;
+  const unlisten: UnlistenFn[] = [];
+  for (const [name, run] of Object.entries(handlers)) {
+    api.onEvent(name, run).then((u) => (gone ? u() : unlisten.push(u)));
+  }
+  return () => {
+    gone = true;
+    unlisten.forEach((u) => u());
+  };
+}
+
 export const api = {
   appState: () => call<AppStateInfo>('app.state'),
   settingsGet: () => call<Settings>('settings.get'),
@@ -150,49 +163,40 @@ export const api = {
   noteImageAdd: (data: string) => call<{ name: string }>('note.imageAdd', { data }),
   noteImageGet: (id: string) => call<{ mime: string; data: string }>('note.imageGet', { id }),
   noteImageSave: (id: string) => call<{ file_name: string; place: string }>('note.imageSave', { id }),
-  noteImageCopy: (id: string) => call<Record<string, never>>('note.imageCopy', { id }),
+  noteImageCopy: (id: string) => call('note.imageCopy', { id }),
   noteImagePasted: () => call<{ data: string | null }>('note.imagePasted'),
   notePin: (id: string) => call<{ added: boolean }>('note.pin', { id }),
-  noteUnpin: (id: string) => call<Record<string, never>>('note.unpin', { id }),
-  noteSetOnTop: (id: string, on_top: boolean) => call<Record<string, never>>('note.setOnTop', { id, on_top }),
+  noteUnpin: (id: string) => call('note.unpin', { id }),
+  noteSetOnTop: (id: string, on_top: boolean) => call('note.setOnTop', { id, on_top }),
   noteWidgetTarget: () => call<{ target: { id: string | null } | null }>('note.widgetTarget'),
-  noteShowKeyboard: () => call<Record<string, never>>('note.showKeyboard'),
+  noteShowKeyboard: () => call('note.showKeyboard'),
   noteFolder: () => call<NoteFolderStatus>('note.folder'),
   noteFolderCheck: (path: string) => call<{ files: number }>('note.folderCheck', { path }),
   noteFolderSet: (path: string | null) => call<NoteFolderStatus>('note.folderSet', { path }),
   noteFolderMissing: (ids: string[], remove: boolean) =>
     call<NoteFolderStatus>('note.folderMissing', { ids, delete: remove }),
-  noteDelete: (id: string) => call<Record<string, never>>('note.delete', { id }),
+  noteDelete: (id: string) => call('note.delete', { id }),
   syncNow: () => call<SyncStatus>('sync.now'),
   syncLog: () => call<{ entries: SyncLogEntry[] }>('sync.log'),
   syncAllowNetwork: () => call<{ allowed: boolean }>('sync.allowNetwork'),
   deviceRename: (name: string) => call<SyncStatus>('device.rename', { name }),
   systemOpenSettings: (kind: 'exact_alarm' | 'notifications' | 'camera' | 'battery') =>
-    call<Record<string, never>>('system.openSettings', { kind }),
+    call('system.openSettings', { kind }),
 
   taskList: (done_cursor?: string) =>
-    call<TaskListResponse>('task.list', done_cursor ? { done_cursor } : {}),
+    call<TaskListResponse>('task.list', { done_cursor }),
   taskCreate: (title: string) => call<Task>('task.create', { title }),
   taskUpdate: (id: string, patch: TaskPatch) => call<Task>('task.update', { id, patch }),
   taskMove: (id: string, quadrant: Quadrant, due_at?: number, after_id?: string | null) =>
-    call<Task>('task.move', {
-      id,
-      quadrant,
-      ...(due_at !== undefined ? { due_at } : {}),
-      ...(after_id !== undefined ? { after_id } : {})
-    }),
+    call<Task>('task.move', { id, quadrant, due_at, after_id }),
   taskKeepInBoard: (id: string, after_id?: string | null) =>
-    call<Task>('task.keepInBoard', { id, ...(after_id !== undefined ? { after_id } : {}) }),
+    call<Task>('task.keepInBoard', { id, after_id }),
   taskReorder: (id: string, after_id: string | null) => call<Task>('task.reorder', { id, after_id }),
   taskComplete: (id: string) => call<Task>('task.complete', { id }),
   taskRestore: (id: string, quadrant?: Exclude<Quadrant, 'inbox'>, due_at?: number) =>
-    call<Task>('task.restore', {
-      id,
-      ...(quadrant !== undefined ? { quadrant } : {}),
-      ...(due_at !== undefined ? { due_at } : {})
-    }),
-  taskDelete: (id: string) => call<Record<string, never>>('task.delete', { id }),
-  taskOpenLink: (id: string) => call<Record<string, never>>('task.openLink', { id }),
+    call<Task>('task.restore', { id, quadrant, due_at }),
+  taskDelete: (id: string) => call('task.delete', { id }),
+  taskOpenLink: (id: string) => call('task.openLink', { id }),
   penaltyServe: (id: string) => call<Penalty>('penalty.serve', { id }),
 
   smallTaskList: () => call<SmallTaskList>('smallTask.list'),
@@ -214,8 +218,7 @@ export const api = {
 
   timetableImport: (source: string) =>
     call<TimetableImportResponse>('timetable.import', { source }),
-  timetableCreate: (name?: string) =>
-    call<Timetable>('timetable.create', name ? { name } : {}),
+  timetableCreate: () => call<Timetable>('timetable.create', {}),
   timetableList: () => call<{ timetables: Timetable[] }>('timetable.list'),
   timetableGet: (id: string) =>
     call<{ timetable: Timetable; events: TimetableEvent[]; can_activate: boolean }>(
@@ -225,7 +228,7 @@ export const api = {
   timetableRename: (id: string, name: string) =>
     call<Timetable>('timetable.rename', { id, name }),
   timetableDelete: (id: string) =>
-    call<Record<string, never>>('timetable.delete', { id }),
+    call('timetable.delete', { id }),
   timetableActivate: (id: string) =>
     call<{ timetable: Timetable; placements: Placement[] }>('timetable.activate', { id }),
   timetableWeek: () =>
@@ -246,12 +249,12 @@ export const api = {
     end: string;
     note?: string | null;
   }) => call<{ event: TimetableEvent; moved: Placement[] }>('event.save', ev),
-  eventDelete: (id: string) => call<Record<string, never>>('event.delete', { id }),
+  eventDelete: (id: string) => call('event.delete', { id }),
 
   categoryList: () => call<{ categories: Category[] }>('category.list'),
   categorySave: (cat: { id?: string; name: string; color: number }) =>
     call<Category>('category.save', cat),
-  categoryDelete: (id: string) => call<Record<string, never>>('category.delete', { id }),
+  categoryDelete: (id: string) => call('category.delete', { id }),
 
   roadmapList: () => call<{ items: RoadmapItem[]; figures: TimeFigures }>('roadmap.list'),
   roadmapSave: (item: {
@@ -260,7 +263,7 @@ export const api = {
     priority: number;
     session_minutes: number;
   }) => call<{ item: RoadmapItem; placement: Placement }>('roadmap.save', item),
-  roadmapDelete: (id: string) => call<Record<string, never>>('roadmap.delete', { id }),
+  roadmapDelete: (id: string) => call('roadmap.delete', { id }),
   roadmapPlace: (id: string) => call<Placement>('roadmap.place', { id }),
 
   goalTree: () => call<{ goals: Goal[] }>('goal.tree'),
@@ -279,9 +282,9 @@ export const api = {
   diaryStatus: () => call<DiaryStatus>('diary.status'),
   diarySetup: (pin: string) => call<{ recovery_code: string }>('diary.setup', { pin }),
   diaryUnlock: (pin: string) => call<{ today: string }>('diary.unlock', { pin }),
-  diaryLock: () => call<Record<string, never>>('diary.lock'),
+  diaryLock: () => call('diary.lock'),
   diaryChangePin: (current_pin: string, new_pin: string) =>
-    call<Record<string, never>>('diary.changePin', { current_pin, new_pin }),
+    call('diary.changePin', { current_pin, new_pin }),
   diaryNewRecoveryCode: (pin: string) =>
     call<{ recovery_code: string }>('diary.newRecoveryCode', { pin }),
   diaryRecover: (code: string, new_pin: string) =>
@@ -289,27 +292,24 @@ export const api = {
   diaryErase: (phrase: string, new_pin: string) =>
     call<{ recovery_code: string }>('diary.erase', { phrase, new_pin }),
   diaryList: (cursor?: string) =>
-    call<{ lines: DiaryLine[]; next: string | null }>(
-      'diary.list',
-      cursor ? { cursor } : {}
-    ),
+    call<{ lines: DiaryLine[]; next: string | null }>('diary.list', { cursor }),
   diaryGet: (date: string) =>
     call<{ date: string; text: string; saved_at: number | null }>('diary.get', { date }),
   diarySave: (date: string, text: string) =>
     call<{ saved_at: number }>('diary.save', { date, text }),
 
   diaryUnify: (own_pin: string, other_pin: string) =>
-    call<Record<string, never>>('diary.unify', { own_pin, other_pin }),
+    call('diary.unify', { own_pin, other_pin }),
 
   pairOffer: () => call<PairOffer>('pair.offer'),
-  pairStopOffer: () => call<Record<string, never>>('pair.stopOffer'),
+  pairStopOffer: () => call('pair.stopOffer'),
   pairAccept: (qr: string) => call<PairResult>('pair.accept', { qr }),
   pairResolveDiary: (pairing_id: string, own_pin: string, other_pin: string) =>
     call<PairedDevice>('pair.resolveDiary', { pairing_id, own_pin, other_pin }),
   pairCancel: (pairing_id: string) =>
-    call<Record<string, never>>('pair.cancel', { pairing_id }),
+    call('pair.cancel', { pairing_id }),
   pairRevoke: (device_id: string) =>
-    call<Record<string, never>>('pair.revoke', { device_id }),
+    call('pair.revoke', { device_id }),
 
   updateStatus: () => call<UpdateStatus>('update.status'),
   updateSet: (enabled: boolean) => call<UpdateStatus>('update.set', { enabled }),
@@ -329,7 +329,7 @@ export const api = {
     call<AiStatus>('ai.save', input),
   aiUpdate: (model: string, region?: string) =>
     call<AiStatus>('ai.update', region ? { model, region } : { model }),
-  aiTest: (pin: string) => call<Record<string, never>>('ai.test', { pin }),
+  aiTest: (pin: string) => call('ai.test', { pin }),
   aiForget: () => call<AiStatus>('ai.forget'),
   timetableImportAi: (source: string, pin: string) =>
     call<TimetableImportResponse>('timetable.importAi', { source, pin }),
@@ -340,21 +340,21 @@ export const api = {
   themePresets: (device: ThemeDevice) => call<{ looks: Look[] }>('theme.presets', { device }),
   themeCheck: (device: ThemeDevice, theme: Theme) => call<Look>('theme.check', { device, theme }),
   themeApply: (devices: ThemeDevice[], theme: Theme) =>
-    call<Record<string, never>>('theme.apply', { devices, theme }),
+    call('theme.apply', { devices, theme }),
   themeReset: (device: ThemeDevice) => call<ThemeState>('theme.reset', { device }),
-  themeRestore: (id: string) => call<Record<string, never>>('theme.restore', { id }),
+  themeRestore: (id: string) => call('theme.restore', { id }),
   themeDesign: (input: { device: ThemeDevice; wish: string; images: string[]; current?: Theme; pin?: string }) =>
     call<Look>('theme.design', input),
   themeImport: (device: ThemeDevice, file: string) => call<Look>('theme.import', { device, file }),
   themeExport: (device: ThemeDevice, destination: string) =>
-    call<Record<string, never>>('theme.export', { device, destination }),
+    call('theme.export', { device, destination }),
   themeImages: () => call<{ images: ThemeImage[] }>('theme.images'),
   themeImageData: (id: string) => call<{ url: string }>('theme.imageData', { id }),
   themeImageAdd: (name: string, data: string) => call<ThemeImage>('theme.imageAdd', { name, data }),
-  themeImageDelete: (id: string) => call<Record<string, never>>('theme.imageDelete', { id }),
+  themeImageDelete: (id: string) => call('theme.imageDelete', { id }),
 
   errorsExport: (destination: string) =>
-    call<Record<string, never>>('errors.export', { destination }),
+    call('errors.export', { destination }),
 
   backupExport: (password: string) =>
     call<{ warning: 'none' | 'no_recovery_code'; file_name: string }>('backup.export', { password }),

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage, type UpdateStatus } from '../lib/api';
+  import { api, errorMessage, onEvents, type UpdateStatus } from '../lib/api';
   import { showToast } from '../lib/uiState.svelte';
 
   let status = $state<UpdateStatus | null>(null);
@@ -17,47 +17,36 @@
 
   onMount(() => {
     load();
-    let unlisten: (() => void) | null = null;
-    api.onEvent('update_ready', load).then((u) => (unlisten = u));
-    return () => unlisten?.();
+    return onEvents({ update_ready: load });
   });
 
-  async function checkNow() {
+  async function run(work: () => Promise<unknown>, errorMs?: number) {
     busy = true;
     try {
-      status = await api.updateCheck();
-      if (!status.ready_version) showToast('Bạn đang dùng bản mới nhất');
+      await work();
     } catch (err) {
-      showToast(errorMessage(err));
+      showToast(errorMessage(err), errorMs);
     } finally {
       busy = false;
     }
   }
 
-  async function install() {
-    busy = true;
-    try {
-      await api.updateInstall();
-    } catch (err) {
-      showToast(errorMessage(err), 5000);
-    } finally {
-      busy = false;
-    }
-  }
+  const checkNow = () =>
+    run(async () => {
+      status = await api.updateCheck();
+      if (!status.ready_version) showToast('Bạn đang dùng bản mới nhất');
+    });
+
+  const install = () => run(api.updateInstall, 5000);
 
   async function toggle(e: Event) {
     const box = e.currentTarget as HTMLInputElement;
     const want = box.checked;
-    busy = true;
-    try {
+    await run(async () => {
       status = await api.updateSet(want);
       refused = want && !status.enabled;
-    } catch (err) {
-      showToast(errorMessage(err));
-    } finally {
-      busy = false;
-      box.checked = status?.enabled ?? false;
-    }
+    });
+    box.checked = status?.enabled ?? false;
   }
 </script>
 

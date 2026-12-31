@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage, isAppError } from '../lib/api';
+  import { api, errorMessage, isAppError, onEvents } from '../lib/api';
+  import Dialog from '../components/Dialog.svelte';
+  import TextField from '../lib/TextField.svelte';
+  import { askDiscard } from '../lib/dismiss';
   import { formatDdMmYyyy, formatHhMmUtc, formatRecoveryCode, HEADER_WEEKDAYS } from '../lib/format';
-  import { askConfirm, showToast } from '../lib/uiState.svelte';
+  import { orToast, showToast } from '../lib/uiState.svelte';
   import type { DiaryLine, DiaryStatus } from '../lib/types';
-  import { fadeOut } from '../lib/motion';
 
   type SubScreen = 'setup' | 'lock' | 'today' | 'old_view' | 'old_edit';
 
@@ -47,7 +49,7 @@
   let reviewLines = $state<DiaryLine[]>([]);
   let reviewNext = $state<string | null>(null);
   let reviewMobileOpen = $state(false);
-  let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
 
   let oldDate = $state('');
   let oldText = $state('');
@@ -62,7 +64,7 @@
   }
 
   export async function reload() {
-    try {
+    await orToast(async () => {
       const [st, appSt] = await Promise.all([api.diaryStatus(), api.appState()]);
       status = st;
       todayDate = appSt.today;
@@ -85,9 +87,7 @@
       } else {
         subScreen = 'lock';
       }
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   async function openTodayPage(targetDate: string) {
@@ -111,14 +111,13 @@
   }
 
   async function loadMoreReview() {
-    if (!reviewNext) return;
-    try {
-      const res = await api.diaryList(reviewNext);
+    const cursor = reviewNext;
+    if (!cursor) return;
+    await orToast(async () => {
+      const res = await api.diaryList(cursor);
       reviewLines = [...reviewLines, ...res.lines];
       reviewNext = res.next;
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   export function hasUnsavedEdit(): boolean {
@@ -159,6 +158,11 @@
     }
   }
 
+  function showLockError(e: unknown) {
+    if (isAppError(e)) retryLeft = e.details.retry_after_s ?? retryLeft;
+    lockError = errorMessage(e);
+  }
+
   async function submitUnify() {
     lockError = '';
     try {
@@ -168,23 +172,14 @@
       showToast('Đã gộp hai nhật ký thành một', 4000);
       await reload();
     } catch (e) {
-      if (isAppError(e) && e.details.retry_after_s !== undefined) {
-        retryLeft = e.details.retry_after_s;
-      }
-      lockError = errorMessage(e);
+      showLockError(e);
     }
   }
 
   export async function flushAndLock() {
-    if (autosaveTimer) {
-      clearTimeout(autosaveTimer);
-      autosaveTimer = null;
-    }
+    clearTimeout(autosaveTimer);
     if (status.state === 'unlocked' && dirty && openedDate) {
-      try {
-        await api.diarySave(openedDate, todayText);
-      } catch {
-      }
+      await api.diarySave(openedDate, todayText).catch(() => {});
     }
     if (status.state === 'unlocked' && hasUnsavedEdit()) {
       await api.diarySave(oldDate, oldEditText).catch(() => {});
@@ -209,50 +204,37 @@
       }
     }, 15000);
 
-    let unlistenLocked: (() => void) | null = null;
-    api
-      .onEvent('diary_locked', () => {
-        if (autosaveTimer) clearTimeout(autosaveTimer);
+    const unlisten = onEvents({
+      diary_locked: () => {
+        clearTimeout(autosaveTimer);
         clearTexts();
         reload();
-      })
-      .then((u) => (unlistenLocked = u));
-    let unlistenData: (() => void) | null = null;
-    api.onEvent('data_changed', () => onDataChanged()).then((u) => (unlistenData = u));
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        recoverOpen = false;
-        return;
-      }
-      if (recoverOpen) return;
-      if (subScreen === 'lock' && status.state !== 'locked') return;
-      if (subScreen === 'lock') {
-        if (/^\d$/.test(e.key)) {
-          pressDigit(e.key);
-        } else if (e.key === 'Backspace') {
-          backspaceDigit();
-        } else if (e.key === 'Enter' && pinInput.length === 6) {
-          unlockWithPin();
-        }
-      } else if (subScreen === 'setup' && setupStep !== 'recovery') {
-        if (/^\d$/.test(e.key)) {
-          pressSetupDigit(e.key);
-        } else if (e.key === 'Backspace') {
-          backspaceSetupDigit();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
+      },
+      data_changed: onDataChanged
+    });
     return () => {
       clearInterval(countdown);
       clearInterval(dayPoll);
-      unlistenLocked?.();
-      unlistenData?.();
-      window.removeEventListener('keydown', onKey);
-      if (autosaveTimer) clearTimeout(autosaveTimer);
+      unlisten();
+      clearTimeout(autosaveTimer);
     };
   });
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      recoverOpen = false;
+      return;
+    }
+    if (recoverOpen) return;
+    if (subScreen === 'lock' && status.state === 'locked') {
+      if (/^\d$/.test(e.key)) pressDigit(e.key);
+      else if (e.key === 'Backspace') backspaceDigit();
+      else if (e.key === 'Enter') unlockWithPin();
+    } else if (subScreen === 'setup') {
+      if (/^\d$/.test(e.key)) pressSetupDigit(e.key);
+      else if (e.key === 'Backspace') backspaceSetupDigit();
+    }
+  }
 
   function pressDigit(d: string) {
     if (pinInput.length >= 6) return;
@@ -275,10 +257,7 @@
       await openTodayPage(res.today);
     } catch (e) {
       pinInput = '';
-      if (isAppError(e) && e.details.retry_after_s !== undefined) {
-        retryLeft = e.details.retry_after_s;
-      }
-      lockError = errorMessage(e);
+      showLockError(e);
     }
   }
 
@@ -329,10 +308,8 @@
 
   function onTodayInput() {
     dirty = true;
-    if (autosaveTimer) clearTimeout(autosaveTimer);
-    autosaveTimer = setTimeout(() => {
-      saveToday();
-    }, 1000);
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(saveToday, 1000);
   }
 
   async function saveToday() {
@@ -352,7 +329,7 @@
   }
 
   async function openNewDay() {
-    if (autosaveTimer) clearTimeout(autosaveTimer);
+    clearTimeout(autosaveTimer);
     if (dirty) await saveToday();
     if (!dirty) await openTodayPage(todayDate);
   }
@@ -361,45 +338,33 @@
     if (subScreen === 'today' && dirty) {
       await saveToday();
     }
-    try {
+    await orToast(async () => {
       const page = await api.diaryGet(dateStr);
       oldDate = page.date;
       oldText = page.text;
       oldEditText = page.text;
       reviewMobileOpen = false;
       subScreen = 'old_view';
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   async function saveOldEdit() {
-    try {
+    await orToast(async () => {
       await api.diarySave(oldDate, oldEditText);
       oldText = oldEditText;
       subScreen = 'old_view';
       await loadReviewList();
       showToast('Đã lưu trang nhật ký');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   function afterDiscard(then: () => Promise<void> | void) {
-    if (!hasUnsavedEdit()) {
+    const leave = () => {
       discardEdit();
-      then();
-      return;
-    }
-    askConfirm({
-      title: 'Bỏ thay đổi?',
-      body: 'Nội dung vừa sửa chưa lưu sẽ bị hủy.',
-      confirmLabel: 'Bỏ thay đổi',
-      onConfirm: () => {
-        discardEdit();
-        return then();
-      }
-    });
+      return then();
+    };
+    if (hasUnsavedEdit()) askDiscard('Nội dung vừa sửa chưa lưu sẽ bị hủy.', leave);
+    else leave();
   }
 
   const cancelOldEdit = () => afterDiscard(() => {});
@@ -447,6 +412,70 @@
   const pastLines = $derived(reviewLines.filter((l) => l.date !== openedDate));
 </script>
 
+<svelte:window onkeydown={onKey} />
+
+{#snippet lockTitle(title: string, text: string)}
+  <div>
+    <h1 style="font-size:calc(22px * var(--ti-chu))">{title}</h1>
+    <p class="mo-ta">{text}</p>
+  </div>
+{/snippet}
+
+{#snippet problem(text: string)}
+  {#if text}
+    <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{text}</p>
+  {/if}
+{/snippet}
+
+{#snippet pinPad(filled: number, press: (d: string) => void, erase: () => void, named = false)}
+  <div class="cham-pin" data-id={named ? 'cham-pin' : undefined} data-feature={named ? 'nhat-ky' : undefined}>
+    {#each [0, 1, 2, 3, 4, 5] as i}
+      <span class:co={i < filled}></span>
+    {/each}
+  </div>
+  <div class="ban-phim" data-id={named ? 'ban-phim-pin' : undefined} data-feature={named ? 'nhat-ky' : undefined}>
+    {#each '123456789' as d}
+      <button data-id={named ? `phim-${d}` : undefined} onclick={() => press(d)}>{d}</button>
+    {/each}
+    <span></span>
+    <button data-id={named ? 'phim-0' : undefined} onclick={() => press('0')}>0</button>
+    <button data-id={named ? 'phim-xoa' : undefined} onclick={erase}>⌫</button>
+  </div>
+{/snippet}
+
+{#snippet reviewToggle(id: string)}
+  <button class="nut-phu nut-xem-lai-dt" data-id={id} onclick={() => (reviewMobileOpen = !reviewMobileOpen)}>📚 Xem lại</button>
+{/snippet}
+
+{#snippet review(id: string)}
+  <aside class="the xem-lai-cot" data-id={id} hidden={!reviewMobileOpen} style="padding:12px">
+    <h3 style="padding:4px 12px 8px">Xem lại</h3>
+    {#each pastLines as line (line.date)}
+      <button
+        class="dong-xem-lai"
+        class:dang-chon={subScreen === 'old_view' && line.date === oldDate}
+        onclick={() => openOldPage(line.date)}
+      >
+        <b>{formatDdMmYyyy(line.date)} · {weekdayForIso(line.date)}</b>
+        <span>{line.first_line || '(Trống)'}</span>
+      </button>
+    {/each}
+    {#if subScreen === 'today' && pastLines.length === 0}
+      <p class="nho o-rong" style="padding:8px 12px">Chưa có trang nhật ký nào trước đây.</p>
+    {/if}
+    {#if reviewNext}
+      <button class="nut-nho" style="margin:8px 12px" onclick={loadMoreReview}>Xem thêm</button>
+    {/if}
+  </aside>
+{/snippet}
+
+{#snippet newPins(prefix: string)}
+  <div class="luoi luoi-2">
+    <TextField id="{prefix}-pin1" label="PIN mới (6 số)" data-id={undefined} type="password" inputmode="numeric" maxlength={6} bind:value={recoverNewPin1} />
+    <TextField id="{prefix}-pin2" label="Nhập lại PIN mới" data-id={undefined} type="password" inputmode="numeric" maxlength={6} bind:value={recoverNewPin2} />
+  </div>
+{/snippet}
+
 {#if subScreen === 'setup'}
   <section data-page data-id="trang-nhat-ky-thiet-lap" data-menu="trang-nhat-ky-khoa" data-feature="nhat-ky">
     <div class="trang">
@@ -454,36 +483,14 @@
         <div class="hop-khoa" data-id="man-thiet-lap-pin">
           <div class="o-khoa">🔐</div>
           {#if setupStep === 'recovery'}
-            <div>
-              <h1 style="font-size:calc(22px * var(--ti-chu))">Mã khôi phục của bạn</h1>
-              <p class="mo-ta">Chép mã này ra giấy hoặc nơi an toàn. Chỉ hiện một lần, phòng khi quên PIN.</p>
-            </div>
+            {@render lockTitle('Mã khôi phục của bạn', 'Chép mã này ra giấy hoặc nơi an toàn. Chỉ hiện một lần, phòng khi quên PIN.')}
             <div class="ma-khoi-phuc" style="width:100%">{setupRecoveryCode}</div>
             <button class="nut nut-vang" style="width:100%" onclick={finishSetupRecovery}>Tôi đã chép lại</button>
           {:else}
-            <div>
-              <h1 style="font-size:calc(22px * var(--ti-chu))">Đặt mã PIN Nhật ký</h1>
-              <p class="mo-ta">
-                {setupStep === 'pin1' ? 'Tạo mã PIN 6 số để khóa nhật ký.' : 'Nhập lại 6 số vừa chọn để xác nhận.'}
-              </p>
-            </div>
+            {@render lockTitle('Đặt mã PIN Nhật ký', setupStep === 'pin1' ? 'Tạo mã PIN 6 số để khóa nhật ký.' : 'Nhập lại 6 số vừa chọn để xác nhận.')}
             {@const curPin = setupStep === 'pin1' ? setupPin1 : setupPin2}
-            <div class="cham-pin">
-              {#each [0, 1, 2, 3, 4, 5] as i}
-                <span class:co={i < curPin.length}></span>
-              {/each}
-            </div>
-            <div class="ban-phim">
-              {#each ['1','2','3','4','5','6','7','8','9'] as d}
-                <button onclick={() => pressSetupDigit(d)}>{d}</button>
-              {/each}
-              <span></span>
-              <button onclick={() => pressSetupDigit('0')}>0</button>
-              <button onclick={backspaceSetupDigit}>⌫</button>
-            </div>
-            {#if setupError}
-              <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{setupError}</p>
-            {/if}
+            {@render pinPad(curPin.length, pressSetupDigit, backspaceSetupDigit)}
+            {@render problem(setupError)}
             {#if setupStep === 'pin2'}
               <button
                 class="nut nut-vang"
@@ -504,16 +511,10 @@
         <div class="hop-khoa" data-id="man-khoa-pin" data-feature="nhat-ky">
           <div class="o-khoa">🔒</div>
           {#if status.state === 'needs_recovery'}
-            <div>
-              <h1 style="font-size:calc(22px * var(--ti-chu))">Cần mã khôi phục</h1>
-              <p class="mo-ta">Nhật ký này đến từ bản dự phòng hoặc máy khác nên PIN cũ chưa dùng được ở đây. Nhập mã khôi phục một lần để đặt PIN mới.</p>
-            </div>
+            {@render lockTitle('Cần mã khôi phục', 'Nhật ký này đến từ bản dự phòng hoặc máy khác nên PIN cũ chưa dùng được ở đây. Nhập mã khôi phục một lần để đặt PIN mới.')}
             <button class="nut nut-vang" style="width:100%" data-id="nut-nhap-ma-khoi-phuc" onclick={() => openRecover('code')}>Nhập mã khôi phục</button>
           {:else if status.state === 'needs_unify'}
-            <div>
-              <h1 style="font-size:calc(22px * var(--ti-chu))">Gộp hai nhật ký</h1>
-              <p class="mo-ta">Hai máy đã tạo nhật ký riêng trước khi đồng bộ. Nhập PIN của cả hai để gộp thành một; từ đó dùng PIN của nhật ký tạo trước.</p>
-            </div>
+            {@render lockTitle('Gộp hai nhật ký', 'Hai máy đã tạo nhật ký riêng trước khi đồng bộ. Nhập PIN của cả hai để gộp thành một; từ đó dùng PIN của nhật ký tạo trước.')}
             <div class="nhom-o" style="width:100%;text-align:left">
               <label class="nhan-o" for="gop-pin-may-nay">PIN của máy này</label>
               <input id="gop-pin-may-nay" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={unifyOwn} />
@@ -522,9 +523,7 @@
               <label class="nhan-o" for="gop-pin-may-kia">PIN của máy kia</label>
               <input id="gop-pin-may-kia" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={unifyOther} />
             </div>
-            {#if lockError}
-              <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{lockError}</p>
-            {/if}
+            {@render problem(lockError)}
             <button
               class="nut nut-vang"
               style="width:100%"
@@ -533,29 +532,10 @@
               onclick={submitUnify}
             >{retryLeft > 0 ? `Đợi ${retryLeft} giây` : 'Gộp nhật ký'}</button>
           {:else}
-          <div>
-            <h1 style="font-size:calc(22px * var(--ti-chu))">Nhật ký đang khóa</h1>
-            <p class="mo-ta">Nhập mã PIN 6 số để mở.</p>
-          </div>
-          <div class="cham-pin" data-id="cham-pin" data-feature="nhat-ky">
-            {#each [0, 1, 2, 3, 4, 5] as i}
-              <span class:co={i < pinInput.length}></span>
-            {/each}
-          </div>
-          <div class="ban-phim" data-id="ban-phim-pin" data-feature="nhat-ky">
-            {#each ['1','2','3','4','5','6','7','8','9'] as d}
-              <button data-id="phim-{d}" onclick={() => pressDigit(d)}>{d}</button>
-            {/each}
-            <span></span>
-            <button data-id="phim-0" onclick={() => pressDigit('0')}>0</button>
-            <button data-id="phim-xoa" onclick={backspaceDigit}>⌫</button>
-          </div>
-          {#if lockError}
-            <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{lockError}</p>
-          {/if}
-          {#if retryLeft > 0}
-            <p class="nho" style="color:var(--nguy-hiem);font-weight:700">Vui lòng đợi {retryLeft} giây trước khi thử lại.</p>
-          {/if}
+          {@render lockTitle('Nhật ký đang khóa', 'Nhập mã PIN 6 số để mở.')}
+          {@render pinPad(pinInput.length, pressDigit, backspaceDigit, true)}
+          {@render problem(lockError)}
+          {@render problem(retryLeft > 0 ? `Vui lòng đợi ${retryLeft} giây trước khi thử lại.` : '')}
           <button
             class="nut nut-vang"
             style="width:100%"
@@ -585,11 +565,7 @@
           {#if todayDate && openedDate && todayDate !== openedDate}
             <button class="nut-nho" onclick={openNewDay}>Mở trang ngày mới ({formatDdMmYyyy(todayDate)})</button>
           {/if}
-          <button
-            class="nut-phu nut-xem-lai-dt"
-            data-id="nut-xem-lai-nay"
-            onclick={() => (reviewMobileOpen = !reviewMobileOpen)}
-          >📚 Xem lại</button>
+          {@render reviewToggle('nut-xem-lai-nay')}
           <button
             class="nut-phu"
             data-id="nut-khoa-lai"
@@ -624,21 +600,7 @@
           ></textarea>
         </div>
 
-        <aside class="the xem-lai-cot" data-id="xem-lai-nay" hidden={!reviewMobileOpen} style="padding:12px">
-          <h3 style="padding:4px 12px 8px">Xem lại</h3>
-          {#each pastLines as line (line.date)}
-            <button class="dong-xem-lai" onclick={() => openOldPage(line.date)}>
-              <b>{formatDdMmYyyy(line.date)} · {weekdayForIso(line.date)}</b>
-              <span>{line.first_line || '(Trống)'}</span>
-            </button>
-          {/each}
-          {#if pastLines.length === 0}
-            <p class="nho o-rong" style="padding:8px 12px">Chưa có trang nhật ký nào trước đây.</p>
-          {/if}
-          {#if reviewNext}
-            <button class="nut-nho" style="margin:8px 12px" onclick={loadMoreReview}>Xem thêm</button>
-          {/if}
-        </aside>
+        {@render review('xem-lai-nay')}
       </div>
     </div>
   </section>
@@ -654,11 +616,7 @@
           >← Về hôm nay</button>
         </div>
         <div class="hang">
-          <button
-            class="nut-phu nut-xem-lai-dt"
-            data-id="nut-xem-lai-cu"
-            onclick={() => (reviewMobileOpen = !reviewMobileOpen)}
-          >📚 Xem lại</button>
+          {@render reviewToggle('nut-xem-lai-cu')}
           <button
             class="nut-phu"
             data-id="nut-chinh-sua-ngay-cu"
@@ -680,22 +638,7 @@
           <div class="giay-ke chi-xem" data-id="noi-dung-ngay-cu" style="white-space:pre-wrap">{oldText}</div>
         </div>
 
-        <aside class="the xem-lai-cot" data-id="xem-lai-cu" hidden={!reviewMobileOpen} style="padding:12px">
-          <h3 style="padding:4px 12px 8px">Xem lại</h3>
-          {#each pastLines as line (line.date)}
-            <button
-              class="dong-xem-lai"
-              class:dang-chon={line.date === oldDate}
-              onclick={() => openOldPage(line.date)}
-            >
-              <b>{formatDdMmYyyy(line.date)} · {weekdayForIso(line.date)}</b>
-              <span>{line.first_line || '(Trống)'}</span>
-            </button>
-          {/each}
-          {#if reviewNext}
-            <button class="nut-nho" style="margin:8px 12px" onclick={loadMoreReview}>Xem thêm</button>
-          {/if}
-        </aside>
+        {@render review('xem-lai-cu')}
       </div>
     </div>
   </section>
@@ -736,78 +679,50 @@
 {/if}
 
 {#if recoverOpen}
-  <div class="o-bat-len" out:fadeOut data-id="o-dung-ma-khoi-phuc">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-dung-ma-khoi-phuc-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-dung-ma-khoi-phuc-tieu-de">{eraseRecoveryShown ? 'Đã tạo lại Nhật ký' : recoverMode === 'code' ? 'Mở bằng mã khôi phục' : 'Xóa nhật ký và đặt PIN mới'}</h2>
-        <button class="nut-icon" data-id="o-dung-ma-khoi-phuc-dong" onclick={() => (recoverOpen = false)}>✕</button>
-      </div>
-      <div class="o-bat-len-noi">
-        {#if eraseRecoveryShown}
-          <p class="mo-ta">Nhật ký cũ đã được xóa trắng. Hãy chép lại mã khôi phục mới bên dưới:</p>
-          <div class="ma-khoi-phuc">{eraseRecoveryShown}</div>
-        {:else if recoverMode === 'code'}
-          <p class="mo-ta">Nhập mã khôi phục bạn đã chép lại.</p>
-          <input
-            class="o-dien"
-            placeholder="XXXX-XXXX-XXXX-XXXX"
-            style="font-family:ui-monospace,monospace;letter-spacing:.08em"
-            data-id="o-nhap-ma-khoi-phuc"
-            bind:value={recoverCode}
-          />
-          <div class="luoi luoi-2">
-            <div class="nhom-o">
-              <label class="nhan-o" for="kp-pin1">PIN mới (6 số)</label>
-              <input id="kp-pin1" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={recoverNewPin1} />
-            </div>
-            <div class="nhom-o">
-              <label class="nhan-o" for="kp-pin2">Nhập lại PIN mới</label>
-              <input id="kp-pin2" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={recoverNewPin2} />
-            </div>
-          </div>
-          <button
-            class="nut-nho nut-nguy"
-            style="align-self:flex-start"
-            onclick={() => {
-              recoverMode = 'erase';
-              recoverError = '';
-            }}
-          >Mất cả PIN lẫn mã khôi phục? Xóa nhật ký và đặt PIN mới</button>
-        {:else}
-          <p class="mo-ta">Thao tác này sẽ xóa toàn bộ các trang nhật ký hiện có và không thể hoàn tác. Gõ chính xác <b>XOA NHAT KY</b> để xác nhận.</p>
-          <input class="o-dien" placeholder="XOA NHAT KY" bind:value={recoverPhrase} />
-          <div class="luoi luoi-2">
-            <div class="nhom-o">
-              <label class="nhan-o" for="er-pin1">PIN mới (6 số)</label>
-              <input id="er-pin1" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={recoverNewPin1} />
-            </div>
-            <div class="nhom-o">
-              <label class="nhan-o" for="er-pin2">Nhập lại PIN mới</label>
-              <input id="er-pin2" type="password" inputmode="numeric" maxlength="6" class="o-dien" bind:value={recoverNewPin2} />
-            </div>
-          </div>
-        {/if}
-        {#if recoverError}
-          <p class="nho" style="color:var(--nguy-hiem);font-weight:700">{recoverError}</p>
-        {/if}
-      </div>
-      <div class="o-bat-len-cuoi">
-        {#if eraseRecoveryShown}
-          <button
-            class="nut"
-            onclick={() => {
-              recoverOpen = false;
-              eraseRecoveryShown = '';
-              reload();
-            }}
-          >Tôi đã chép lại</button>
-        {:else}
-          <button class="nut-phu" data-id="kp-huy" onclick={() => (recoverOpen = false)}>Hủy</button>
-          <button class="nut" data-id="kp-mo" onclick={submitRecover}>
-            {recoverMode === 'code' ? 'Mở khóa & đặt PIN mới' : 'Xóa nhật ký & đặt PIN mới'}
-          </button>
-        {/if}
-      </div>
-    </div>
-  </div>
+  <Dialog id="o-dung-ma-khoi-phuc" title={eraseRecoveryShown ? 'Đã tạo lại Nhật ký' : recoverMode === 'code' ? 'Mở bằng mã khôi phục' : 'Xóa nhật ký và đặt PIN mới'} closeId="o-dung-ma-khoi-phuc-dong" onClose={() => (recoverOpen = false)}>
+    {#if eraseRecoveryShown}
+      <p class="mo-ta">Nhật ký cũ đã được xóa trắng. Hãy chép lại mã khôi phục mới bên dưới:</p>
+      <div class="ma-khoi-phuc">{eraseRecoveryShown}</div>
+    {:else if recoverMode === 'code'}
+      <p class="mo-ta">Nhập mã khôi phục bạn đã chép lại.</p>
+      <input
+        class="o-dien"
+        placeholder="XXXX-XXXX-XXXX-XXXX"
+        style="font-family:ui-monospace,monospace;letter-spacing:.08em"
+        data-id="o-nhap-ma-khoi-phuc"
+        bind:value={recoverCode}
+      />
+      {@render newPins('kp')}
+      <button
+        class="nut-nho nut-nguy"
+        style="align-self:flex-start"
+        onclick={() => {
+          recoverMode = 'erase';
+          recoverError = '';
+        }}
+      >Mất cả PIN lẫn mã khôi phục? Xóa nhật ký và đặt PIN mới</button>
+    {:else}
+      <p class="mo-ta">Thao tác này sẽ xóa toàn bộ các trang nhật ký hiện có và không thể hoàn tác. Gõ chính xác <b>XOA NHAT KY</b> để xác nhận.</p>
+      <input class="o-dien" placeholder="XOA NHAT KY" bind:value={recoverPhrase} />
+      {@render newPins('er')}
+    {/if}
+    {@render problem(recoverError)}
+    {#snippet footer()}
+      {#if eraseRecoveryShown}
+        <button
+          class="nut"
+          onclick={() => {
+            recoverOpen = false;
+            eraseRecoveryShown = '';
+            reload();
+          }}
+        >Tôi đã chép lại</button>
+      {:else}
+        <button class="nut-phu" data-id="kp-huy" onclick={() => (recoverOpen = false)}>Hủy</button>
+        <button class="nut" data-id="kp-mo" onclick={submitRecover}>
+          {recoverMode === 'code' ? 'Mở khóa & đặt PIN mới' : 'Xóa nhật ký & đặt PIN mới'}
+        </button>
+      {/if}
+    {/snippet}
+  </Dialog>
 {/if}

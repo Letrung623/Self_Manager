@@ -1,12 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage } from '../lib/api';
+  import { api, errorMessage, onEvents } from '../lib/api';
+  import Dialog from '../components/Dialog.svelte';
+  import TextField from '../lib/TextField.svelte';
   import { formatMmSs } from '../lib/format';
-  import { askConfirm, showToast } from '../lib/uiState.svelte';
+  import { askConfirm, orToast, showToast } from '../lib/uiState.svelte';
+  import { SETTINGS_BEFORE_LOAD } from '../lib/types';
   import type { Settings, SmallTask, SmallTaskList, Timer, TimerPart } from '../lib/types';
   import { flip } from 'svelte/animate';
-  import { fadeOut, rowIn, rowOut } from '../lib/motion';
-  import { placeAt } from '../lib/reorder';
+  import { rowIn, rowOut } from '../lib/motion';
+  import { placeAt, placeStep } from '../lib/reorder';
   import { RowDrag, type Spot } from '../lib/rowDrag.svelte';
   import DragCard from '../components/DragCard.svelte';
 
@@ -39,25 +42,10 @@
     alarm_ready: true
   });
 
-  let settings = $state<Settings>({
-    owner_name: null,
-    default_reward_pomodoro: null,
-    default_penalty_overdue: null,
-    default_penalty_pomodoro: null,
-    night_enabled: false,
-    prep_minutes: 10,
-    work_minutes: 25,
-    rest_minutes: 5,
-    timer_mode: 'continuous',
-    first_launch_done: false,
-    remind_events: true,
-    remind_events_minutes: 15,
-    remind_deadlines: true
-  });
+  let settings = $state<Settings>(SETTINGS_BEFORE_LOAD);
 
-  let prepInput = $state('10');
-  let workInput = $state('25');
-  let restInput = $state('5');
+  type Phase = NonNullable<Timer['phase']>;
+  let minutes = $state<Record<Phase, string>>({ prep: '10', work: '25', rest: '5' });
 
   let prepRadio = $state<HTMLInputElement>();
   let focusRadio = $state<HTMLInputElement>();
@@ -75,28 +63,30 @@
   let optReward = $state('');
   let optPenalty = $state('');
 
+  const MODES = [
+    { mode: 'continuous', dataId: 'che-do-lien-mach', label: 'Liền mạch' },
+    { mode: 'stepwise', dataId: 'che-do-ngat-quang', label: 'Ngắt quãng' }
+  ] as const;
   const RING_CIRC = 2 * Math.PI * 120;
 
   export async function reload() {
-    try {
+    await orToast(async () => {
       const [stList, tm, s] = await Promise.all([
         api.smallTaskList(),
         api.timerGet(),
         api.settingsGet()
       ]);
       if (!drag.holdsBack(reload)) list = stList;
-      timer = tm;
       settings = s;
-      if (!document.activeElement?.matches('input')) {
-        prepInput = String(s.prep_minutes);
-        workInput = String(s.work_minutes);
-        restInput = String(s.rest_minutes);
-      }
-      updateDisplayRemaining();
-      onTimerUpdated?.(tm);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+      if (!document.activeElement?.matches('input')) showSavedDurations();
+      showTimer(tm);
+    });
+  }
+
+  function showTimer(tm: Timer) {
+    timer = tm;
+    updateDisplayRemaining();
+    onTimerUpdated?.(tm);
   }
 
   function updateDisplayRemaining() {
@@ -118,45 +108,25 @@
       }
     }, 250);
 
-    let unlistenData: (() => void) | null = null;
-    let unlistenPhase: (() => void) | null = null;
-    api.onEvent('data_changed', () => reload()).then((u) => (unlistenData = u));
-    api.onEvent('timer_phase_ended', () => reload()).then((u) => (unlistenPhase = u));
-    let unlistenDay: (() => void) | null = null;
-    api.onEvent('day_changed', () => reload()).then((u) => (unlistenDay = u));
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') optOpen = false;
-    };
-    window.addEventListener('keydown', onKey);
+    const unlisten = onEvents({ data_changed: reload, timer_phase_ended: reload, day_changed: reload });
     return () => {
       clearInterval(interval);
-      unlistenData?.();
-      unlistenPhase?.();
-      unlistenDay?.();
-      window.removeEventListener('keydown', onKey);
+      unlisten();
     };
   });
 
   function showSavedDurations() {
-    prepInput = String(settings.prep_minutes);
-    workInput = String(settings.work_minutes);
-    restInput = String(settings.rest_minutes);
+    minutes = {
+      prep: String(settings.prep_minutes),
+      work: String(settings.work_minutes),
+      rest: String(settings.rest_minutes)
+    };
   }
 
-  async function saveDuration(kind: 'prep' | 'work' | 'rest') {
-    const raw = kind === 'prep' ? prepInput : kind === 'work' ? workInput : restInput;
-    if (!raw.trim()) return showSavedDurations();
-    const val = Number(raw);
-    const patch =
-      kind === 'prep'
-        ? { prep_minutes: val }
-        : kind === 'work'
-          ? { work_minutes: val }
-          : { rest_minutes: val };
+  async function saveDuration(phase: Phase) {
+    if (!minutes[phase].trim()) return showSavedDurations();
     try {
-      const updated = await api.settingsUpdate(patch);
-      settings = updated;
+      settings = await api.settingsUpdate({ [`${phase}_minutes`]: Number(minutes[phase]) });
       await reload();
     } catch (e) {
       showToast(errorMessage(e));
@@ -164,14 +134,11 @@
     }
   }
 
-  async function setMode(mode: 'continuous' | 'stepwise') {
-    try {
+  const setMode = (mode: Settings['timer_mode']) =>
+    orToast(async () => {
       settings = await api.settingsUpdate({ timer_mode: mode });
       await reload();
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+    });
 
   function pickPart(next: TimerPart) {
     // The browser has already moved the dot; keep it on the real part until the core has switched.
@@ -196,47 +163,22 @@
     });
   }
 
-  async function selectPart(next: TimerPart) {
-    try {
-      timer = await api.timerSelect(next);
+  const selectPart = (next: TimerPart) =>
+    orToast(async () => {
+      const tm = await api.timerSelect(next);
       switched = true;
-      updateDisplayRemaining();
-      onTimerUpdated?.(timer);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+      showTimer(tm);
+    });
 
-  async function startTimer() {
-    try {
-      timer = await api.timerStart();
-      updateDisplayRemaining();
-      onTimerUpdated?.(timer);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+  const startTimer = () => orToast(async () => showTimer(await api.timerStart()));
 
-  async function pauseTimer() {
-    try {
-      timer = await api.timerPause();
-      updateDisplayRemaining();
-      onTimerUpdated?.(timer);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+  const pauseTimer = () => orToast(async () => showTimer(await api.timerPause()));
 
-  async function resetPhase() {
-    try {
-      timer = await api.timerResetPhase();
-      updateDisplayRemaining();
-      onTimerUpdated?.(timer);
+  const resetPhase = () =>
+    orToast(async () => {
+      showTimer(await api.timerResetPhase());
       showToast('Đã quay lại đầu phiên');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+    });
 
   async function addSmallTask() {
     const trimmed = newSmallTitle.trim();
@@ -250,48 +192,30 @@
     }
   }
 
-  async function toggleDone(st: SmallTask) {
-    try {
+  const toggleDone = (st: SmallTask) =>
+    orToast(async () => {
       const nextDone = !st.done;
       list = await api.smallTaskSetDone(st.id, nextDone);
-      if (nextDone && st.reward) {
-        showToast(`🎁 Thưởng: ${st.reward}`);
-      }
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+      if (nextDone && st.reward) showToast(`🎁 Thưởng: ${st.reward}`);
+    });
 
-  async function undoTick() {
-    try {
+  const undoTick = () =>
+    orToast(async () => {
       list = await api.smallTaskUndoLastTick();
       showToast('Đã hoàn tác lần tick gần nhất');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+    });
 
-  async function moveRow(idx: number, dir: -1 | 1) {
-    const targetIdx = idx + dir;
-    if (targetIdx < 0 || targetIdx >= list.items.length) return;
-    const item = list.items[idx];
-    const remaining = list.items.filter((x) => x.id !== item.id);
-    const afterId = targetIdx === 0 ? null : remaining[targetIdx - 1].id;
-    try {
-      list = await api.smallTaskReorder(item.id, afterId);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  }
+  const ids = () => list.items.map((x) => x.id);
 
-  async function onDrop(item: SmallTask, at: Spot) {
-    const afterId = placeAt(list.items.map((x) => x.id), item.id, at.slot);
+  async function putAfter(id: string, afterId: string | null | undefined) {
     if (afterId === undefined) return;
-    try {
-      list = await api.smallTaskReorder(item.id, afterId);
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    await orToast(async () => (list = await api.smallTaskReorder(id, afterId)));
+  }
+
+  const moveRow = (id: string, dir: -1 | 1) => putAfter(id, placeStep(ids(), id, dir));
+
+  function onDrop(item: SmallTask, at: Spot) {
+    return putAfter(item.id, placeAt(ids(), item.id, at.slot));
   }
 
   function openOptions(st: SmallTask) {
@@ -304,18 +228,17 @@
   }
 
   async function saveOptions() {
-    if (!optTask) return;
-    try {
-      list = await api.smallTaskUpdate(optTask.id, {
+    const id = optTask?.id;
+    if (!id) return;
+    await orToast(async () => {
+      list = await api.smallTaskUpdate(id, {
         title: optTitle,
         repeats_daily: optRepeats,
         reward: optReward || null,
         penalty: optPenalty || null
       });
       optOpen = false;
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
+    });
   }
 
   function deleteOptions() {
@@ -340,13 +263,30 @@
     if (timer.phase === 'rest') return 'Nghỉ';
     return `Làm · phiên ${timer.cycle}/4`;
   });
-  const totalForRing = $derived.by(() => {
-    if (timer.status === 'idle') return settings.work_minutes * 60_000;
-    return Math.max(1, timer.phase_total_ms);
-  });
+  const totalForRing = $derived(
+    timer.status === 'idle' ? settings.work_minutes * 60_000 : Math.max(1, timer.phase_total_ms)
+  );
   const dashOffset = $derived(RING_CIRC * (1 - Math.min(1, displayRemainingMs / totalForRing)));
   const allDoneToday = $derived(list.total > 0 && list.done === list.total);
 </script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (optOpen = false)} />
+
+{#snippet minutesField(phase: Phase, dataId: string, label: string)}
+  <div>
+    <span class="nhan-o">{label}</span>
+    <div class="phien-so">
+      <input
+        data-id={dataId}
+        aria-label="Số phút {label.toLowerCase()}"
+        bind:value={minutes[phase]}
+        onblur={() => saveDuration(phase)}
+        onkeydown={(e) => { if (e.key === 'Enter') saveDuration(phase); }}
+      />
+      <span class="nho">phút</span>
+    </div>
+  </div>
+{/snippet}
 
 <section data-page data-id="trang-pomodoro" data-feature="pomodoro" use:drag.root>
   <div class="trang">
@@ -420,19 +360,7 @@
                     onchange={() => pickPart('prep')}
                   />
                 </label>
-                <div>
-                  <span class="nhan-o">Chuẩn bị</span>
-                  <div class="phien-so">
-                    <input
-                      data-id="tl-chuan-bi"
-                      aria-label="Số phút chuẩn bị"
-                      bind:value={prepInput}
-                      onblur={() => saveDuration('prep')}
-                      onkeydown={(e) => { if (e.key === 'Enter') saveDuration('prep'); }}
-                    />
-                    <span class="nho">phút</span>
-                  </div>
-                </div>
+                {@render minutesField('prep', 'tl-chuan-bi', 'Chuẩn bị')}
               </div>
               <div class="phien phien-doi">
                 <label class="phien-chon">
@@ -446,32 +374,8 @@
                     onchange={() => pickPart('focus')}
                   />
                 </label>
-                <div>
-                  <span class="nhan-o">Làm</span>
-                  <div class="phien-so">
-                    <input
-                      data-id="tl-lam"
-                      aria-label="Số phút làm"
-                      bind:value={workInput}
-                      onblur={() => saveDuration('work')}
-                      onkeydown={(e) => { if (e.key === 'Enter') saveDuration('work'); }}
-                    />
-                    <span class="nho">phút</span>
-                  </div>
-                </div>
-                <div>
-                  <span class="nhan-o">Nghỉ</span>
-                  <div class="phien-so">
-                    <input
-                      data-id="tl-nghi"
-                      aria-label="Số phút nghỉ"
-                      bind:value={restInput}
-                      onblur={() => saveDuration('rest')}
-                      onkeydown={(e) => { if (e.key === 'Enter') saveDuration('rest'); }}
-                    />
-                    <span class="nho">phút</span>
-                  </div>
-                </div>
+                {@render minutesField('work', 'tl-lam', 'Làm')}
+                {@render minutesField('rest', 'tl-nghi', 'Nghỉ')}
               </div>
             </div>
           </div>
@@ -479,26 +383,18 @@
           <div class="hang hang-che-do">
             {#if part === 'focus'}
               <div class="chon-che-do" data-id="chon-che-do" data-feature="pomodoro">
-                <label>
-                  <input
-                    type="radio"
-                    name="che-do"
-                    checked={settings.timer_mode === 'continuous'}
-                    data-id="che-do-lien-mach"
-                    onchange={() => setMode('continuous')}
-                  />
-                  <span>Liền mạch</span>
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="che-do"
-                    checked={settings.timer_mode === 'stepwise'}
-                    data-id="che-do-ngat-quang"
-                    onchange={() => setMode('stepwise')}
-                  />
-                  <span>Ngắt quãng</span>
-                </label>
+                {#each MODES as { mode, dataId, label } (mode)}
+                  <label>
+                    <input
+                      type="radio"
+                      name="che-do"
+                      checked={settings.timer_mode === mode}
+                      data-id={dataId}
+                      onchange={() => setMode(mode)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                {/each}
               </div>
               <span class="nho">
                 {settings.timer_mode === 'continuous'
@@ -602,8 +498,8 @@
             <span title="Có phạt">⚡</span>
           {/if}
           <span class="len-xuong">
-            <button class="nut-icon" onclick={() => moveRow(idx, -1)} disabled={idx === 0}>↑</button>
-            <button class="nut-icon" onclick={() => moveRow(idx, 1)} disabled={idx === list.items.length - 1}>↓</button>
+            <button class="nut-icon" onclick={() => moveRow(st.id, -1)} disabled={idx === 0}>↑</button>
+            <button class="nut-icon" onclick={() => moveRow(st.id, 1)} disabled={idx === list.items.length - 1}>↓</button>
           </span>
           <button class="nut-icon" onclick={() => openOptions(st)}>…</button>
         </div>
@@ -620,39 +516,22 @@
 <DragCard {drag} />
 
 {#if optOpen && optTask}
-  <div class="o-bat-len" out:fadeOut data-id="o-viec-nho">
-    <div class="o-bat-len-than" role="dialog" aria-modal="true" aria-labelledby="o-viec-nho-tieu-de">
-      <div class="o-bat-len-dau">
-        <h2 id="o-viec-nho-tieu-de">Tùy chọn việc nhỏ</h2>
-        <button class="nut-icon" data-id="o-viec-nho-dong" onclick={() => (optOpen = false)}>✕</button>
+  <Dialog id="o-viec-nho" title="Tùy chọn việc nhỏ" closeId="o-viec-nho-dong" onClose={() => (optOpen = false)}>
+    <TextField id="vn-tuy-chon-ten" label="Tên việc" bind:value={optTitle} />
+    <div class="dong-cai-dat" data-id="vn-tuy-chon-lap">
+      <div class="gian">
+        <b>🔁 Lặp lại hằng ngày</b>
+        <p class="nho">Tự xuất hiện lại mỗi ngày, khỏi gõ lại.</p>
       </div>
-      <div class="o-bat-len-noi">
-        <div class="nhom-o">
-          <label class="nhan-o" for="vn-tuy-chon-ten">Tên việc</label>
-          <input id="vn-tuy-chon-ten" class="o-dien" data-id="vn-tuy-chon-ten" bind:value={optTitle} />
-        </div>
-        <div class="dong-cai-dat" data-id="vn-tuy-chon-lap">
-          <div class="gian">
-            <b>🔁 Lặp lại hằng ngày</b>
-            <p class="nho">Tự xuất hiện lại mỗi ngày, khỏi gõ lại.</p>
-          </div>
-          <input type="checkbox" class="cong-tac" data-id="vn-cong-tac-lap" bind:checked={optRepeats} />
-        </div>
-        <div class="luoi luoi-2">
-          <div class="nhom-o">
-            <label class="nhan-o" for="vn-thuong">🎁 Thưởng</label>
-            <input id="vn-thuong" class="o-dien" data-id="vn-thuong" placeholder="Để trống" bind:value={optReward} />
-          </div>
-          <div class="nhom-o">
-            <label class="nhan-o" for="vn-phat">⚡ Phạt</label>
-            <input id="vn-phat" class="o-dien" data-id="vn-phat" placeholder="Để trống" bind:value={optPenalty} />
-          </div>
-        </div>
-      </div>
-      <div class="o-bat-len-cuoi">
-        <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="vn-xoa" onclick={deleteOptions}>Xóa</button>
-        <button class="nut" data-id="vn-luu" onclick={saveOptions}>Lưu</button>
-      </div>
+      <input type="checkbox" class="cong-tac" data-id="vn-cong-tac-lap" bind:checked={optRepeats} />
     </div>
-  </div>
+    <div class="luoi luoi-2">
+      <TextField id="vn-thuong" label="🎁 Thưởng" placeholder="Để trống" bind:value={optReward} />
+      <TextField id="vn-phat" label="⚡ Phạt" placeholder="Để trống" bind:value={optPenalty} />
+    </div>
+    {#snippet footer()}
+      <button class="nut-phu nut-nguy" style="margin-right:auto" data-id="vn-xoa" onclick={deleteOptions}>Xóa</button>
+      <button class="nut" data-id="vn-luu" onclick={saveOptions}>Lưu</button>
+    {/snippet}
+  </Dialog>
 {/if}

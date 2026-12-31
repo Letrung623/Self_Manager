@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errorMessage, isAppError } from '../lib/api';
-  import { weekdayLabel, WEEKDAY_NAMES } from '../lib/format';
+  import { api, errorMessage, isAppError, onEvents } from '../lib/api';
+  import { slotsText, toLocalInputDate, weekdayLabel, WEEKDAY_NAMES } from '../lib/format';
   import { askConfirm, showToast } from '../lib/uiState.svelte';
   import type { Category, TimetableEvent } from '../lib/types';
   import { placedEvents } from '../lib/week';
@@ -13,21 +13,21 @@
 
   type Week = Awaited<ReturnType<typeof api.timetableWeek>>;
   type Mode = 'xem' | 'sua' | 'quan-ly';
-  type Sheet = { kind: 'event'; event: TimetableEvent | null };
 
   const SHORT_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
   const COLOR_COUNT = 9;
-  const PARTS = [
-    { key: 'morning', label: 'Sáng', tint: 'var(--buoi-sang)', until: 12 * 60 },
-    { key: 'afternoon', label: 'Chiều', tint: 'var(--buoi-chieu)', until: 18 * 60 },
-    { key: 'evening', label: 'Tối', tint: 'var(--buoi-toi)', until: 24 * 60 }
+  type Part = { key: string; label: string; tint: string; from: number; until: number };
+  const PARTS: Part[] = [
+    { key: 'morning', label: 'Sáng', tint: 'var(--buoi-sang)', from: 0, until: 12 * 60 },
+    { key: 'afternoon', label: 'Chiều', tint: 'var(--buoi-chieu)', from: 12 * 60, until: 18 * 60 },
+    { key: 'evening', label: 'Tối', tint: 'var(--buoi-toi)', from: 18 * 60, until: 24 * 60 }
   ];
 
   let mode = $state<Mode>('xem');
   let week = $state<Week | null>(null);
   let loaded = $state(false);
   let day = $state(1);
-  let sheet = $state<Sheet | null>(null);
+  let sheet = $state<{ event: TimetableEvent | null } | null>(null);
   let categories = $state<Category[]>([]);
 
   let evCat = $state('');
@@ -46,13 +46,11 @@
     const [y, m, d] = week.week_start.split('-').map(Number);
     return SHORT_DAYS.map((label, i) => {
       const cur = new Date(y, m - 1, d + i);
-      const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
-      return { wd: i + 1, label, date: cur.getDate(), isToday: iso === week!.today };
+      return { wd: i + 1, label, date: cur.getDate(), isToday: toLocalInputDate(cur.getTime()) === week!.today };
     });
   });
 
   const placed = $derived(placedEvents(week?.events ?? []));
-  const sortedEvents = $derived(placed.map((p) => p.event));
 
   async function load() {
     try {
@@ -68,33 +66,25 @@
 
   onMount(() => {
     load();
-    let unlistenData: (() => void) | null = null;
-    let unlistenDay: (() => void) | null = null;
-    api.onEvent('data_changed', () => load()).then((u) => (unlistenData = u));
-    api.onEvent('day_changed', () => load()).then((u) => (unlistenDay = u));
-    return () => {
-      unlistenData?.();
-      unlistenDay?.();
-    };
+    return onEvents({ data_changed: load, day_changed: load });
   });
 
-  const partStart = (part: number) => (part === 0 ? 0 : PARTS[part - 1].until);
-
-  function eventsIn(part: number, wd: number): TimetableEvent[] {
-    const since = partStart(part);
+  function eventsIn(part: Part, wd: number): TimetableEvent[] {
     return placed
-      .filter((e) => e.weekday === wd && e.from >= since && e.from < PARTS[part].until)
+      .filter((e) => e.weekday === wd && e.from >= part.from && e.from < part.until)
       .map((e) => e.event);
   }
 
-  function stillGoing(part: number, wd: number): TimetableEvent | undefined {
-    const since = partStart(part);
-    return placed.find((e) => e.weekday === wd && e.from < since && e.to > since)?.event;
+  function stillGoing(part: Part, wd: number): TimetableEvent | undefined {
+    return placed.find((e) => e.weekday === wd && e.from < part.from && e.to > part.from)?.event;
   }
 
   function category(ev: TimetableEvent): Category | undefined {
     return week?.categories.find((c) => c.id === ev.category_id);
   }
+
+  const name = (ev: TimetableEvent) => category(ev)?.name ?? 'Sự kiện';
+  const color = (ev: TimetableEvent) => `--m:var(--dm-${category(ev)?.color ?? 1})`;
 
   function subtitle(ev: TimetableEvent): string {
     const extra = ev.source === 'roadmap' ? 'tự xếp' : ev.note;
@@ -116,7 +106,7 @@
     evError = '';
     newCatName = '';
     evOpened = evForm();
-    sheet = { kind: 'event', event };
+    sheet = { event };
   }
 
   async function addCategory() {
@@ -155,7 +145,7 @@
         const msg = res.moved
           .map((m) =>
             m.placed.length > 0
-              ? `${m.title} → ${m.placed.map((s) => `${weekdayLabel(s.weekday)} ${s.start}–${s.end}`).join(', ')}`
+              ? `${m.title} → ${slotsText(m.placed)}`
               : `${m.title} thiếu ${m.missing} buổi`
           )
           .join('; ');
@@ -183,6 +173,11 @@
     });
   }
 </script>
+
+{#snippet about(ev: TimetableEvent)}
+  <b>{ev.source === 'roadmap' ? '🧭 ' : ''}{name(ev)}</b>
+  <span>{subtitle(ev)}</span>
+{/snippet}
 
 {#if mode === 'quan-ly'}
   <section class="trang-dt nhung" data-id="trang-lich-quan-ly" data-feature="thoi-khoa-bieu">
@@ -226,26 +221,23 @@
           {/each}
         </div>
         <div class="ds-buoi" data-id="ds-buoi">
-          {#each PARTS as part, i (part.key)}
-            {@const list = eventsIn(i, day)}
+          {#each PARTS as part (part.key)}
             <div class="buoi" data-id="buoi-{part.key}">
               <span>{part.label}</span>
               <div class="o-buoi" style="--bg:{part.tint}">
-                {#each list as ev (ev.id)}
-                  {@const cat = category(ev)}
+                {#each eventsIn(part, day) as ev (ev.id)}
                   <button
                     class="su-kien"
                     class:tu-xep={ev.source === 'roadmap'}
-                    style="--m:var(--dm-{cat?.color ?? 1})"
+                    style={color(ev)}
                     data-id="su-kien-{ev.id}"
                     onclick={() => openEvent(ev)}
                   >
-                    <b>{ev.source === 'roadmap' ? '🧭 ' : ''}{cat?.name ?? 'Sự kiện'}</b>
-                    <span>{subtitle(ev)}</span>
+                    {@render about(ev)}
                   </button>
                 {:else}
-                  {@const running = stillGoing(i, day)}
-                  <div class="trong-buoi">{running ? `${category(running)?.name ?? 'Sự kiện'} đến ${running.end}` : 'Trống'}</div>
+                  {@const running = stillGoing(part, day)}
+                  <div class="trong-buoi">{running ? `${name(running)} đến ${running.end}` : 'Trống'}</div>
                 {/each}
               </div>
             </div>
@@ -255,16 +247,14 @@
       {:else}
         <button class="nut" data-id="nut-them-su-kien" onclick={() => openEvent(null)}>＋ Thêm sự kiện</button>
         <div class="ds-sua" data-id="ds-su-kien">
-          {#each sortedEvents as ev, i (ev.id)}
-            {@const cat = category(ev)}
-            {#if i === 0 || sortedEvents[i - 1].weekday !== ev.weekday}
+          {#each placed as { event: ev }, i (ev.id)}
+            {#if placed[i - 1]?.weekday !== ev.weekday}
               <div class="nhom-thu">{weekdayLabel(ev.weekday)}</div>
             {/if}
-            <button class="sk-sua" style="--m:var(--dm-{cat?.color ?? 1})" data-id="sua-su-kien-{ev.id}" onclick={() => openEvent(ev)}>
+            <button class="sk-sua" style={color(ev)} data-id="sua-su-kien-{ev.id}" onclick={() => openEvent(ev)}>
               <span class="cham"></span>
               <span class="g">
-                <b>{ev.source === 'roadmap' ? '🧭 ' : ''}{cat?.name ?? 'Sự kiện'}</b>
-                <span>{subtitle(ev)}</span>
+                {@render about(ev)}
               </span>
               <span class="mui">›</span>
             </button>
@@ -343,14 +333,6 @@
 {/if}
 
 <style>
-  .trang-dt {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .ve {
-    align-self: flex-start;
-  }
   .trong-lich {
     display: flex;
     flex-direction: column;

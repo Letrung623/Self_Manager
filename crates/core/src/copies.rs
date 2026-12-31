@@ -8,6 +8,7 @@ use sqlx::{ConnectOptions, Connection, SqliteConnection, SqlitePool};
 use crate::db;
 use crate::error::{AppError, AppResult};
 use crate::service::CoreService;
+use crate::util::is_valid_date_str;
 
 const DAYS_KEPT: usize = 3;
 const STAGED: &str = "selfmanager.restore";
@@ -54,7 +55,7 @@ fn names(dir: &Path) -> Vec<String> {
             let name = file.strip_prefix("selfmanager-")?.strip_suffix(".db")?;
             Some(name.to_string())
         })
-        .filter(|n| chrono::NaiveDate::parse_from_str(n, "%Y-%m-%d").is_ok())
+        .filter(|n| is_valid_date_str(n))
         .collect();
     names.sort_by(|a, b| b.cmp(a));
     names

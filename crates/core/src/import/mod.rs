@@ -5,14 +5,15 @@ pub(crate) mod sources;
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::{Sqlite, Transaction};
 use ts_rs::TS;
 
-use crate::db::{device_id, make_stamp, next_local_seq, stamp_map};
+use crate::db::insert_row;
 use crate::error::{AppError, AppResult};
 use crate::platform::Platform;
 use crate::service::CoreService;
-use crate::timetable::{self, Event, Timetable};
+use crate::timetable::{self, Event, EventSource, Timetable};
 
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 
@@ -91,44 +92,19 @@ async fn insert_event(
     plat: &Platform,
 ) -> AppResult<()> {
     let now = plat.clock.now_ms();
-    let dev = device_id(tx).await?;
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, now, seq, &dev).await?;
-    let versions = stamp_map(
-        &[
-            "timetable_id",
-            "category_id",
-            "weekday",
-            "start_min",
-            "end_min",
-            "note",
-            "source",
-            "roadmap_item_id",
-            "needs_review",
-        ],
-        &stamp,
-    );
     let note = d.room.as_ref().map(|r| r.chars().take(200).collect::<String>());
-    sqlx::query(
-        "INSERT INTO event (id, created_at, updated_at, updated_by, deleted_at, versions, local_seq, timetable_id, category_id, weekday, start_min, end_min, note, source, roadmap_item_id, needs_review)
-         VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'import', NULL, ?)",
-    )
-    .bind(plat.random.new_uuid_v7(now))
-    .bind(now)
-    .bind(now)
-    .bind(&dev)
-    .bind(versions)
-    .bind(seq)
-    .bind(timetable_id)
-    .bind(category_id)
-    .bind(d.weekday)
-    .bind(d.start_min)
-    .bind(d.end_min)
-    .bind(note)
-    .bind(i64::from(d.needs_review))
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+    let cells = [
+        ("timetable_id", json!(timetable_id)),
+        ("category_id", json!(category_id)),
+        ("weekday", json!(d.weekday)),
+        ("start_min", json!(d.start_min)),
+        ("end_min", json!(d.end_min)),
+        ("note", json!(note)),
+        ("source", json!(EventSource::Import)),
+        ("roadmap_item_id", json!(null)),
+        ("needs_review", json!(d.needs_review)),
+    ];
+    insert_row(tx, "event", &plat.random.new_uuid_v7(now), now, &cells).await
 }
 
 pub(crate) async fn read_source(source: &str) -> AppResult<(Vec<u8>, sources::Kind)> {
@@ -164,18 +140,18 @@ impl CoreService {
             return Err(nothing_found());
         }
 
-        let _guard = self.write_lock.lock().await;
-        let mut tx = self.pool.begin().await?;
-        let created = timetable::create_timetable(&mut tx, None, &self.plat).await?;
-        for d in &parsed.drafts {
-            let name: String = d.subject.chars().take(100).collect();
-            let category =
-                crate::roadmap::find_or_create_category_for_item(&mut tx, name.trim(), &self.plat).await?;
-            insert_event(&mut tx, &created.id, &category, d, &self.plat).await?;
-        }
-        let full = timetable::get_timetable(&mut tx, &created.id).await?;
-        tx.commit().await?;
-        self.emit_data_changed(&["timetable"]);
+        let full = self
+            .write(&["timetable"], async |tx| {
+                let created = timetable::create_timetable(tx, None, &self.plat).await?;
+                for d in &parsed.drafts {
+                    let name: String = d.subject.chars().take(100).collect();
+                    let category =
+                        crate::roadmap::find_or_create_category_for_item(tx, name.trim(), &self.plat).await?;
+                    insert_event(tx, &created.id, &category, d, &self.plat).await?;
+                }
+                timetable::get_timetable(tx, &created.id).await
+            })
+            .await?;
         Ok(TimetableImportResponse {
             timetable: full.timetable,
             events: full.events,

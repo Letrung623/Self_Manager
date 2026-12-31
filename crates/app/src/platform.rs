@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{
-    Alarm, Discovery, EventSink, Files, LocalQr, PeerFound, Qr, Secrets,
+    Alarm, Discovery, EventSink, Files, PeerFound, Secrets,
 };
 use self_manager_core::reminders::Reminder;
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
@@ -30,24 +30,20 @@ pub fn init_secret_store() -> Result<(), String> {
     Ok(())
 }
 
-fn keyring_service() -> String {
-    match crate::test_data_dir() {
+fn key_entry(name: &str) -> AppResult<Entry> {
+    let service = match crate::test_data_dir() {
         Some(dir) => format!("{KEYRING_SERVICE}.test.{}", dir.display()),
         None => KEYRING_SERVICE.to_string(),
-    }
+    };
+    Entry::new(&service, name)
+        .map_err(|e| AppError::io(format!("Không truy cập được kho khóa của máy: {e}"), "keyring_entry_error"))
 }
 
 pub struct KeyringSecrets;
 
 impl Secrets for KeyringSecrets {
     fn get_secret(&self, name: &str) -> AppResult<Option<Vec<u8>>> {
-        let entry = Entry::new(&keyring_service(), name).map_err(|e| {
-            AppError::io(
-                format!("Không truy cập được kho khóa của máy: {e}"),
-                "keyring_entry_error",
-            )
-        })?;
-        match entry.get_secret() {
+        match key_entry(name)?.get_secret() {
             Ok(bytes) => Ok(Some(bytes)),
             Err(KeyError::NoEntry) => Ok(None),
             Err(e) => Err(AppError::io(
@@ -58,13 +54,7 @@ impl Secrets for KeyringSecrets {
     }
 
     fn set_secret(&self, name: &str, value: &[u8]) -> AppResult<()> {
-        let entry = Entry::new(&keyring_service(), name).map_err(|e| {
-            AppError::io(
-                format!("Không truy cập được kho khóa của máy: {e}"),
-                "keyring_entry_error",
-            )
-        })?;
-        entry.set_secret(value).map_err(|e| {
+        key_entry(name)?.set_secret(value).map_err(|e| {
             AppError::io(
                 format!("Không lưu được khóa bảo mật vào máy: {e}"),
                 "keyring_write_error",
@@ -73,13 +63,7 @@ impl Secrets for KeyringSecrets {
     }
 
     fn delete_secret(&self, name: &str) -> AppResult<()> {
-        let entry = Entry::new(&keyring_service(), name).map_err(|e| {
-            AppError::io(
-                format!("Không truy cập được kho khóa của máy: {e}"),
-                "keyring_entry_error",
-            )
-        })?;
-        match entry.delete_credential() {
+        match key_entry(name)?.delete_credential() {
             Ok(()) | Err(KeyError::NoEntry) => Ok(()),
             Err(e) => Err(AppError::io(
                 format!("Không xóa được khóa bảo mật trên máy: {e}"),
@@ -101,10 +85,6 @@ impl NotifyAlarm {
             scheduled: Mutex::new(Vec::new()),
         }
     }
-
-    pub fn next_end_ms(&self) -> Option<i64> {
-        self.scheduled.lock().unwrap().first().copied()
-    }
 }
 
 #[cfg(target_os = "android")]
@@ -113,16 +93,9 @@ fn phase_end_id(end_ms: i64) -> i32 {
 }
 
 #[cfg(target_os = "android")]
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
-}
-
-#[cfg(target_os = "android")]
 impl NotifyAlarm {
     fn cancel_pending(&self, ends: impl IntoIterator<Item = i64>) {
-        let now = now_ms();
+        let now = chrono::Utc::now().timestamp_millis();
         let ids: Vec<i32> = ends.into_iter().filter(|e| *e > now).map(phase_end_id).collect();
         if !ids.is_empty() {
             let _ = self.app.notification().cancel(ids);
@@ -138,7 +111,7 @@ impl Alarm for NotifyAlarm {
         #[cfg(target_os = "android")]
         {
             self.cancel_pending(old.into_iter().filter(|e| !ends_at_ms.contains(e)));
-            let now = now_ms();
+            let now = chrono::Utc::now().timestamp_millis();
             for end_ms in ends_at_ms.iter().copied().filter(|e| *e > now) {
                 let Ok(date) =
                     time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(end_ms) * 1_000_000)
@@ -263,6 +236,11 @@ impl OsFiles {
     }
 }
 
+#[cfg(windows)]
+fn open_in_windows(address: &str) -> std::io::Result<()> {
+    std::process::Command::new("rundll32.exe").arg("url.dll,FileProtocolHandler").arg(address).spawn().map(drop)
+}
+
 impl Files for OsFiles {
     fn open_external_url(&self, raw_url: &str) -> AppResult<()> {
         let parsed = url::Url::parse(raw_url).map_err(|_| {
@@ -276,24 +254,10 @@ impl Files for OsFiles {
             ));
         }
         #[cfg(target_os = "android")]
-        {
-            use tauri_plugin_opener::OpenerExt;
-            return self.app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| {
-                AppError::io(format!("Không mở được trình duyệt: {e}"), "open_url_failed")
-            });
-        }
+        let opened = tauri_plugin_opener::OpenerExt::opener(&self.app).open_url(parsed.as_str(), None::<&str>);
         #[cfg(windows)]
-        std::process::Command::new("rundll32.exe")
-            .arg("url.dll,FileProtocolHandler")
-            .arg(parsed.as_str())
-            .spawn()
-            .map_err(|e| {
-                AppError::io(
-                    format!("Không mở được trình duyệt: {e}"),
-                    "open_url_failed",
-                )
-            })?;
-        Ok(())
+        let opened = open_in_windows(parsed.as_str());
+        opened.map_err(|e| AppError::io(format!("Không mở được trình duyệt: {e}"), "open_url_failed"))
     }
 
     #[cfg(target_os = "android")]
@@ -317,17 +281,8 @@ impl Files for OsFiles {
                 ));
             }
         };
-        std::process::Command::new("rundll32.exe")
-            .arg("url.dll,FileProtocolHandler")
-            .arg(uri)
-            .spawn()
-            .map_err(|e| {
-                AppError::io(
-                    format!("Không mở được Cài đặt Windows: {e}"),
-                    "open_settings_failed",
-                )
-            })?;
-        Ok(())
+        open_in_windows(uri)
+            .map_err(|e| AppError::io(format!("Không mở được Cài đặt Windows: {e}"), "open_settings_failed"))
     }
 }
 
@@ -414,8 +369,4 @@ impl EventSink for TauriEventSink {
     fn emit(&self, event_name: &str, payload: serde_json::Value) {
         let _ = self.app.emit(event_name, payload);
     }
-}
-
-pub fn make_local_qr() -> Box<dyn Qr> {
-    Box::new(LocalQr)
 }

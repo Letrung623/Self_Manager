@@ -4,10 +4,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Sqlite, Transaction};
 
 use crate::crypto::{self, Key};
-use crate::db::{device_id, device_name, make_stamp, next_local_seq, stamp_map};
+use crate::db::{device_id, device_name, stamp_map};
 use crate::error::{AppError, AppResult};
 use crate::platform::Platform;
-use crate::sync::merge::ENTRY_UNIT;
+use crate::sync::merge::{keep_newest, new_stamp, ENTRY_UNIT};
 
 pub type Seen = BTreeMap<String, String>;
 
@@ -37,13 +37,6 @@ pub struct Opened {
 fn aad(date: &str, device: &str, key_id: &str) -> Vec<u8> {
     let writer = device.split('~').next().unwrap_or(device);
     format!("{date}|{writer}|{key_id}").into_bytes()
-}
-
-fn note_seen(seen: &mut Seen, device: &str, stamp: &str) {
-    let e = seen.entry(device.to_string()).or_default();
-    if stamp > e.as_str() {
-        *e = stamp.to_string();
-    }
 }
 
 async fn live_versions(tx: &mut Transaction<'_, Sqlite>, date: &str) -> AppResult<Vec<Version>> {
@@ -98,9 +91,9 @@ pub async fn read(
             .and_then(|raw| serde_json::from_slice::<Plain>(&raw).ok())
             .ok_or_else(|| AppError::io("Trang nhật ký này bị hỏng", "diary_page_damaged"))?;
         for (d, s) in &v.seen {
-            note_seen(&mut seen, d, s);
+            keep_newest(&mut seen, d, s);
         }
-        note_seen(&mut seen, &v.device, &v.stamp);
+        keep_newest(&mut seen, &v.device, &v.stamp);
         saved_at = saved_at.max(Some(v.updated_at));
         if kept.iter().any(|k| k.text.contains(&plain.text)) {
             continue;
@@ -122,14 +115,12 @@ pub async fn read(
 pub async fn read_and_settle(
     tx: &mut Transaction<'_, Sqlite>,
     date: &str,
-    key_id: &str,
-    key: &Key,
+    key: (&str, &Key),
     plat: &Platform,
 ) -> AppResult<Opened> {
-    let mut page = read(tx, date, &[(key_id, key)]).await?;
+    let mut page = read(tx, date, &[key]).await?;
     if page.combined {
-        page.saved_at =
-            Some(write(tx, date, key_id, key, &page.text, &mut page.seen, plat).await?);
+        page.saved_at = Some(write(tx, date, key, &page.text, &mut page.seen, plat).await?);
     }
     Ok(page)
 }
@@ -137,8 +128,7 @@ pub async fn read_and_settle(
 async fn write(
     tx: &mut Transaction<'_, Sqlite>,
     date: &str,
-    key_id: &str,
-    key: &Key,
+    (key_id, key): (&str, &Key),
     text: &str,
     seen: &mut Seen,
     plat: &Platform,
@@ -151,8 +141,7 @@ async fn write(
     );
     let (nonce, ct) = crypto::seal(key, &plain, &aad(date, &me, key_id), plat.random.as_ref())?;
     let now = plat.clock.now_ms();
-    let seq = next_local_seq(tx).await?;
-    let stamp = make_stamp(tx, now, seq, &me).await?;
+    let (_, seq, stamp) = new_stamp(tx, now).await?;
     let seen_json = serde_json::to_string(seen).unwrap_or_else(|_| "{}".into());
     sqlx::query(
         "INSERT INTO diary_entry (id, created_at, updated_at, updated_by, deleted_at, versions, local_seq, date, device_id, key_id, nonce, ciphertext, seen)
@@ -175,24 +164,23 @@ async fn write(
     .bind(seen_json)
     .execute(&mut **tx)
     .await?;
-    note_seen(seen, &me, &stamp);
+    keep_newest(seen, &me, &stamp);
     Ok(now)
 }
 
 pub async fn save(
     tx: &mut Transaction<'_, Sqlite>,
     date: &str,
-    key_id: &str,
-    key: &Key,
+    key: (&str, &Key),
     text: &str,
     seen: &mut Seen,
     plat: &Platform,
 ) -> AppResult<i64> {
-    let current = read(tx, date, &[(key_id, key)]).await?;
+    let current = read(tx, date, &[key]).await?;
     match current.saved_at {
         None if text.trim().is_empty() => Ok(plat.clock.now_ms()),
         Some(at) if text == current.text && !current.combined => Ok(at),
-        _ => write(tx, date, key_id, key, text, seen, plat).await,
+        _ => write(tx, date, key, text, seen, plat).await,
     }
 }
 
@@ -205,7 +193,7 @@ pub async fn rekey(
     for date in dates_under(tx, from.0).await? {
         let mut page = read(tx, &date, &[from, to]).await?;
         if !page.text.trim().is_empty() {
-            write(tx, &date, to.0, to.1, &page.text, &mut page.seen, plat).await?;
+            write(tx, &date, to, &page.text, &mut page.seen, plat).await?;
         }
     }
     Ok(())

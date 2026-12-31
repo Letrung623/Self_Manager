@@ -42,15 +42,9 @@ export interface Task {
   created_at: number;
 }
 
-export interface TaskPatch {
-  title?: string;
-  due_at?: number | null;
-  link?: string | null;
-  note?: string | null;
-  reward?: string | null;
-  penalty?: string | null;
-  delegate_name?: string | null;
-}
+export type TaskPatch = Partial<
+  Pick<Task, 'title' | 'due_at' | 'link' | 'note' | 'reward' | 'penalty' | 'delegate_name'>
+>;
 
 export interface Penalty {
   id: string;
@@ -85,12 +79,7 @@ export interface SmallTask {
   penalty: string | null;
 }
 
-export interface SmallTaskPatch {
-  title?: string;
-  repeats_daily?: boolean;
-  reward?: string | null;
-  penalty?: string | null;
-}
+export type SmallTaskPatch = Partial<Omit<SmallTask, 'id' | 'done'>>;
 
 export interface SmallTaskList {
   date: string;
@@ -229,21 +218,24 @@ export interface Settings {
   remind_deadlines: boolean;
 }
 
-export interface SettingsPatch {
-  owner_name?: string | null;
-  default_reward_pomodoro?: string | null;
-  default_penalty_overdue?: string | null;
-  default_penalty_pomodoro?: string | null;
-  night_enabled?: boolean;
-  prep_minutes?: number;
-  work_minutes?: number;
-  rest_minutes?: number;
-  timer_mode?: 'continuous' | 'stepwise';
-  first_launch_done?: boolean;
-  remind_events?: boolean;
-  remind_events_minutes?: number;
-  remind_deadlines?: boolean;
-}
+export type SettingsPatch = Partial<Settings>;
+
+/** What a page shows until the core has answered. */
+export const SETTINGS_BEFORE_LOAD: Settings = {
+  owner_name: null,
+  default_reward_pomodoro: null,
+  default_penalty_overdue: null,
+  default_penalty_pomodoro: null,
+  night_enabled: false,
+  prep_minutes: 10,
+  work_minutes: 25,
+  rest_minutes: 5,
+  timer_mode: 'continuous',
+  first_launch_done: false,
+  remind_events: true,
+  remind_events_minutes: 15,
+  remind_deadlines: true
+};
 
 export interface SyncStatus {
   state: 'unpaired' | 'synced' | 'syncing' | 'disconnected';
@@ -258,6 +250,14 @@ export interface SyncStatus {
   problem: 'none' | 'no_network' | 'peer_unreachable' | 'version_mismatch' | 'clock_skew' | 'permission_needed' | 'not_paired' | 'bad_data';
   problem_device_id: string | null;
 }
+
+export const SYNC_BEFORE_LOAD: SyncStatus = {
+  state: 'unpaired',
+  this_device_name: 'Windows',
+  devices: [],
+  problem: 'none',
+  problem_device_id: null
+};
 
 export interface NoteItem {
   id: string;
