@@ -21,6 +21,9 @@ bấm Lưu, có trên mọi máy đã ghép. Chữ lưu ở dạng Markdown thư
   được tạo khi đã có chữ, nên mở rồi đóng không để lại gì. Trên điện thoại nút này là dấu ＋ tròn nổi ở góc dưới bên phải.
 - Thanh công cụ dính ở trên khi cuộn: `gc-tieu-de` (chữ thường → `#` → `##` → `###` → chữ thường), `gc-o-tick`,
   `gc-gach-dong`, `gc-dam` (Ctrl+B), `gc-ma` (khối code). Áp cho mọi dòng đang chọn; bấm lần nữa thì bỏ.
+- Hoàn tác `gc-hoan-tac` (Ctrl+Z) và làm lại `gc-lam-lai` (Ctrl+Y, Ctrl+Shift+Z) ở đầu thanh công cụ, cho nội dung, ô tick, ảnh, định dạng và
+  tên ghi chú, theo đúng thứ tự đã làm. Phím tắt cũng chạy khi con trỏ ở ô tên hoặc chưa ở trong bài, và trong cửa sổ nổi. Nút mờ khi không còn
+  bước nào. Kết quả được tự lưu như khi gõ (BR-NOTE-32).
 - Khối code: bấm `gc-ma`, hoặc gõ ```` ``` ````, `'''` hay `"""` ở dòng riêng rồi Enter; app tự thêm dòng đóng và lưu thành ```` ``` ````. Tự gõ dòng đóng rồi
   Enter thì ra khỏi khối. Enter ở dòng `'''` / `"""` của đoạn dán vào thì cả cặp thành khối code.
   Bôi đen đoạn đã có `'''` / `"""` ở đầu và cuối rồi bấm `gc-ma` thì hai dòng đó thành dòng mở và đóng. Hai dòng này chỉ hiện khi
@@ -153,6 +156,8 @@ thì toast "Ghi chú này còn trống".
   trên từng màu của hình trang trí; viền ô tick đạt 3:1.
 - **BR-NOTE-31** Cửa sổ nổi không có ô ở taskbar và không nằm trong Alt+Tab. Bấm Win+D (hiện desktop) thì mọi ghi chú nổi vẫn thấy, kể cả
   chưa ghim; mở lại một app thì ghi chú chưa ghim lùi ra sau app đó. Bị app khác che thì gọi lên bằng Win+D, hoặc mở lại từ trang Ghi chú.
+- **BR-NOTE-32** Lịch sử hoàn tác là của lần mở ghi chú đó: mở ghi chú khác hoặc đóng lại thì hết, không lưu, không đồng bộ. Chữ nhận từ máy khác
+  không nằm trong lịch sử, nên hoàn tác chỉ gỡ phần đã sửa ở đây; tên vừa đổi ở máy khác thì các bước đổi tên cũ hơn không còn tác dụng.
 
 Gộp dựa vào cột `seen` (JSON: mỗi máy → stamp mới nhất mà bản này đã thấy). Bản đã thấy bản kia thì thay nó; không bên nào
 thấy bên nào thì là hai lần sửa riêng.

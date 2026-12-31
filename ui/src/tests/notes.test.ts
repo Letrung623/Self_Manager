@@ -178,8 +178,11 @@ describe('Folding by heading', () => {
     edits = [];
     editor = createNoteEditor({
       parent: document.body,
+      title: '',
       doc,
       onEdit: (t) => edits.push(t),
+      onTitle: () => {},
+      onHistory: () => {},
       onImages: () => {},
       onHiddenPaste: () => {}
     });
@@ -233,7 +236,7 @@ describe('Folding by heading', () => {
     editor.view.dispatch({ changes: { from: 0, insert: 'đầu\n' } });
     editor.view.dispatch({ changes: { from: editor.view.state.doc.length, insert: ' cuối' } });
     expect(folds()).toHaveLength(1);
-    editor.replace(editor.view.state.doc.toString().replace('a2', 'a2\nmới'));
+    editor.replace('', editor.view.state.doc.toString().replace('a2', 'a2\nmới'));
     expect(folds()).toEqual([]);
     buttons()[0].click();
     expect(folds()).toHaveLength(1);
@@ -369,6 +372,106 @@ describe('Notes page', () => {
     delete c.store.n1;
     c.fromOtherDevice();
     await waitFor(() => expect(byId('soan-ghi-chu')).toBeNull());
+  });
+
+  describe('undo and redo', () => {
+    const key = (target: Element, k: string, code: number, shiftKey = false) =>
+      fireEvent.keyDown(target, { key: k, keyCode: code, ctrlKey: true, shiftKey });
+    const titleValue = () => (byId('gc-ten') as HTMLInputElement).value;
+    const off = (id: string) => byId(id)!.getAttribute('aria-disabled') === 'true';
+    const content = () => byId('gc-noi-dung')!;
+    async function openNote(id: string, body: string) {
+      await waitFor(() => expect(byId(`gc-${id}`)).toBeTruthy());
+      await fireEvent.click(byId(`gc-${id}`)!);
+      await waitFor(() => expect(text()).toBe(body));
+    }
+
+    it('takes a change back and forth with the buttons, and saves the result each time', async () => {
+      const c = core();
+      render(NotesPage);
+      await openNote('n1', 'sữa');
+      expect([off('gc-hoan-tac'), off('gc-lam-lai')]).toEqual([true, true]);
+      await fireEvent.click(byId('gc-gach-dong')!);
+      await waitFor(() => expect(c.store.n1.body).toBe('- sữa'), { timeout: 2000 });
+      expect([off('gc-hoan-tac'), off('gc-lam-lai')]).toEqual([false, true]);
+      await fireEvent.click(byId('gc-hoan-tac')!);
+      expect([off('gc-hoan-tac'), off('gc-lam-lai')]).toEqual([true, false]);
+      await waitFor(() => expect(c.store.n1.body).toBe('sữa'), { timeout: 2000 });
+      await fireEvent.click(byId('gc-lam-lai')!);
+      await waitFor(() => expect(c.store.n1.body).toBe('- sữa'), { timeout: 2000 });
+      expect(c.inputsOf('note.save').map((i) => i.version)).toEqual(['v1', 'v2', 'v3']);
+    });
+
+    it('listens to Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z in the text and after ticking a box', async () => {
+      const c = core();
+      c.store.n1.body = '- [ ] sữa';
+      render(NotesPage);
+      await waitFor(() => expect(byId('gc-n1')).toBeTruthy());
+      await fireEvent.click(byId('gc-n1')!);
+      const box = () => content().querySelector<HTMLInputElement>('.nd-o')!;
+      await waitFor(() => expect(box()).toBeTruthy());
+      for (const target of [document.body, content()]) {
+        await fireEvent.click(box());
+        expect(box().checked).toBe(true);
+        await key(target, 'z', 90);
+        expect(box().checked).toBe(false);
+        await key(target, 'y', 89);
+        expect(box().checked).toBe(true);
+        await key(target, 'z', 90);
+        expect(box().checked).toBe(false);
+        await key(target, 'Z', 90, true);
+        expect(box().checked).toBe(true);
+        await key(target, 'z', 90);
+      }
+    });
+
+    it('takes back the title in the same order as the text', async () => {
+      const c = core();
+      render(NotesPage);
+      await openNote('n1', 'sữa');
+      await type('Đ');
+      await type('Đi');
+      await fireEvent.click(byId('gc-gach-dong')!);
+      await key(byId('gc-ten')!, 'z', 90);
+      expect([titleValue(), text()]).toEqual(['Đi', 'sữa']);
+      await key(byId('gc-ten')!, 'z', 90);
+      expect([titleValue(), text()]).toEqual(['Mua sắm', 'sữa']);
+      await key(byId('gc-ten')!, 'y', 89);
+      expect(titleValue()).toBe('Đi');
+      await waitFor(() => expect(c.store.n1).toMatchObject({ title: 'Đi', body: 'sữa' }), { timeout: 2000 });
+    });
+
+    it('never reaches into another note', async () => {
+      const c = core();
+      c.store.n3 = { title: 'Khác', body: 'riêng', n: 1 };
+      render(NotesPage);
+      await openNote('n1', 'sữa');
+      await type('Đi chợ');
+      await fireEvent.click(byId('gc-gach-dong')!);
+      await openNote('n3', 'riêng');
+      expect([off('gc-hoan-tac'), off('gc-lam-lai')]).toEqual([true, true]);
+      for (const target of [byId('gc-ten')!, content()]) await key(target, 'z', 90);
+      expect([titleValue(), text()]).toEqual(['Khác', 'riêng']);
+      expect(c.store.n1).toMatchObject({ title: 'Đi chợ', body: '- sữa' });
+      expect(c.inputsOf('note.save').every((i) => i.id === 'n1')).toBe(true);
+    });
+
+    it('leaves what another device wrote alone', async () => {
+      const c = core();
+      render(NotesPage);
+      await openNote('n1', 'sữa');
+      await type('Đi chợ');
+      await fireEvent.click(byId('gc-gach-dong')!);
+      await waitFor(() => expect(c.store.n1).toMatchObject({ title: 'Đi chợ', body: '- sữa' }), { timeout: 2000 });
+      c.store.n1 = { title: 'Chợ sớm', body: '- sữa\ntrứng', n: 9 };
+      c.fromOtherDevice();
+      await waitFor(() => expect(titleValue()).toBe('Chợ sớm'));
+      await fireEvent.click(byId('gc-hoan-tac')!);
+      await fireEvent.click(byId('gc-hoan-tac')!);
+      expect([titleValue(), text()]).toEqual(['Chợ sớm', 'sữa\ntrứng']);
+      await waitFor(() => expect(c.store.n1).toMatchObject({ title: 'Chợ sớm', body: 'sữa\ntrứng' }), { timeout: 2000 });
+      expect(c.inputsOf('note.save').at(-1)!.version).toBe('v9');
+    });
   });
 
   const paper = (el: HTMLElement | null) => el!.style.getPropertyValue('--be-mat');

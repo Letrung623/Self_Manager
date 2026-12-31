@@ -1,4 +1,15 @@
-import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentLess,
+  indentMore,
+  invertedEffects,
+  redo,
+  redoDepth,
+  undo,
+  undoDepth
+} from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree, indentUnit, syntaxTree } from '@codemirror/language';
 import {
@@ -10,6 +21,9 @@ import {
   Prec,
   type Range,
   type StateCommand,
+  StateEffect,
+  StateField,
+  Transaction,
   type TransactionSpec
 } from '@codemirror/state';
 import {
@@ -425,6 +439,23 @@ function copyWithImages(e: ClipboardEvent, view: EditorView): boolean {
 }
 
 const External = Annotation.define<boolean>();
+const FROM_OTHER_DEVICE = [External.of(true), Transaction.addToHistory.of(false)];
+
+type Title = { text: string; epoch: number };
+const setTitle = StateEffect.define<Title>();
+
+/** The title shares the history of the text. A title from another device starts a new epoch, so older steps cannot undo it. */
+const titleField = StateField.define<Title>({
+  create: () => ({ text: '', epoch: 0 }),
+  update(now, tr) {
+    for (const e of tr.effects) if (e.is(setTitle) && e.value.epoch >= now.epoch) now = e.value;
+    return now;
+  }
+});
+const titleHistory = invertedEffects.of((tr) =>
+  tr.effects.some((e) => e.is(setTitle)) ? [setTitle.of(tr.startState.field(titleField))] : []
+);
+const TITLE_STEP_MS = 500;
 
 export const noteLanguage: Extension = markdown({
   extensions: [
@@ -436,13 +467,25 @@ export const noteLanguage: Extension = markdown({
   pasteURLAsLink: false
 });
 
-export function createNoteEditor(options: { parent: HTMLElement; doc: string; onEdit: (text: string) => void; onImages: (files: Blob[]) => void; onHiddenPaste: () => void }) {
+export function createNoteEditor(options: {
+  parent: HTMLElement;
+  title: string;
+  doc: string;
+  onEdit: (text: string) => void;
+  onTitle: (text: string) => void;
+  onHistory: (can: { undo: boolean; redo: boolean }) => void;
+  onImages: (files: Blob[]) => void;
+  onHiddenPaste: () => void;
+}) {
+  let titleTypedAt = 0;
   const view = new EditorView({
     parent: options.parent,
     state: EditorState.create({
       doc: options.doc,
       extensions: [
         history(),
+        titleField.init(() => ({ text: options.title, epoch: 0 })),
+        titleHistory,
         noteLanguage,
         indentUnit.of('\t'),
         livePreview,
@@ -482,11 +525,19 @@ export function createNoteEditor(options: { parent: HTMLElement; doc: string; on
           { key: 'Mod-b', run: toggleBold },
           { key: 'Ctrl-Shift-[', run: (v) => toggleSection(v, v.state.selection.main.head) },
           { key: 'Tab', run: (v) => inList(v.state) && indentMore(v), shift: (v) => inList(v.state) && indentLess(v) },
+          { key: 'Ctrl-Shift-z', run: redo, preventDefault: true },
           ...historyKeymap,
           ...defaultKeymap
         ]),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged && !u.transactions.some((t) => t.annotation(External))) options.onEdit(u.state.doc.toString());
+          const title = u.state.field(titleField);
+          const titleChanged = title !== u.startState.field(titleField);
+          if (!u.docChanged && !titleChanged) return;
+          titleTypedAt = 0;
+          options.onHistory({ undo: undoDepth(u.state) > 0, redo: redoDepth(u.state) > 0 });
+          if (u.transactions.some((t) => t.annotation(External))) return;
+          if (u.docChanged) options.onEdit(u.state.doc.toString());
+          if (titleChanged) options.onTitle(title.text);
         })
       ]
     })
@@ -515,6 +566,17 @@ export function createNoteEditor(options: { parent: HTMLElement; doc: string; on
       command(view);
       view.focus();
     },
+    undo: () => undo(view),
+    redo: () => redo(view),
+    typeTitle(text: string) {
+      const now = Date.now();
+      const sameStep = now - titleTypedAt < TITLE_STEP_MS;
+      view.dispatch({
+        effects: setTitle.of({ ...view.state.field(titleField), text }),
+        annotations: sameStep ? Transaction.addToHistory.of(false) : []
+      });
+      titleTypedAt = now;
+    },
     insertImage(name: string) {
       const { from, to } = view.state.selection.main;
       const before = view.state.doc.lineAt(from);
@@ -530,7 +592,11 @@ export function createNoteEditor(options: { parent: HTMLElement; doc: string; on
     },
     fillMissing: () => fillMissing(view.dom),
     showCursor,
-    replace(text: string) {
+    replace(title: string, text: string) {
+      const { text: oldTitle, epoch } = view.state.field(titleField);
+      if (oldTitle !== title) {
+        view.dispatch({ effects: setTitle.of({ text: title, epoch: epoch + 1 }), annotations: FROM_OTHER_DEVICE });
+      }
       const old = view.state.doc.toString();
       if (old === text) return;
       let start = 0;
@@ -544,7 +610,7 @@ export function createNoteEditor(options: { parent: HTMLElement; doc: string; on
       }
       view.dispatch({
         changes: { from: start, to: old.length - tail, insert: text.slice(start, text.length - tail) },
-        annotations: External.of(true)
+        annotations: FROM_OTHER_DEVICE
       });
     }
   };
