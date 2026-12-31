@@ -150,12 +150,13 @@
     });
   }
 
+  const PUSHED = 'Còn dưới 3 ngày nên việc vào thẳng ô Deadline';
   const send = (task: Task, target: Board, fromDone: boolean, dueAt?: number) =>
     fromDone ? api.taskRestore(task.id, target, dueAt) : api.taskMove(task.id, target, dueAt);
 
   async function settle(task: Task, moved: Task, target: Board, after?: string | null) {
     if (moved.quadrant !== target) {
-      showToast('Còn dưới 3 ngày nên việc vào thẳng ô Deadline');
+      showToast(PUSHED);
     } else {
       showToast(`Đã chuyển sang ô ${quadrantLabel(target)}`);
       await putAfter(task, after);
@@ -215,7 +216,7 @@
     if (!detailTask) return;
     const dueAt = dtDate ? fromLocalDateAndTime(dtDate, dtTime || '23:59') : null;
     try {
-      await api.taskUpdate(detailTask.id, {
+      const saved = await api.taskUpdate(detailTask.id, {
         title: dtTitle,
         due_at: dueAt,
         link: dtLink || null,
@@ -225,6 +226,7 @@
         ...(detailTask.quadrant === 'delegated' ? { delegate_name: dtDelegate || null } : {})
       });
       detailOpen = false;
+      if (saved.quadrant !== detailTask.quadrant) showToast(PUSHED);
       await reload();
     } catch (e) {
       detailError = errorMessage(e);

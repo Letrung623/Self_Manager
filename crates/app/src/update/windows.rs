@@ -54,6 +54,8 @@ pub async fn set_enabled(app: &AppHandle, svc: &Arc<CoreService>, on: bool) -> A
     if on {
         let app = app.clone();
         tauri::async_runtime::spawn(async move { check(&app).await });
+    } else {
+        let _ = app.emit(READY_EVENT, serde_json::json!({ "version": null }));
     }
     status(app, svc).await
 }

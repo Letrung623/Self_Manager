@@ -220,6 +220,7 @@ Event phát ra: `data_changed { areas: ["tasks"] }`, `penalty_created { penaltie
 ## Ghi chú
 
 - `due_at` lưu UTC ms; UI nhập/hiện theo giờ máy. Máy UTC+7: 21:00 local = 14:00 UTC.
+- Desktop báo toast khi đổi hạn trong chi tiết đẩy việc sang Deadline, nhưng không có nút "Hủy" như điện thoại.
 - Desktop và điện thoại lệch nhau khi lưu chi tiết với giờ trống: desktop 23:59, điện thoại 21:00.
 - Sheet điện thoại gửi cả ngày khi chuyển sang Deadline/Nhờ người khác; core không kiểm hạn quá khứ ở
   hai ô này nên việc có thể vào Deadline và quá hạn ngay.

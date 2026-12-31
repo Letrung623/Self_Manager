@@ -491,6 +491,17 @@ export function createNoteEditor(options: {
         livePreview,
         headingFolds,
         Prec.highest(keymap.of([{ key: 'Enter', run: openCodeBlock }])),
+        // Not a key binding: with Caps Lock on, CodeMirror reads Ctrl+Shift+Z as Ctrl+Z.
+        Prec.highest(
+          EditorView.domEventHandlers({
+            keydown(e, view) {
+              if (!e.ctrlKey || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return false;
+              e.preventDefault();
+              redo(view);
+              return true;
+            }
+          })
+        ),
         EditorView.lineWrapping,
         placeholder('Viết gì đó… Gõ “# ” để có tiêu đề, “- [ ] ” để có ô tick'),
         EditorView.contentAttributes.of({
@@ -525,7 +536,6 @@ export function createNoteEditor(options: {
           { key: 'Mod-b', run: toggleBold },
           { key: 'Ctrl-Shift-[', run: (v) => toggleSection(v, v.state.selection.main.head) },
           { key: 'Tab', run: (v) => inList(v.state) && indentMore(v), shift: (v) => inList(v.state) && indentLess(v) },
-          { key: 'Ctrl-Shift-z', run: redo, preventDefault: true },
           ...historyKeymap,
           ...defaultKeymap
         ]),

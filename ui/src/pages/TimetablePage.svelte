@@ -42,6 +42,7 @@
   let screen = $state<SubScreen>('import');
   let activeTimetable = $state<Timetable | null>(null);
   let editTimetable = $state<Timetable | null>(null);
+  let wantedId = '';
   let editEvents = $state<TimetableEvent[]>([]);
   let canActivate = $state(false);
   let skippedRows = $state<SkippedRow[]>([]);
@@ -117,10 +118,10 @@
       if (forceScreen) screen = forceScreen;
       else if (firstLoad) screen = 'view';
       firstLoad = false;
-      if (screen === 'edit' && !timetables.some((t) => t.id === editTimetable?.id)) screen = 'view';
+      if (screen === 'edit' && !timetables.some((t) => t.id === wantedId)) screen = 'view';
       if (screen === 'view' && !activeTimetable) screen = 'import';
 
-      if (screen === 'edit') await loadEditTimetable(editTimetable!.id);
+      if (screen === 'edit') await loadEditTimetable(wantedId);
       else if (screen === 'view') await loadWeekView();
     });
   }
@@ -135,7 +136,12 @@
   }
 
   async function loadEditTimetable(id: string) {
-    const res = await api.timetableGet(id);
+    wantedId = id;
+    const res = await api.timetableGet(id).catch((e) => {
+      if (wantedId === id) wantedId = editTimetable?.id ?? '';
+      throw e;
+    });
+    if (wantedId !== id) return;
     editTimetable = res.timetable;
     editEvents = res.events;
     canActivate = res.can_activate;
@@ -149,8 +155,9 @@
     activeTimetable = timetables.find((t) => t.is_active) ?? null;
   }
 
-  async function openEditor(id: string) {
+  async function openEditor(id: string, skipped: SkippedRow[] = []) {
     await loadEditTimetable(id);
+    skippedRows = skipped;
     screen = 'edit';
   }
 
@@ -266,8 +273,7 @@
         : aiPinValue
           ? await api.timetableImportAi(path, aiPinValue)
           : await api.timetableImport(path);
-      skippedRows = res.skipped;
-      await openEditor(res.timetable.id);
+      await openEditor(res.timetable.id, res.skipped);
       const rest = res.skipped.length ? `bỏ qua ${res.skipped.length} dòng chưa rõ` : 'hãy rà soát trước khi xong';
       showToast(`Đã nhập ${res.events.length} buổi, ${rest}`);
       return true;
@@ -282,7 +288,6 @@
   async function startManualTimetable() {
     await orToast(async () => {
       const tt = await api.timetableCreate();
-      skippedRows = [];
       await openEditor(tt.id);
     });
   }
@@ -633,7 +638,7 @@
           <b>Một số dòng trong file chưa xếp được tự động ({skippedRows.length}):</b>
           <ul style="margin:6px 0 0 18px;padding:0;font-size:calc(13px * var(--ti-chu))">
             {#each skippedRows as sr}
-              <li>Dòng {sr.row}: {sr.text} ({SKIP_REASONS[sr.reason]})</li>
+              <li>{sr.row ? `Dòng ${sr.row}: ` : ''}{sr.text} ({SKIP_REASONS[sr.reason]})</li>
             {/each}
           </ul>
         </div>

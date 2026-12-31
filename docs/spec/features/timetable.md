@@ -37,7 +37,8 @@ Nhập xong (file/ảnh) luôn tạo **lịch mới, chưa kích hoạt**; lịc
    (`the-ngay-chua-ro`) đứng đầu. Dòng có `needs_review` hoặc có lỗi được tô vàng; chip vàng "kiểm tra lại giờ"; chip đỏ
    theo lỗi: "Thiếu thông tin", "Trùng giờ", "Dưới 15 phút". Sự kiện Lộ trình có 🧭 và ghi chú "tự xếp".
 2. Nếu lần nhập có dòng bị bỏ: hộp vàng "Một số dòng trong file chưa xếp được tự động (n):" liệt kê
-   "Dòng {row}: {text} ({lý do})" với lý do "không có thứ hoặc tiết" / "trùng dòng khác" / "không đọc được".
+   "Dòng {row}: {text} ({lý do})" với lý do "không có thứ hoặc tiết" / "trùng dòng khác" / "không đọc được";
+   dòng không rõ số (`row = 0`) thì bỏ phần "Dòng {row}:". Hộp mất khi mở lịch khác.
 3. ＋ trên thẻ (`them-ngay-1..7`) mở hộp `o-su-kien`: Đầu việc, Thứ, "Bắt đầu", "Kết thúc" (mỗi ô là hai danh sách giờ 00–23 và phút, không bao giờ có AM/PM; qua đêm thì hiện "Xong lúc hh:mm ngày hôm sau."),
    "Ghi chú (phòng, link…)". Mặc định thứ của thẻ, 07:00–09:30. Chưa có đầu việc nào thì toast
    "Hãy thêm một đầu việc trước" và mở hộp thêm đầu việc. Lỗi hiện ngay trong hộp, hộp không đóng.
@@ -57,6 +58,7 @@ ngày giờ tạo, "n sự kiện"; nút "Mở lại", "Đổi tên" (sửa tạ
 hỏi "Bạn chắc chắn muốn xóa “…”?"). "+ Tạo lịch mới" về bước 1. "Mở lại" gọi `timetable.activate` rồi mở bước 2;
 nếu kích hoạt bị từ chối (lịch còn lỗi) thì **im lặng** mở bước 2 mà không kích hoạt.
 Tải lịch thất bại thì tự tải lại một lần; vẫn lỗi thì hiện toast lý do và giữ màn hình đang mở.
+Bước 2 luôn là lịch được mở sau cùng; lần tải cũ về muộn thì bỏ.
 
 **Bước 3 — Thời khóa biểu tuần** (`trang-tkb-xem`). Một hàng tên đầu việc kèm màu (`loc-dau-viec`), chỉ những đầu việc có
 sự kiện trong lịch. Bấm một tên (`loc-{id}`) → mọi sự kiện của đầu việc đó nổi lên, phần còn lại mờ đi; bấm lại để bỏ.
