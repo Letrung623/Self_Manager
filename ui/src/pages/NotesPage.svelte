@@ -47,7 +47,9 @@
 
   let editor: NoteEditor | undefined;
   let body = '';
+  let can = $state.raw({ undo: false, redo: false });
   let titleBox = $state<HTMLInputElement>();
+  let page = $state<HTMLElement>();
   let dirty = false;
   let saving: Promise<boolean> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -331,7 +333,7 @@
       target.version = note.version;
       title = note.title;
       body = note.body;
-      editor?.replace(note.body);
+      editor?.replace(note.title, note.body);
     } catch (e) {
       if (current !== target || dirty || saving || !isAppError(e) || e.code !== 'NOT_FOUND') return;
       await putAway();
@@ -340,13 +342,20 @@
   }
 
   function mountEditor(host: HTMLElement, doc: string) {
+    can = { undo: false, redo: false };
     const made = createNoteEditor({
       parent: host,
+      title,
       doc,
       onEdit: (text) => {
         body = text;
         edited();
       },
+      onTitle: (text) => {
+        title = text;
+        edited();
+      },
+      onHistory: (now) => (can = now),
       onImages: addImages,
       onHiddenPaste: () => void addImages()
     });
@@ -386,6 +395,24 @@
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
     editor?.view.focus();
+  }
+
+  function onTitleUndo(e: InputEvent) {
+    if (e.inputType !== 'historyUndo' && e.inputType !== 'historyRedo') return;
+    e.preventDefault();
+    editor?.[e.inputType === 'historyUndo' ? 'undo' : 'redo']();
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') closeMenus();
+    if (e.defaultPrevented || !editor || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const at = e.target as HTMLElement;
+    if (at !== document.body && !page?.contains(at)) return;
+    const key = e.key.toLowerCase();
+    const step = key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : key === 'y' && !e.shiftKey ? 'redo' : null;
+    if (!step) return;
+    e.preventDefault();
+    editor[step]();
   }
 
   function pickImages() {
@@ -442,6 +469,11 @@
     { id: 'gc-ma', label: 'Khối code', glyph: '</>', command: toggleCode }
   ];
 
+  const STEPS = [
+    { id: 'gc-hoan-tac', step: 'undo', label: 'Hoàn tác', keys: 'Ctrl+Z', path: 'M9 14 4 9l5-5M4 9h10a5.5 5.5 0 0 1 0 11h-3' },
+    { id: 'gc-lam-lai', step: 'redo', label: 'Làm lại', keys: 'Ctrl+Y', path: 'm15 14 5-5-5-5M20 9H10a5.5 5.5 0 0 0 0 11h3' }
+  ] as const;
+
   const pinLabel = $derived(
     onTop ? 'Bỏ ghim' : 'Ghim trên màn hình: luôn nằm trên cửa sổ khác, tự hiện lại sau khi bật máy'
   );
@@ -484,7 +516,7 @@
   });
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && closeMenus()} />
+<svelte:window onkeydown={onKey} />
 
 {#snippet settingsButton(id: string, label: string, onclick: (e: MouseEvent) => void)}
   <button class="nut-icon" data-id={id} title={label} aria-label={label} aria-haspopup="menu" {onclick}
@@ -500,13 +532,14 @@
     maxlength="200"
     use:movesWindow
     bind:this={titleBox}
-    bind:value={title}
-    oninput={edited}
+    value={title}
+    oninput={(e) => editor?.typeTitle(e.currentTarget.value)}
+    onbeforeinput={onTitleUndo}
     onkeydown={onTitleKey}
   />
 {/snippet}
 
-<section data-page data-id="trang-ghi-chu" data-feature="ghi-chu">
+<section data-page data-id="trang-ghi-chu" data-feature="ghi-chu" bind:this={page}>
   <div class="trang" class:dang-mo={current} class:vua-ve={returned} class:noi={floating} style={floating ? noteStyle(color) : ''}>
     {#if floating}
       <div class="thanh-noi" data-tauri-drag-region data-id="gc-thanh-noi">
@@ -583,6 +616,17 @@
           </div>
           {@render titleInput()}
           <div class="thanh-cong-cu" role="toolbar" aria-label="Định dạng">
+            {#each STEPS as s (s.id)}
+              <button
+                class="nut-icon"
+                data-id={s.id}
+                title="{s.label} ({s.keys})"
+                aria-label={s.label}
+                aria-disabled={!can[s.step]}
+                onmousedown={(e) => e.preventDefault()}
+                onclick={() => editor?.[s.step]()}
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.path} /></svg></button>
+            {/each}
             {#each TOOLS as t (t.id)}
               <button
                 class="nut-icon"
@@ -813,6 +857,10 @@
   }
   .thanh-cong-cu button {
     font-weight: 800;
+  }
+  .thanh-cong-cu button[aria-disabled='true'] {
+    opacity: 0.35;
+    cursor: default;
   }
   .thanh-cong-cu svg {
     width: 18px;
