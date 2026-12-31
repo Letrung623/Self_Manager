@@ -52,11 +52,11 @@
             android:id="@+id/title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
+            android:layout_marginBottom="6dp"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="2"
             android:textColor="@color/widget_ink"
-            android:textSize="15sp"
+            android:textSize="@dimen/widget_note_title_text"
             android:textStyle="bold" />
 
         <ListView
@@ -73,7 +73,8 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:gravity="center"
+            android:lineSpacingMultiplier="1.15"
             android:textColor="@color/widget_muted"
-            android:textSize="13sp" />
+            android:textSize="@dimen/widget_note_text" />
     </LinearLayout>
 </FrameLayout>
