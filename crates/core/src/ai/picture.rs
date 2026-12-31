@@ -1,6 +1,3 @@
-//! Shrinks a timetable picture before it leaves the device. Re-encoding drops EXIF and every
-//! other piece of metadata (place, camera, time) along with anything hidden after the image.
-
 use std::io::Cursor;
 
 use image::codecs::jpeg::JpegEncoder;

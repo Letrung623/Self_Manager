@@ -98,7 +98,6 @@
     }
   }
 
-  /** Keeps what is being typed: a change from another device must not replace it. */
   async function refreshQuietly() {
     if (document.activeElement?.matches('input:not([type=checkbox])')) {
       diaryStatus = await api.diaryStatus().catch(() => diaryStatus);

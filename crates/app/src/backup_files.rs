@@ -37,8 +37,6 @@ pub async fn export(app: &AppHandle, svc: &CoreService, password: &str) -> AppRe
     Ok(Saved { warning: if has_code { "none" } else { "no_recovery_code" }, file_name })
 }
 
-/// The picked file as a path the core can read. Android gives a `content://` address instead of a
-/// path, so there the file is copied into the cache and the copy is removed on drop.
 struct Picked {
     path: PathBuf,
     is_copy: bool,

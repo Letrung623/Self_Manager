@@ -18,8 +18,6 @@ pub struct Kdf {
     pub params: KdfParams,
     pub pin_salt: String,
     pub recovery_salt: String,
-    /// Fingerprint of the device secret used in `pin_wrap`, so a device can tell whether the
-    /// secret it holds still matches after a merge.
     pub secret_id: String,
 }
 
@@ -39,7 +37,6 @@ fn to_row(r: KeyDbRow) -> AppResult<KeyRow> {
     Ok(KeyRow { id: r.0, pin_wrap: r.1, recovery_wrap: r.2, kdf })
 }
 
-/// The key in use: the oldest active one, so that every device picks the same.
 pub async fn primary(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Option<KeyRow>> {
     let r: Option<KeyDbRow> = sqlx::query_as(
         "SELECT id, pin_wrap, recovery_wrap, kdf FROM diary_key

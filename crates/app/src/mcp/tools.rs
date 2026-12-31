@@ -1,11 +1,3 @@
-//! The fixed list of tools an outside AI may call over MCP.
-//!
-//! Every tool calls one `CoreService` method, so the app's own rules apply exactly as in the
-//! UI. There is no generic path: the diary, AI keys and agents, pairing and sync, the MCP
-//! switch and opening links have no tool here, and a name not in [`TOOLS`] is refused.
-//! Backups, the error report and importing a timetable file have only a tool that opens the
-//! app's own dialog ([`Effect::Dialog`]): it takes no arguments and returns no outcome.
-
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -741,7 +733,6 @@ struct DeleteGoal {
     confirmed_count: i64,
 }
 
-/// `SettingsPatch` without `first_launch_done`, which belongs to the app, not the user.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UpdateSettings {
@@ -791,7 +782,6 @@ pub fn no_arguments(input: Value) -> AppResult<()> {
     Ok(())
 }
 
-/// `name` must come from [`find`]. Timetable changes are snapshotted first so the user can undo them.
 pub async fn call(svc: &CoreService, client: &str, name: &str, input: Value) -> AppResult<Value> {
     let Some(target) = undo_target(name, &input) else {
         return run(svc, name, input).await;
@@ -832,7 +822,6 @@ async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
         }
         "add_task" => {
             let a: AddTask = args(input)?;
-            // Checked before creating, so a refused add leaves no deleted row to sync.
             if matches!(a.quadrant, Some(Quadrant::Important | Quadrant::Minor)) && a.due_at.is_none() {
                 return Err(AppError::validation("Ô này bắt buộc có hạn chót", "due_required").with_field("due_at"));
             }
@@ -842,7 +831,6 @@ async fn run(svc: &CoreService, name: &str, input: Value) -> AppResult<Value> {
                 Some(quadrant) => match svc.task_move(&task.id, quadrant, a.due_at, None).await {
                     Ok(moved) => out(moved),
                     Err(err) => {
-                        // Keep "add" all-or-nothing: a task the AI could not place is taken back.
                         let _ = svc.task_delete(&task.id).await;
                         Err(err)
                     }

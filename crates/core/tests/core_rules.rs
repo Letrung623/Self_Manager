@@ -487,7 +487,6 @@ async fn a_new_day_starts_with_a_full_first_work_phase() {
     assert_eq!((t.phase, t.cycle), (Some(TimerPhase::Work), 1));
     assert_eq!(t.remaining_ms, 25 * 60_000);
 
-    // Waiting for the next cycle, app closed overnight: Start is the first call of the day.
     svc.settings_update(SettingsPatch { timer_mode: Some(TimerMode::Stepwise), ..Default::default() })
         .await
         .unwrap();
@@ -526,7 +525,6 @@ async fn a_preparation_rings_once_and_stops() {
         assert_eq!((t.status, t.phase), (TimerStatus::Running, Some(TimerPhase::Prep)));
         assert_eq!(*alarm.scheduled.lock().unwrap(), [t.phase_ends_at.unwrap()]);
 
-        // Long enough for a work phase to have ended too, had one followed.
         clock.advance_ms(60 * 60_000);
         let t = svc.timer_get().await.unwrap();
         assert_eq!((t.status, t.phase, t.sessions_today), (TimerStatus::Idle, None, 0));
@@ -543,7 +541,6 @@ async fn a_preparation_rings_once_and_stops() {
 async fn switching_parts_drops_the_run_and_keeps_finished_sessions() {
     let (svc, clock, alarm, _files) = setup().await;
     svc.timer_start().await.unwrap();
-    // One finished session, then 10 minutes into the second work phase.
     clock.advance_ms((25 + 5 + 10) * 60_000);
     let running = svc.timer_get().await.unwrap();
     assert_eq!((running.phase, running.cycle), (Some(TimerPhase::Work), 2));
@@ -602,7 +599,6 @@ async fn a_phase_running_over_midnight_goes_on() {
     clock.set_local(2026, 12, 17, 0, 5, 0);
     let t = svc.timer_get().await.unwrap();
     assert_eq!((t.status, t.remaining_ms), (TimerStatus::Running, 10 * 60_000));
-    // It ended today, so waiting for cycle 2 is today's run and stays.
     clock.set_local(2026, 12, 17, 0, 30, 0);
     let t = svc.timer_get().await.unwrap();
     assert_eq!((t.status, t.cycle), (TimerStatus::Waiting, 2));
@@ -673,7 +669,6 @@ async fn an_event_may_take_any_hours() {
     svc.event_save(event(1, "05:00", "22:00")).await.unwrap();
     svc.event_save(event(7, "23:00", "02:00")).await.unwrap();
 
-    // Sunday's night runs into Monday, across the edge of the week.
     let err = svc.event_save(event(1, "01:00", "03:00")).await.unwrap_err();
     assert_eq!(err.details.reason, "event_overlap");
     svc.event_save(event(1, "02:00", "05:00")).await.unwrap();
@@ -690,7 +685,6 @@ async fn an_event_may_take_any_hours() {
     let row = |wd: i64, s: &str, e: &str| (wd, s.to_string(), e.to_string());
     assert_eq!(shown, [row(1, "02:00", "05:00"), row(1, "05:00", "22:00"), row(7, "23:00", "02:00")]);
 
-    // Only the part inside the roadmap's hours is taken from them: all 695 minutes of Monday.
     let f = svc.roadmap_list().await.unwrap().figures;
     assert_eq!((f.total_min, f.fixed_min, f.free_min), (4865, 695, 4170));
 }

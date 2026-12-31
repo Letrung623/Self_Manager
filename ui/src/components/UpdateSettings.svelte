@@ -56,7 +56,6 @@
       showToast(errorMessage(err));
     } finally {
       busy = false;
-      // The answer may equal the old state (permission refused), which would not redraw.
       box.checked = status?.enabled ?? false;
     }
   }

@@ -32,7 +32,6 @@
   let notesRef = $state<NotesPage>();
   let roadmapRef = $state<RoadmapPage>();
 
-  /** The core closes the diary after 60 s in the background; drafts are stored just before. */
   const DIARY_FLUSH_AFTER_MS = 55_000;
   let bgTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -494,7 +493,6 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    /* Waiting tasks often lie under it, ready for the next drag. */
     pointer-events: none;
   }
   .thong-bao span {

@@ -1,5 +1,3 @@
-//! Mutual TLS 1.3 with self-signed certificates that are trusted by fingerprint only.
-
 use std::sync::Arc;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -73,8 +71,6 @@ impl Identity {
         PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(self.key.clone()))
     }
 
-    /// Accepts any certificate whose key the client holds; the caller decides what that
-    /// fingerprint may do.
     pub fn server_config(&self) -> AppResult<Arc<ServerConfig>> {
         let provider = provider();
         let config = ServerConfig::builder_with_provider(provider.clone())

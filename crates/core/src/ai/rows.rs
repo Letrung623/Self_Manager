@@ -1,6 +1,3 @@
-//! What the AI read, checked like anything else that comes from outside. The answer is data:
-//! only the expected fields are taken, every value is checked, and nothing in it is followed.
-
 use serde_json::Value;
 
 use crate::error::{AppError, AppResult};

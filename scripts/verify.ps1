@@ -107,7 +107,6 @@ switch ($Action) {
     }
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
     if (-not (Test-Url 'http://localhost:1420')) {
-      # Logs go to files so the server never holds the caller's stdout open.
       Start-Process -WindowStyle Hidden -FilePath 'npm.cmd' -ArgumentList '--prefix', (Join-Path $root 'ui'), 'run', 'dev' `
         -RedirectStandardOutput (Join-Path $base 'vite.log') -RedirectStandardError (Join-Path $base 'vite.err.log') | Out-Null
       if (-not (Wait-Until { Test-Url 'http://localhost:1420' })) { throw 'Vite dev server did not start' }
@@ -140,7 +139,6 @@ switch ($Action) {
     # Wait for attach itself only: Start-Process -Wait would also wait for the daemon.
     if (-not $attach.WaitForExit(60000)) { throw 'playwright-cli attach timed out' }
     if ($attach.ExitCode -ne 0) { throw "playwright-cli attach failed; see $dataDir\playwright.err.log" }
-    # A floating note is a page too and may come first.
     $tabs = Invoke-Native { playwright-cli "-s=$Name" tab-list } | Out-String
     if ($tabs -match '(?m)^- (\d+):.*\(http://localhost:1420/\)') { Invoke-Native { playwright-cli "-s=$Name" tab-select $Matches[1] } | Out-Null }
     $uiReady = { (Invoke-Native { playwright-cli "-s=$Name" eval "!!document.querySelector('[data-id=thanh-ben],[data-id=thanh-tab]')" } | Out-String) -match 'true' }
@@ -162,8 +160,6 @@ switch ($Action) {
 
     Report (Test-OurApp $s) "app pid $($s.appPid) is this repo's debug build"
 
-    # Test-only files (tests.rs modules, tests/ folders) are not part of the app build,
-    # so cargo leaves the binary alone when only they change.
     $newest = Get-ChildItem -Recurse -File (Join-Path $root 'crates') -Include *.rs, *.sql, *.toml |
       Where-Object { $_.Name -ne 'tests.rs' -and $_.FullName -notmatch '\\tests\\' } |
       Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -194,7 +190,6 @@ switch ($Action) {
   }
 
   'mcp' {
-    # $Sql names a file with one call per line: {"tool": "...", "arguments": {...}}.
     # A file, because PowerShell 5.1 mangles quotes in arguments to native programs.
     if (-not $Sql -or -not (Test-Path $Sql)) { throw 'Give a file of calls, one JSON object per line.' }
     $s = Get-Content (Get-StateFile $Name) -Raw | ConvertFrom-Json
@@ -245,8 +240,6 @@ p.wait()
   }
 
   'focus' {
-    # The app locks the diary after 60 s without OS focus, and a window driven
-    # over CDP never gets focus by itself. Bring only our own window forward.
     $s = Get-Content (Get-StateFile $Name) -Raw | ConvertFrom-Json
     if (-not (Test-OurApp $s)) { throw "instance '$Name' is not running this repo's debug app" }
     $hwnd = (Get-Process -Id $s.appPid).MainWindowHandle

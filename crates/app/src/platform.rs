@@ -12,8 +12,6 @@ use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 
-// The same entry API on both: Windows Credential Manager, or on Android app-private storage
-// encrypted with an Android Keystore key (see `init_secret_store`).
 #[cfg(target_os = "android")]
 use keyring_core::{Entry, Error as KeyError};
 #[cfg(windows)]
@@ -24,7 +22,6 @@ const KEYRING_SERVICE: &str = "app.selfmanager.desktop";
 #[cfg(target_os = "android")]
 const KEYRING_SERVICE: &str = "app.selfmanager.android";
 
-/// Android needs its store chosen once, before the first entry; Windows has a default.
 pub fn init_secret_store() -> Result<(), String> {
     #[cfg(target_os = "android")]
     keyring_core::set_default_store(
@@ -110,8 +107,6 @@ impl NotifyAlarm {
     }
 }
 
-/// One notification id per phase end, derived from its time, so rescheduling the same end
-/// replaces its alarm instead of stacking a second one.
 #[cfg(target_os = "android")]
 fn phase_end_id(end_ms: i64) -> i32 {
     700_000_000 + ((end_ms / 1000).rem_euclid(100_000_000)) as i32
@@ -126,7 +121,6 @@ fn now_ms() -> i64 {
 
 #[cfg(target_os = "android")]
 impl NotifyAlarm {
-    /// Cancels only ends still ahead: one that just rang stays on screen.
     fn cancel_pending(&self, ends: impl IntoIterator<Item = i64>) {
         let now = now_ms();
         let ids: Vec<i32> = ends.into_iter().filter(|e| *e > now).map(phase_end_id).collect();
@@ -176,7 +170,6 @@ impl Alarm for NotifyAlarm {
     }
 
     fn ring_and_notify(&self, title: &str, body: &str) {
-        // On Android the scheduled notification for this end already rang.
         #[cfg(target_os = "android")]
         let _ = (title, body);
         #[cfg(windows)]
@@ -187,14 +180,12 @@ impl Alarm for NotifyAlarm {
     }
 
     fn notify(&self, title: &str, body: &str) {
-        // Lets the real app be checked on a computer whose owner turned notifications off.
         #[cfg(debug_assertions)]
         eprintln!("notify: {title} | {body}");
         let _ = self.app.notification().builder().title(title).body(body).show();
     }
 
     fn schedule_reminders(&self, reminders: &[Reminder]) {
-        // On Windows the background loop asks for the due ones instead.
         #[cfg(windows)]
         let _ = reminders;
         #[cfg(target_os = "android")]
@@ -244,7 +235,6 @@ fn bell_wav() -> Vec<u8> {
     wav
 }
 
-/// Plays through Windows itself, so it also sounds while the window is hidden.
 #[cfg(windows)]
 fn ring() {
     use std::sync::OnceLock;

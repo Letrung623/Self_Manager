@@ -8,7 +8,6 @@ use super::merge::TableRow;
 pub const SYNC_VERSION: i64 = 1;
 pub const MAX_FRAME: usize = 4 * 1024 * 1024;
 
-/// Diary key id → base64 of its device secret. Travels only inside TLS between paired devices.
 pub type SecretMap = BTreeMap<String, String>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,7 +34,6 @@ pub enum Message {
     Hello {
         who: Who,
         clock: i64,
-        /// Newest change of the receiver that the sender has already merged.
         received_seq: i64,
     },
     Secrets { secrets: SecretMap },

@@ -80,7 +80,6 @@
 
   const partStart = (part: number) => (part === 0 ? 0 : PARTS[part - 1].until);
 
-  /** An event is listed once, in the part of the day it starts in. */
   function eventsIn(part: number, wd: number): TimetableEvent[] {
     const since = partStart(part);
     return placed

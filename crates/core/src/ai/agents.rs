@@ -1,12 +1,3 @@
-//! AI programs already installed on the laptop, used to read timetable pictures and design themes.
-//!
-//! The list of programs comes from the Agent Client Protocol registry
-//! (agentclientprotocol.com), fixed in code. Nothing is downloaded or installed: a program
-//! is used only if it is already on this computer. Every program runs in a new empty
-//! folder with no tools: Claude Code through its own headless mode with `--tools ""`, the
-//! others through ACP where every permission request is refused and any tool call stops
-//! the run, so instructions hidden in a picture cannot make it do anything.
-
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -145,7 +136,6 @@ pub(crate) async fn claude_read(pipe: &mut dyn AgentPipe, text: &str, jpeg: Opti
         let v = next_json(pipe, if checked { READ_MS } else { START_MS }).await?;
         match v.get("type").and_then(Value::as_str) {
             Some("system") if v.get("subtype").and_then(Value::as_str) == Some("init") => {
-                // Refuse to go on unless Claude Code really started without tools.
                 let none = |k: &str| v.get(k).and_then(Value::as_array).is_some_and(|a| a.is_empty());
                 if !none("tools") || !none("mcp_servers") {
                     return Err(unsafe_run());
@@ -232,7 +222,6 @@ impl<'p> Acp<'p> {
                 }
                 Ok(())
             }
-            // Reading a picture needs no tools, so any tool use means something is wrong.
             Some("tool_call") | Some("tool_call_update") => Err(unsafe_run()),
             _ => Ok(()),
         }

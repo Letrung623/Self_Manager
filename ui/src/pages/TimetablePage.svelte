@@ -386,7 +386,6 @@
     });
   }
 
-  /** The colour used least, so a new subject is easy to tell apart. */
   function freshColor(): number {
     const uses = CAT_COLORS.map((color) => categories.filter((c) => c.color === color).length);
     return CAT_COLORS[uses.indexOf(Math.min(...uses))];

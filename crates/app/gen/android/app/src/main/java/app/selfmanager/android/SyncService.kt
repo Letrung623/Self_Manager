@@ -13,10 +13,6 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 
-/**
- * Keeps the process, its CPU and Wi-Fi awake so the Rust sync loop holds its LAN connection
- * while the screen is off. It does no work itself.
- */
 class SyncService : Service() {
   private var wake: PowerManager.WakeLock? = null
   private var wifi: WifiManager.WifiLock? = null
@@ -70,7 +66,6 @@ class SyncService : Service() {
       }
     }
     nearby.hold(this)
-    // Without the app's Rust side a restarted service would only hold locks, so do not restart.
     return START_NOT_STICKY
   }
 

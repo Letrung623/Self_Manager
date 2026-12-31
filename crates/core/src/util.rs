@@ -130,7 +130,6 @@ pub fn parse_hhmm(s: &str) -> Option<i64> {
     }
 }
 
-/// Minutes from midnight of the event's weekday. An end before the start is on the next day.
 pub fn event_end_min(start_min: i64, end_min: i64) -> i64 {
     if end_min < start_min { end_min + DAY_MIN } else { end_min }
 }

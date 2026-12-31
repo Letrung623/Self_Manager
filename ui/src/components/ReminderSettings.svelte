@@ -37,7 +37,6 @@
     box.checked = settings[key];
   }
 
-  /** The core refuses a number out of range; the box then goes back to the stored one. */
   async function saveMinutes(e: Event) {
     const box = e.currentTarget as HTMLInputElement;
     await save({ remind_events_minutes: Math.trunc(Number(box.value)) });

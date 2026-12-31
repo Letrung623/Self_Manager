@@ -84,12 +84,10 @@ function snakeCase(s: string): string {
   return s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 }
 
-/** Fire and forget: the error log must never delay or change what the page sees. */
 function recordError(input: Record<string, unknown>) {
   invoke('errors_record', { input }).catch(() => {});
 }
 
-/** Only the script's file name and position: never the message or the full URL. */
 export function scriptLocation(url: string, line: number, col: number): string | undefined {
   const file = url.split(/[?#]/)[0].split(/[\\/]/).pop();
   return file ? `${file}:${line}:${col}` : undefined;
@@ -106,7 +104,6 @@ export function stackLocation(error: unknown): string | undefined {
   return undefined;
 }
 
-/** An app error rejection is already recorded by `call`. */
 export function recordUiError(error: unknown, location?: string) {
   if (customTransport || isAppError(error)) return;
   recordError({
@@ -184,7 +181,6 @@ export const api = {
       ...(due_at !== undefined ? { due_at } : {}),
       ...(after_id !== undefined ? { after_id } : {})
     }),
-  /** Refuses the push to Deadline. No `after_id`: last in the board; null: first. */
   taskKeepInBoard: (id: string, after_id?: string | null) =>
     call<Task>('task.keepInBoard', { id, ...(after_id !== undefined ? { after_id } : {}) }),
   taskReorder: (id: string, after_id: string | null) => call<Task>('task.reorder', { id, after_id }),
@@ -329,7 +325,6 @@ export const api = {
   aiStatus: () => call<AiStatus>('ai.status'),
   aiAgents: () => call<AiAgents>('ai.agents'),
   aiChooseAgent: (id: string | null) => call<AiStatus>('ai.chooseAgent', { id }),
-  /** The key goes to the core once; callers clear their copy right after. */
   aiSave: (input: { provider: string; region?: string; model?: string; api_key: string; pin: string }) =>
     call<AiStatus>('ai.save', input),
   aiUpdate: (model: string, region?: string) =>
@@ -348,7 +343,6 @@ export const api = {
     call<Record<string, never>>('theme.apply', { devices, theme }),
   themeReset: (device: ThemeDevice) => call<ThemeState>('theme.reset', { device }),
   themeRestore: (id: string) => call<Record<string, never>>('theme.restore', { id }),
-  /** Without `pin` the AI chosen on this computer answers; with it, the saved API key does. */
   themeDesign: (input: { device: ThemeDevice; wish: string; images: string[]; current?: Theme; pin?: string }) =>
     call<Look>('theme.design', input),
   themeImport: (device: ThemeDevice, file: string) => call<Look>('theme.import', { device, file }),

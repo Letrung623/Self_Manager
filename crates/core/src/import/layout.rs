@@ -98,7 +98,6 @@ fn period_runs(periods: &[i64]) -> Vec<(i64, i64)> {
     let mut runs: Vec<(i64, i64)> = Vec::new();
     for &p in periods {
         match runs.last_mut() {
-            // Periods 5 and 6 are separated by the lunch break.
             Some(r) if p == r.1 + 1 && p != 6 => r.1 = p,
             _ => runs.push((p, p)),
         }
@@ -191,7 +190,6 @@ fn day_headers(cells: &[Cell]) -> Vec<DayHeader<'_>> {
                 let cell = *row.get(usize::try_from(d + offset).ok()?)?;
                 Some((d, cell))
             })
-            // The Sunday column may be missing; never take a neighbour for it.
             .filter(|(d, cell)| *d < 7 || named(cell) == Some(7))
             .collect();
         out.push(DayHeader { days, row });

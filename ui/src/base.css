@@ -49,7 +49,6 @@
   --dm-8: #9BB51A;
   --dm-9: #0EA5E9;
 
-  /* A theme changes these through lib/theme.svelte.ts. Text on a filled colour uses --tren-*. */
   --tren-chinh: #FFFFFF;
   --tren-nhan: #1C2B2D;
   --tren-chu: #FFFFFF;
@@ -106,7 +105,6 @@ p { margin: 0; }
   font-weight: 600; color: var(--chu-phu); width: 100%;
   position: relative;
 }
-/* The mark slides behind the words of every item, so the list isolates it and not the item. */
 :has(> .muc-menu) { isolation: isolate; }
 .muc-menu::after { content: none; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--nhan); }
 .muc-menu.dang-chon::after { content: ''; }
@@ -178,7 +176,6 @@ textarea.o-dien { resize: vertical; min-height: 84px; }
 
 .o-tick:checked::after { clip-path: inset(0); }
 
-/* A line drawn through finished text, one line of text after the other. */
 .gach-xong { background: linear-gradient(currentColor, currentColor) 0 55% / 0 1.5px no-repeat; }
 .dong-viec-nho.da-xong .gach-xong, .dong-muc-tieu.dat .gach-xong, .vua-xong .gach-xong { background-size: 100% 1.5px; }
 
@@ -513,7 +510,6 @@ details[open] > summary .mui-ten { transform: rotate(90deg); }
 .khung-quet::before { content: ""; width: 60%; aspect-ratio: 1; border: 3px solid var(--nhan); border-radius: calc(18px * var(--ti-bo)); }
 .khung-quet span { position: absolute; bottom: 14px; color: var(--tren-chu); font-size: calc(13px * var(--ti-chu)); }
 
-/* Decorations and effects of a theme. Without one these variables are unset and nothing shows. */
 .tieu-de-trang, .tieu-de { position: relative; min-height: min(var(--tt-phai-co, 0px), 96px); padding-right: min(var(--tt-phai-co, 0px), 96px); }
 .tieu-de-trang::after, .tieu-de::after {
   content: var(--tt-phai, none); position: absolute; right: 0; top: 50%; transform: translateY(-50%);

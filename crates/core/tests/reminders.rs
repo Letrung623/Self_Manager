@@ -21,7 +21,6 @@ fn at(day: u32, hour: u32, min: u32) -> i64 {
         .timestamp_millis()
 }
 
-/// The clock starts at 08:00 on the 16th and the first check has already run.
 async fn setup() -> (CoreService, Arc<FakeClock>) {
     let (plat, clock, ..) = Platform::fake_windows();
     clock.set_ms(at(16, 8, 0));
@@ -150,7 +149,6 @@ async fn a_deadline_is_announced_one_day_and_one_hour_before() {
     task(&svc, "Nộp báo cáo", Quadrant::Important, at(21, 17, 0)).await;
     assert_eq!(due_at(&svc, &clock, at(20, 16, 59)).await, []);
     assert_eq!(due_at(&svc, &clock, at(20, 17, 0)).await, [text("Còn 1 ngày: Nộp báo cáo", "Hạn 17:00 ngày mai")]);
-    // Up to a minute late still names the mark.
     assert_eq!(due_at(&svc, &clock, at(21, 16, 0) + MINUTE).await, [text("Còn 1 giờ: Nộp báo cáo", "Hạn 17:00 hôm nay")]);
     assert_eq!(due_at(&svc, &clock, at(21, 17, 0)).await, []);
 }
@@ -225,7 +223,6 @@ async fn after_a_sleep_only_the_last_mark_shows_with_the_time_really_left() {
     maths(&svc).await;
     task(&svc, "Nộp báo cáo", Quadrant::Important, at(21, 17, 0)).await;
     task(&svc, "Đọc sách", Quadrant::Important, at(21, 20, 0)).await;
-    // The event is over; "Nộp báo cáo" passed both marks and "Đọc sách" one.
     assert_eq!(
         due_at(&svc, &clock, at(21, 16, 20)).await,
         [

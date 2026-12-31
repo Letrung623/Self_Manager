@@ -1,7 +1,5 @@
 use serde::Serialize;
 
-/// A colour or theme a note can have, with what the phone's widget needs to draw it.
-/// The app's own screens take theirs from `ui/src/lib/noteLooks.ts`, whose test compares the two.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Look {
     pub id: &'static str,

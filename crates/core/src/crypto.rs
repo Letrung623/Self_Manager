@@ -27,7 +27,6 @@ impl Default for KdfParams {
 }
 
 impl KdfParams {
-    /// Parameters can come from a file or a peer, so refuse values that would exhaust memory.
     fn is_sane(&self) -> bool {
         (8 * 1024..=256 * 1024).contains(&self.m) && (1..=10).contains(&self.t) && self.p == 1
     }

@@ -1,5 +1,3 @@
-//! A database made by a build with other line endings in `migrations/` must still open.
-
 use self_manager_core::db::{open_db, MIGRATOR};
 use self_manager_core::platform::Platform;
 use sha2::{Digest, Sha384};

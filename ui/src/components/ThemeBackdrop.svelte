@@ -15,7 +15,6 @@
         : 'var(--nen)'
   );
 
-  /** Drawn here, never taken from the theme: a theme only names a pattern. */
   const SHAPES: Record<string, string> = {
     dots: '<circle cx="12" cy="12" r="2"/>',
     grid: '<path d="M0 .5h48M.5 0v48" stroke="C" fill="none"/>',

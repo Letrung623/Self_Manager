@@ -1,7 +1,3 @@
-//! Reads a real timetable picture with the AI program installed on this computer.
-//! Skipped unless SM_REAL_AGENT names the program (for example `claude`): it uses the
-//! owner's own AI account, so it never runs in an ordinary `cargo test`.
-
 use std::path::Path;
 use std::sync::Arc;
 

@@ -134,7 +134,6 @@ pub struct WeekViewResponse {
     pub categories: Vec<Category>,
 }
 
-/// The hours the roadmap may use, as (start, end) minutes from midnight.
 pub fn day_part_ranges(night_enabled: bool) -> Vec<(i64, i64)> {
     let mut parts = vec![
         (MORNING_START, MORNING_END),
@@ -147,16 +146,13 @@ pub fn day_part_ranges(night_enabled: bool) -> Vec<(i64, i64)> {
     parts
 }
 
-/// A weekday (1 = Monday) with start and end minutes from its midnight.
 pub type WeekSpan = (i64, i64, i64);
 
-/// The same span with its start inside the weekday: 26:00 on Monday is 02:00 on Tuesday.
 pub fn on_calendar_day((weekday, start, end): WeekSpan) -> WeekSpan {
     let days = start.div_euclid(DAY_MIN);
     ((weekday - 1 + days).rem_euclid(7) + 1, start - days * DAY_MIN, end - days * DAY_MIN)
 }
 
-/// Minutes two spans share in the repeating week, so Sunday night meets Monday morning.
 pub fn shared_minutes(a: WeekSpan, b: WeekSpan) -> i64 {
     const WEEK_MIN: i64 = 7 * DAY_MIN;
     let absolute = |(wd, s, e): WeekSpan| ((wd - 1) * DAY_MIN + s, (wd - 1) * DAY_MIN + e);

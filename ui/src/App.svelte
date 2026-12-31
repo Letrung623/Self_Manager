@@ -67,7 +67,6 @@
   let sessionsToday = $state(0);
 
   let welcomeOpen = $state(false);
-  /** Holds the welcome back: it would hide that an owner's data is missing. */
   let lookingForLostData = true;
   let timerRunning = $state(true);
   let welcomeName = $state('');
@@ -76,7 +75,6 @@
   let notesRef = $state<NotesPage | undefined>(undefined);
   let roadmapRef = $state<RoadmapPage | undefined>(undefined);
 
-  /** The core closes the diary after 60 s without focus; drafts are stored just before. */
   const DIARY_FLUSH_AFTER_MS = 55_000;
   let bgTimer: ReturnType<typeof setTimeout> | undefined;
 

@@ -1,8 +1,3 @@
-//! On-device error log. It keeps only machine tokens (command names, error codes,
-//! reason codes, code locations): never messages, user text or anything that names
-//! the person, the device or the network. Nothing here leaves the device except
-//! through a report the owner saves.
-
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -52,18 +47,15 @@ impl ErrorEvent {
     }
 }
 
-/// `task.update`, `small_task.set_done`
 pub fn is_command(s: &str) -> bool {
     (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_' || b == b'.')
 }
 
-/// `task_not_found`, `sqlx_io`, `type_error`
 pub fn is_reason(s: &str) -> bool {
     (1..=64).contains(&s.len())
         && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
-/// A file name with a line and an optional column: `lib.rs:42`, `index-B3x.js:1:2045`.
 pub fn is_location(s: &str) -> bool {
     let mut parts = s.split(':');
     let Some(file) = parts.next() else { return false };
@@ -95,7 +87,6 @@ pub fn de_code<'de, D: Deserializer<'de>>(d: D) -> Result<Option<ErrorCode>, D::
     Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).ok())
 }
 
-/// JSON lines in `errors.jsonl`; when it would pass the cap it becomes `errors.old.jsonl`.
 pub struct ErrorLog {
     current: PathBuf,
     older: PathBuf,
@@ -117,7 +108,6 @@ impl ErrorLog {
         }
     }
 
-    /// Best effort: a log that cannot be written must not become a second error.
     pub fn record(&self, event: &ErrorEvent) {
         let Ok(mut line) = serde_json::to_string(&event.sanitized()) else { return };
         line.push('\n');

@@ -1,6 +1,3 @@
-//! The owner's pictures for themes. Every picture is decoded and written anew, so EXIF data and
-//! anything hidden behind the image is gone, and only pixels are ever shown.
-
 use std::io::Cursor;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
@@ -14,10 +11,8 @@ use crate::error::{AppError, AppResult};
 
 pub const MAX_INPUT: usize = 5 * 1024 * 1024;
 const MAX_PIXELS: u64 = 60_000_000;
-/// A photo can fill the screen; a picture with see-through parts is a sticker.
 const PHOTO_SIDE: u32 = 1600;
 const STICKER_SIDE: u32 = 512;
-/// Kept small: pictures travel to the other device inside one sync message.
 const MAX_STORED: usize = 800 * 1024;
 
 pub struct Stored {
@@ -41,7 +36,6 @@ fn open(bytes: &[u8]) -> AppResult<DynamicImage> {
         return Err(too_large());
     }
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| damaged())?;
-    // Goes by content, not by file name. SVG can hold code and is not accepted.
     if !matches!(reader.format(), Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP)) {
         return Err(AppError::unsupported("Chỉ nhận ảnh PNG, JPG hoặc WebP", "unsupported_type").with_field("data"));
     }
@@ -50,7 +44,6 @@ fn open(bytes: &[u8]) -> AppResult<DynamicImage> {
     if u64::from(w) * u64::from(h) > MAX_PIXELS {
         return Err(AppError::unsupported("Ảnh quá lớn", "image_too_large").with_field("data"));
     }
-    // Phones store photos sideways with a note in EXIF, which is about to be dropped.
     let orientation = decoder.orientation().map_err(|_| damaged())?;
     let mut img = DynamicImage::from_decoder(decoder).map_err(|_| damaged())?;
     img.apply_orientation(orientation);
@@ -91,7 +84,6 @@ pub fn prepare(bytes: &[u8]) -> AppResult<Stored> {
     Ok(Stored { id, mime, width: img.width(), height: img.height(), bytes })
 }
 
-/// One JPEG with the chosen pictures side by side, in order: AI programs take a single image.
 pub fn contact_sheet(pictures: &[Vec<u8>]) -> AppResult<Vec<u8>> {
     const HEIGHT: u32 = 384;
     let thumbs: Vec<_> = pictures
@@ -112,7 +104,6 @@ pub fn contact_sheet(pictures: &[Vec<u8>]) -> AppResult<Vec<u8>> {
 }
 
 pub fn data_url(mime: &str, data: &str) -> String {
-    // The type comes from a row that may have been written by another device.
     let mime = if mime == "image/png" { "image/png" } else { "image/jpeg" };
     format!("data:{mime};base64,{data}")
 }

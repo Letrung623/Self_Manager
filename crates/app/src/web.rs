@@ -13,11 +13,10 @@ pub struct HttpsWeb {
 
 impl HttpsWeb {
     pub fn new() -> Self {
-        // Fails harmlessly if already installed.
         let _ = rustls::crypto::ring::default_provider().install_default();
         let builder = reqwest::Client::builder();
         // Android has no Java-side verifier wired up, so check certificates against the
-        // Mozilla root list built into the app. Windows uses the system's verifier.
+        // Mozilla root list built into the app.
         #[cfg(target_os = "android")]
         let builder = builder.use_preconfigured_tls(
             rustls::ClientConfig::builder()
@@ -60,7 +59,6 @@ impl Web for HttpsWeb {
                 value.set_sensitive(true);
                 req = req.header(*name, value);
             }
-            // Errors from reqwest can name the URL but never the headers; still, say nothing.
             let res = req.send().await.map_err(|e| {
                 if e.is_timeout() {
                     AppError::network("AI trả lời quá lâu, thử lại sau", "ai_timeout")

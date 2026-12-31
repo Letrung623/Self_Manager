@@ -1,6 +1,3 @@
-//! AC-28 with the real bundled PDFium library. Pictures are read by AI (owner decision):
-//! offline they are refused with a pointer to AI import.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

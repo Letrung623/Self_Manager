@@ -29,7 +29,6 @@ pub struct CoreService {
     pub pool: SqlitePool,
     pub plat: Arc<Platform>,
     pub(crate) write_lock: Mutex<()>,
-    /// Taken after `write_lock` when both are needed.
     pub(crate) diary: Mutex<Option<Unlocked>>,
     pub(crate) changes: watch::Sender<u64>,
     pub(crate) sync: OnceLock<Arc<SyncEngine>>,
@@ -65,7 +64,6 @@ impl CoreService {
         self.changes.send_modify(|n| *n += 1);
     }
 
-    /// Runs after rows were merged and committed: rules first, then voiding (BR-05).
     pub(crate) async fn after_merge(&self, areas: BTreeSet<&'static str>) -> AppResult<()> {
         if areas.is_empty() {
             return Ok(());
@@ -75,7 +73,6 @@ impl CoreService {
             let _guard = self.write_lock.lock().await;
             let mut tx = self.pool.begin().await?;
             merge::void_unearned_penalties(&mut tx, self.plat.clock.now_ms()).await?;
-            // A diary opened with a key that the merge retired or erased must close.
             let open = self.diary.lock().await.as_ref().map(|o| o.key_id.clone());
             let primary = crate::diary::keys::primary(&mut tx).await?.map(|k| k.id);
             tx.commit().await?;

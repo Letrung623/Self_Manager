@@ -1,4 +1,3 @@
-/// WCAG AA for normal text.
 pub const AA: f64 = 4.5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -8,7 +7,6 @@ pub const BLACK: Color = Color([0.0; 3]);
 pub const WHITE: Color = Color([255.0; 3]);
 
 impl Color {
-    /// `#rgb` or `#rrggbb`, nothing else: no names, functions or alpha.
     pub fn parse(s: &str) -> Option<Self> {
         let hex = s.trim().strip_prefix('#')?;
         if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -33,7 +31,6 @@ impl Color {
         format!("rgba({r}, {g}, {b}, {alpha:.2})")
     }
 
-    /// `amount` of `other` in this colour, rounded as it will be written.
     pub fn mix(self, other: Self, amount: f64) -> Self {
         let mut out = [0.0; 3];
         for (i, o) in out.iter_mut().enumerate() {
@@ -63,21 +60,16 @@ impl Color {
         backs.iter().all(|b| self.contrast(*b) >= min)
     }
 
-    /// The nearest shade of this colour that reads on every one of `backs`; none if black and
-    /// white both fail, which needs one light and one dark background.
     pub fn readable(self, backs: &[Self], min: f64) -> Option<Self> {
         (0..=20).map(|i| f64::from(i) / 20.0).find_map(|t| {
             [BLACK, WHITE].into_iter().map(|pole| self.mix(pole, t)).find(|c| c.reads_on(backs, min))
         })
     }
 
-    /// Black or white, whichever reads better on this colour. One of them always reaches AA.
     pub fn ink(self) -> Self {
         if self.contrast(WHITE) >= AA { WHITE } else { BLACK }
     }
 
-    /// This colour with a touch of `hue`, as strong as `amount` but never so strong that one of
-    /// `inks` stops reading on it.
     pub fn tint(self, hue: Self, amount: f64, inks: &[Self]) -> Self {
         (0..=10)
             .map(|i| self.mix(hue, amount * (1.0 - f64::from(i) / 10.0)))

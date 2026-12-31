@@ -661,8 +661,6 @@ pub enum PageErrorSource {
     Ui,
 }
 
-/// What the page may report about a failure. Unknown fields (a message, say) reject
-/// the whole record; a field that fails its pattern is dropped.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ErrorsRecordInput {

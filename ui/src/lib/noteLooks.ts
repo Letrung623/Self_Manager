@@ -1,28 +1,16 @@
-/**
- * The colours and themes a note can have. The ids and the widget's four colours are repeated in
- * crates/core/src/notes/looks.rs; noteLooks.test.ts keeps the two alike.
- *
- * A look replaces the app's colour tokens inside the note, so everything in the note follows it and
- * reads the same under every theme of the app.
- */
 export type NoteLook = {
   id: string;
   name: string;
   group: 'color' | 'theme';
   paper: string;
-  /** Code, chips and hovered buttons. */
   shade: string;
-  /** The title bar of the floating window and the selected card. */
   strong: string;
   ink: string;
   muted: string;
-  /** Border of the note and of tick boxes. */
   line: string;
-  /** Ticked boxes, list dots, focus. */
   accent: string;
   link: string;
   danger: string;
-  /** Drawn behind the text. `marks` are its colours, which every text must stay readable on. */
   picture?: { background: string; marks: string[] };
 };
 
@@ -97,12 +85,10 @@ export const NOTE_LOOKS: readonly NoteLook[] = [
   })
 ];
 
-/** Null for no colour, and for one that only a newer version of the app knows. */
 export function noteLook(id: string | null | undefined): NoteLook | null {
   return NOTE_LOOKS.find((l) => l.id === id) ?? null;
 }
 
-/** For the `style` of the element that is the note. Empty leaves the app's own colours. */
 export function noteStyle(id: string | null | undefined): string {
   const l = noteLook(id);
   if (!l) return '';

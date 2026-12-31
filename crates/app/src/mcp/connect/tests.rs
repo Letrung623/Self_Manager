@@ -95,7 +95,6 @@ fn claude_code_goes_through_its_cli() {
 #[test]
 fn the_store_build_of_claude_desktop_is_found() {
     let (_dir, c) = setup(FakeClaude::default());
-    // Left behind by an uninstall: no config file, so not an installed app.
     let old = c.places.local_app_data.join(r"Packages\Claude_x\LocalCache\Roaming\Claude");
     std::fs::create_dir_all(&old).unwrap();
     assert_eq!(c.places.claude_desktop_dir(), None);
@@ -103,7 +102,6 @@ fn the_store_build_of_claude_desktop_is_found() {
     let store = c.places.local_app_data.join(r"Claude-Data\claude_x");
     std::fs::create_dir_all(&store).unwrap();
     std::fs::write(store.join("claude_desktop_config.json"), r#"{ "preferences": { "a": 1 } }"#).unwrap();
-    // The empty folder of an older installer build does not win over the one in use.
     std::fs::create_dir_all(c.places.app_data.join("Claude")).unwrap();
     assert_eq!(c.places.claude_desktop_dir(), Some(store.clone()));
 
@@ -125,7 +123,6 @@ fn installed_apps_connect_by_themselves_once() {
     assert!(!c.places.claude_desktop_config().exists());
     assert!(c.connect_new(&[AiApp::ClaudeDesktop]).is_empty());
 
-    // An entry pointing at a bridge that is gone is repaired; a working one of another install is kept.
     let gone = json!({ "mcpServers": { "self-manager": { "command": "Z:/old/self-manager-mcp.exe", "args": [] } } });
     std::fs::write(c.places.cursor_config(), gone.to_string()).unwrap();
     assert_eq!(c.connect_new(&[AiApp::ClaudeDesktop]).len(), 1);
@@ -138,7 +135,6 @@ fn gemini_cli_and_antigravity_share_a_folder_but_not_a_file() {
     let connect = |c: &Connector| -> Vec<AiApp> {
         c.connect_new(&[]).into_iter().map(|(a, r)| { r.unwrap(); a }).collect()
     };
-    // Antigravity makes ~/.gemini and an empty config file; Gemini CLI is not here yet.
     std::fs::create_dir_all(c.places.gemini_dir().join("antigravity")).unwrap();
     std::fs::create_dir_all(c.places.antigravity_config().parent().unwrap()).unwrap();
     std::fs::write(c.places.antigravity_config(), "").unwrap();

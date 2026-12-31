@@ -19,7 +19,6 @@ const QR_VERSION: i64 = 1;
 const TOKEN_LIFE_MS: i64 = 5 * 60 * 1000;
 const DECISION_LIMIT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
-/// What the QR code holds. Short names keep it small enough for a laptop webcam.
 #[derive(Debug, Serialize, Deserialize)]
 struct QrPayload {
     v: i64,
@@ -100,7 +99,6 @@ fn device_of(who: &Who, last_synced_at: Option<i64>) -> Device {
 }
 
 impl SyncEngine {
-    /// Tokens work once, also when the pairing is not finished.
     fn use_token(&self, token: &str, now: i64) -> bool {
         self.offers(|offers| {
             let found =
@@ -197,7 +195,6 @@ impl CoreService {
         let engine = self.engine().await?;
         let mut addresses = self.plat.discovery.local_addresses();
         addresses.retain(|a| is_local(*a));
-        // A QR code a webcam can read has room for a few addresses only.
         addresses.truncate(4);
         if addresses.is_empty() {
             return Err(AppError::network(
@@ -342,7 +339,6 @@ impl CoreService {
         let (mine, theirs, secret, (old, new)) = match opened {
             Ok(o) => o,
             Err(e) => {
-                // A wrong PIN may be tried again on the same connection.
                 if e.details.reason != "pairing_not_found" {
                     engine.pending(|p| p.insert(pairing_id.to_string(), pair));
                 }

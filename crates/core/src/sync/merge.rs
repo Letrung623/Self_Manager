@@ -1,8 +1,3 @@
-//! Row-level export, merge and repair, shared by device sync and backup restore.
-//!
-//! Every device that has merged the same rows, in any order, ends with the same data:
-//! each field keeps the value with the larger stamp, and repairs depend only on the rows.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{Map, Value};
@@ -30,7 +25,6 @@ struct Table {
 
 use Kind::{Blob, Int, Text};
 
-/// Parents come before children.
 const TABLES: &[Table] = &[
     Table { name: "setting", area: "settings", cols: &[("value", Text)] },
     Table { name: "category", area: "timetable", cols: &[("name", Text), ("color", Int)] },
@@ -119,7 +113,6 @@ const TABLES: &[Table] = &[
 
 pub const WRAPS_UNIT: &str = "pin_wrap";
 pub const ENTRY_UNIT: &str = "entry";
-/// An AI key row changes as a whole: the provider, the sealed key and its tombstone go together.
 pub const AI_UNIT: &str = "ai";
 pub const NOTE_UNIT: &str = "note";
 pub const IMAGE_UNIT: &str = "data";
@@ -196,7 +189,6 @@ async fn export_tables(
             .await?;
         for (raw,) in rows {
             let mut row = serde_json::from_str(&raw).map_err(|_| bad_row("row_not_json"))?;
-            // A note keeps the time of its last edit; its colour has a stamp too, which is no edit.
             if t.name != "note" {
                 derive_updated(&mut row)?;
             }
@@ -206,8 +198,6 @@ async fn export_tables(
     Ok(out)
 }
 
-/// `updated_at` follows from the newest stamp, so that equal data is equal on every device even
-/// when a clock was corrected in between.
 fn derive_updated(row: &mut Row) -> AppResult<()> {
     let versions = versions_of(row)?;
     if let Some(stamp) = versions.values().max()
@@ -267,8 +257,6 @@ fn rank(table: &str, state: &str) -> u8 {
     }
 }
 
-/// Columns that move together, the key under which their stamp is stored, and the column
-/// whose rank decides before the stamp does.
 struct Unit {
     cols: Vec<&'static str>,
     stamp_key: &'static str,
@@ -320,7 +308,6 @@ fn remote_wins(t: &Table, u: &Unit, local: &Row, remote: &Row, ls: &str, rs: &st
     if ls != rs {
         return rs > ls;
     }
-    // Same change on both sides. A backup strips the PIN wrap, so prefer the fuller copy.
     let filled = |row: &Row| u.cols.iter().filter(|c| !row.get(**c).unwrap_or(&Value::Null).is_null()).count();
     filled(remote) > filled(local)
 }
@@ -394,14 +381,11 @@ async fn write_row(tx: &mut Transaction<'_, Sqlite>, t: &Table, row: &Row) -> Ap
     Ok(())
 }
 
-/// Merges rows from a peer or a backup. Returns the UI areas that changed.
-/// The caller owns the transaction, so a bad row leaves nothing behind.
 pub async fn merge_rows(
     tx: &mut Transaction<'_, Sqlite>,
     rows: &[TableRow],
     plat: &Platform,
 ) -> AppResult<BTreeSet<&'static str>> {
-    // Rows may reference rows that arrive later in the same batch.
     sqlx::query("PRAGMA defer_foreign_keys = ON").execute(&mut **tx).await?;
 
     let mut areas = BTreeSet::new();
@@ -458,7 +442,6 @@ pub async fn merge_rows(
                 versions.insert(u.stamp_key.to_string(), rs.to_string());
             }
         }
-        // Keys outside the known units (older writers) still converge.
         for (k, s) in &rv {
             let e = versions.entry(k.clone()).or_default();
             if s > e {
@@ -549,7 +532,6 @@ async fn soft_delete(
 async fn repair(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<()> {
     let now = plat.clock.now_ms();
 
-    // 1. Same-named categories collapse into the oldest one.
     let cats: Vec<(String, String)> = sqlx::query_as(
         "SELECT id, name FROM category WHERE deleted_at IS NULL ORDER BY created_at, id",
     )
@@ -565,7 +547,6 @@ async fn repair(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<
         repoint_category(tx, &id, &kept, now).await?;
         soft_delete(tx, "category", &id, now).await?;
     }
-    // A category deleted on one device while another still used it comes back to life.
     let revived: Vec<(String,)> = sqlx::query_as(
         "SELECT c.id FROM category c WHERE c.deleted_at IS NOT NULL AND (
            EXISTS (SELECT 1 FROM event e JOIN timetable tt ON tt.id = e.timetable_id
@@ -589,7 +570,6 @@ async fn repair(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<
         }
     }
 
-    // 3. Children of deleted parents go too. Runs before 2 and 4, which depend on it.
     for _ in 0..2 {
         let goals: Vec<(String,)> = sqlx::query_as(
             "SELECT c.id FROM goal c JOIN goal p ON p.id = c.parent_id
@@ -613,7 +593,6 @@ async fn repair(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<
         soft_delete(tx, "event", &id, now).await?;
     }
 
-    // 2. Surplus auto-placed sessions: the oldest stay.
     let surplus: Vec<(String,)> = sqlx::query_as(
         "SELECT id FROM (
            SELECT e.id, r.priority,
@@ -628,7 +607,6 @@ async fn repair(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<
         soft_delete(tx, "event", &id, now).await?;
     }
 
-    // 4. The active timetable must exist.
     if let Some(active) = crate::settings::get_active_timetable_id(tx).await? {
         let alive: Option<(String,)> =
             sqlx::query_as("SELECT id FROM timetable WHERE id = ? AND deleted_at IS NULL")
@@ -646,7 +624,6 @@ async fn repair(tx: &mut Transaction<'_, Sqlite>, plat: &Platform) -> AppResult<
         }
     }
 
-    // 6. Nothing readable stays behind an erased diary key. No stamp: every device does the same.
     sqlx::query(
         "UPDATE diary_key SET pin_wrap = NULL, recovery_wrap = NULL WHERE status = 'erased'",
     )

@@ -1,10 +1,3 @@
-//! MCP (Model Context Protocol) server: lets an AI app on this computer read and change
-//! Self Manager data through the fixed tools in [`tools`].
-//!
-//! Messages are JSON-RPC 2.0, one per line. The bridge program relays them from the AI app's
-//! stdio; this module answers them. It keeps no state beyond the client's name, so a bridge
-//! that reconnects can call tools without a new `initialize`.
-
 pub mod autoconnect;
 pub mod connect;
 pub mod host;
@@ -39,8 +32,6 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
-/// A window the AI may ask the app to open. The user finishes it there: the AI never sees the
-/// file, password or recovery code, nor how it ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Dialog {
@@ -129,11 +120,10 @@ impl Server {
         let id = msg.get("id").cloned();
         let method = match msg.get("method").and_then(Value::as_str) {
             Some(m) if msg.get("jsonrpc").and_then(Value::as_str) == Some("2.0") => m,
-            // A response or junk from the client; nothing is waiting for it.
             _ => return id.map(|id| error(id, INVALID_REQUEST, "Invalid request")),
         };
         let Some(id) = id else {
-            return None; // notifications/initialized, notifications/cancelled, ...
+            return None;
         };
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
 

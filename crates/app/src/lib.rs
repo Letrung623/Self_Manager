@@ -55,13 +55,11 @@ pub(crate) fn test_data_dir() -> Option<std::path::PathBuf> {
     std::env::var_os("SELF_MANAGER_TEST_DIR").or(option_env!("SELF_MANAGER_TEST_DIR").map(Into::into)).map(Into::into)
 }
 
-/// Whether a window of this app is the one the user has in front. Tauri's `is_focused` is false
-/// while the page itself has the keyboard, which is nearly always.
+/// Tauri's `is_focused` is false while the page itself has the keyboard, which is nearly always.
 #[cfg(windows)]
 fn in_front() -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     let mut pid = 0;
-    // A missing window (locked screen, no window in front) leaves `pid` at 0.
     unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
     pid == std::process::id()
 }
@@ -74,7 +72,6 @@ fn show_window(app: &tauri::AppHandle) {
     }
 }
 
-/// Also runs before an update ends the process, which skips Tauri's exit event.
 pub(crate) fn before_exit(app: &tauri::AppHandle) {
     app.state::<AppCoreState>().svc.sync_stop();
     #[cfg(windows)]
@@ -90,7 +87,6 @@ static IN_FRONT: AtomicBool = AtomicBool::new(true);
 pub fn run() {
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default();
-    // Two test folders are two devices, so they may run side by side.
     #[cfg(windows)]
     if test_data_dir().is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -167,7 +163,6 @@ pub fn run() {
             app.manage(AppCoreState { svc: svc.clone(), errors, db_path });
             tauri::async_runtime::spawn(crate::copies::keep_copying(handle.clone(), svc.clone()));
 
-            // The window is made hidden (tauri.conf.json), so it never flashes at another size first.
             #[cfg(windows)]
             {
                 use background::windows::MainWindow;
@@ -217,8 +212,6 @@ pub fn run() {
                 tauri::async_runtime::spawn(crate::mcp::autoconnect::keep_connecting(handle.clone()));
             }
 
-            // Android 13+ blocks notifications until the owner allows them; the Pomodoro bell
-            // is one, so ask once at start. Later starts see the saved answer and skip this.
             #[cfg(target_os = "android")]
             {
                 use tauri_plugin_notification::{NotificationExt, PermissionState};
@@ -235,7 +228,6 @@ pub fn run() {
                     .await;
                     // After the notification prompt, so the sync notification can show.
                     crate::phone::android::on_start(&h, &svc_update).await;
-                    // After the notification prompt, so the two questions do not overlap.
                     crate::update::android::on_start(h, svc_update).await;
                 });
             }
@@ -304,8 +296,6 @@ pub fn run() {
                     }
                     #[cfg(windows)]
                     {
-                        // The wall clock, not `tick`: marks fall on whole minutes, and the first
-                        // look after a sleep must come at once.
                         let minute = Some(svc_bg.plat.clock.now_ms() / 60_000);
                         if minute != last_minute {
                             last_minute = minute;

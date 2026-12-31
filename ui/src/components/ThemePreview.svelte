@@ -16,7 +16,6 @@
   ];
 </script>
 
-<!-- The app's own classes with the look's variables on this box: what shows here is what applying gives. -->
 <div
   class="xem-truoc {device}"
   data-id="cd-giao-dien-xem-truoc"

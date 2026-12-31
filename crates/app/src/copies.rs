@@ -11,8 +11,7 @@ use crate::commands::AppCoreState;
 
 const SAVE_EVERY: Duration = Duration::from_secs(60 * 60);
 
-/// `~/.self-manager/data`: outside every folder the uninstaller can delete. Android has no such
-/// place, so there the copy made before an upgrade stays in the app's own storage.
+/// `~/.self-manager/data`: outside every folder the uninstaller can delete.
 fn dir(app: &AppHandle) -> AppResult<PathBuf> {
     let base = match crate::test_data_dir() {
         Some(dir) => Ok(dir),

@@ -102,7 +102,6 @@ pub fn wait_secs(failures: i64, last_failure_at: Option<i64>, now_ms: i64) -> i6
         return 0;
     }
     let wait_ms = (30_i64 << (failures - 5).min(7)).min(3600) * 1000;
-    // A clock set back must not shorten the wait.
     let elapsed = (now_ms - last).max(0);
     ((wait_ms - elapsed).max(0) + 999) / 1000
 }
@@ -208,8 +207,6 @@ async fn absorb_restored(
 }
 
 impl CoreService {
-    /// Verifies the PIN of the diary in use, counting failures. Commits its own transaction so
-    /// that a failure is remembered even though the command is refused.
     async fn verify_pin(&self, pin: &str) -> AppResult<(KeyRow, Key)> {
         let now = self.plat.clock.now_ms();
         let mut tx = self.pool.begin().await?;
@@ -465,8 +462,6 @@ impl CoreService {
         Ok(())
     }
 
-    /// Checks two PINs as one attempt, so that neither can be guessed separately. They may come
-    /// in either order: after a sync both devices hold both diaries.
     pub(crate) async fn open_both(
         &self,
         own: (&KeyRow, Option<Vec<u8>>, &str),

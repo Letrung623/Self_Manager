@@ -5,35 +5,23 @@ export type Spot = { list: string; slot: number };
 
 type Options<T> = {
   accepts?: (list: string, from: string) => boolean;
-  /** The row stays in its new place until this settles, so it never jumps back while being saved. */
   drop: (item: T, at: Spot, from: string) => Promise<void>;
 };
 type Row<T> = { item: T; from: string };
 
 const MOUSE_SLOP_PX = 4;
-/** How far outside a list the pointer may stray, so the space between two boards does not send a row home. */
 const STRAY_PX = 24;
-/** The click that ends a drag comes with the release of the button. */
 const CLICK_MS = 100;
 
 const inside = (box: DOMRect, x: number, y: number, by = 0) =>
   x >= box.left - by && x <= box.right + by && y >= box.top - by && y <= box.bottom + by;
 
-/**
- * Drags rows inside and between the lists of a desktop page. A mouse drags at once; a finger rests first,
- * and in the narrow layout it scrolls instead, where buttons do the same job.
- *
- * Markup: `use:root` on the page, `data-drop="<list>"` on each target with a `data-rows` element in it,
- * and `use:row` plus `data-row="<id>"` on each row. Lists are shown through `rows()`, with the dragged row
- * itself as the gap.
- */
 export class RowDrag<T extends { id: string }> {
   item = $state.raw<T | null>(null);
   phase = $state<'idle' | 'moving' | 'placed'>('idle');
   at = $state.raw<Spot | null>(null);
   x = $state(0);
   y = $state(0);
-  /** A copy of the lifted row, and where in it the pointer took hold. */
   card: HTMLElement | null = null;
   size = { width: 0, height: 0 };
   grip = { x: 0, y: 0 };
@@ -67,7 +55,6 @@ export class RowDrag<T extends { id: string }> {
   slideMs = (rows: number) =>
     this.phase !== 'idle' || performance.now() - this.#endedAt < CLICK_MS ? dragMs(rows) : rowMs(rows);
 
-  /** True while a row is held: a list that changes under it would move the gap. `again` runs once it is let go. */
   holdsBack(again: () => void): boolean {
     if (this.phase !== 'moving') return false;
     this.#missed = again;
@@ -101,7 +88,6 @@ export class RowDrag<T extends { id: string }> {
     return { update: (next: Row<T>) => void (row = next) };
   };
 
-  /** Where the lifted card glides to: the row in the list it was dropped in, or the one it came from. */
   landing = (card: HTMLElement): { x: number; y: number } | null => {
     const find = (within: string) => this.#root?.querySelector<HTMLElement>(`${within}[data-row="${card.dataset.of}"]`);
     const row = find(`[data-drop="${this.at?.list ?? this.#from}"] `) ?? find('');
@@ -111,7 +97,6 @@ export class RowDrag<T extends { id: string }> {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
 
-  /** Where the row is laid out, not where it is drawn: it may still be sliding. */
   #layoutBox(row: HTMLElement, list: Element): DOMRect {
     const box = list.getBoundingClientRect();
     return new DOMRect(box.left + row.offsetLeft, box.top + row.offsetTop, row.offsetWidth, row.offsetHeight);
@@ -148,7 +133,6 @@ export class RowDrag<T extends { id: string }> {
     }
     this.size = { width: box.width, height: box.height };
     this.grip = { x: press.x - box.left, y: press.y - box.top };
-    // The boards keep their height, so the ones below stay put when a row leaves.
     for (const target of this.#targets()) target.style.minHeight = `${target.offsetHeight}px`;
     this.#root.style.cursor = 'grabbing';
     this.#pointer = press.pointer;
@@ -190,7 +174,6 @@ export class RowDrag<T extends { id: string }> {
     if (next?.list !== this.at?.list || next?.slot !== this.at?.slot) this.at = next;
   }
 
-  /** The gap nearest to the middle of the card in hand. */
   #slotIn(target: HTMLElement): number {
     const list = target.querySelector<HTMLElement>('[data-rows]');
     if (!list) return 0;

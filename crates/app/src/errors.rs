@@ -6,7 +6,6 @@ use self_manager_core::errlog::{render_report, ErrorEvent, ErrorLog, ErrorSource
 use self_manager_core::error::{AppError, AppResult};
 use self_manager_core::platform::{Clock, SystemClock};
 
-/// The panic payload is never read: it can carry any text the failing code held.
 pub fn panic_event(at_ms: i64, location: Option<&Location<'_>>) -> ErrorEvent {
     ErrorEvent {
         at_ms,

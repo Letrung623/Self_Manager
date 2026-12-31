@@ -1,11 +1,3 @@
-//! Reading timetable pictures with the AI provider the owner chose.
-//!
-//! The owner's API key is sealed with XChaCha20-Poly1305 under a key derived by Argon2id from a
-//! separate 6-digit AI PIN plus a random device secret kept in the OS keystore. The sealed row
-//! syncs to paired devices and the device secret travels over the paired TLS link, so every
-//! device opens it with the same PIN. The key is opened only for one call and wiped after it,
-//! never goes into a backup file, a log or an error message, and is never shown again.
-
 pub mod agents;
 pub mod picture;
 pub mod providers;
@@ -30,7 +22,6 @@ use crate::sync::merge::{stamp_update, AI_UNIT};
 pub use providers::{AiProvider, AiProviderInfo, AiRegion};
 
 const WIPE_AFTER: i64 = 10;
-/// Prefix of the AI entries in the device-secret exchange; older peers skip unknown ids.
 pub const SECRET_PREFIX: &str = "ai:";
 const AGENT_META: &str = "ai_agent";
 
@@ -71,7 +62,6 @@ struct KeyRow {
 
 type DbRow = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<Vec<u8>>, Option<String>);
 
-/// The key in use: the newest live one, so that every device picks the same.
 async fn current(tx: &mut Transaction<'_, Sqlite>) -> AppResult<Option<KeyRow>> {
     let rows: Vec<DbRow> = sqlx::query_as(
         "SELECT id, provider, region, model, key_hint, wrap, kdf FROM ai_key
@@ -104,7 +94,6 @@ fn device_secret(secrets: &dyn Secrets, row: &KeyRow) -> AppResult<Option<Vec<u8
     Ok(secrets.get_secret(&secret_name(&row.id))?.filter(|s| secret_id(s) == row.kdf.secret_id))
 }
 
-/// Binds the sealed key to its row and provider, so a row edited elsewhere cannot reuse it.
 fn aad(id: &str, provider: AiProvider) -> Vec<u8> {
     format!("ai|{id}|{}", provider.as_str()).into_bytes()
 }
@@ -364,7 +353,6 @@ impl CoreService {
         let req = providers::build(provider, region.as_deref(), &model, &api_key, system, text, jpeg);
         let res = self.plat.web.post_json(req.url, &req.headers, req.body).await?;
         providers::read_answer(provider, res.status, &res.body, &api_key)
-        // `api_key` and the headers holding it are wiped here.
     }
 
     pub async fn ai_test(&self, pin: &str) -> AppResult<()> {

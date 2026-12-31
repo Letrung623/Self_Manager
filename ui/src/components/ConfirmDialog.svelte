@@ -25,7 +25,6 @@
     void onCancel?.();
   }
 
-  // Runs before the pages' own Escape handlers, so only the top dialog closes.
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape' && confirmState.open) {
       e.stopImmediatePropagation();

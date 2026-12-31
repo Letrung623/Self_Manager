@@ -14,7 +14,6 @@ export async function setWindowTitle(title: string) {
 
 const DRAG_AFTER_PX = 4;
 
-/** For a text box on the bar that moves the window: a press that moves drags the window, one that does not edits. */
 export function dragsWindow(box: HTMLInputElement) {
   let from: { x: number; y: number } | null = null;
   const onDown = (e: MouseEvent) => {

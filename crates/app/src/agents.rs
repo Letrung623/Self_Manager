@@ -14,7 +14,6 @@ const FOLDER_PREFIX: &str = "self-manager-ai-";
 
 pub struct LocalAgents;
 
-/// `remove_dir` refuses a folder that holds anything, so nothing else can be deleted.
 fn clear_old_folders(temp: &Path) {
     let Ok(entries) = std::fs::read_dir(temp) else { return };
     for entry in entries.flatten() {
@@ -24,8 +23,6 @@ fn clear_old_folders(temp: &Path) {
     }
 }
 
-/// Folders to look in: PATH, then where Claude Code and npm put programs when the
-/// app was started before PATH was updated.
 fn folders() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
@@ -172,8 +169,7 @@ impl Drop for LocalPipe {
         let Some(mut child) = self.child.take() else { return };
         let _ = child.start_kill();
         let path = self.path.clone();
-        // Windows keeps the folder busy until the program has exited. Only an empty
-        // folder is removed: the program ran without file tools.
+        // Windows keeps the folder busy until the program has exited.
         std::thread::spawn(move || {
             for _ in 0..40 {
                 if !matches!(child.try_wait(), Ok(None)) {

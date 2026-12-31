@@ -133,7 +133,6 @@ fn compute_overdue(quadrant: Quadrant, completed_at: Option<i64>, due_at: Option
         && due_at.is_some_and(|d| now_ms > d)
 }
 
-/// The user refused the push to Deadline: `auto_pushed_from` then names the task's own board.
 fn is_kept(quadrant: &str, auto_pushed_from: Option<&str>) -> bool {
     auto_pushed_from == Some(quadrant)
 }
@@ -482,8 +481,6 @@ pub async fn move_task(
     Ok((row_to_task(&updated, now_ms), new_penalties))
 }
 
-/// Takes a task back out of Deadline, to the board it was pushed from, and holds it there until
-/// it is due. `after_id`: absent for the end of the board, `None` for the first place.
 pub async fn keep_in_board(
     tx: &mut Transaction<'_, Sqlite>,
     id: &str,
@@ -536,7 +533,6 @@ pub async fn keep_in_board(
 
     if let Some(after) = after_id {
         match reorder(tx, id, after, plat).await {
-            // The task it stood behind has left the board since: the end of the board will do.
             Err(e) if e.code == ErrorCode::NotFound => {}
             placed => drop(placed?),
         }

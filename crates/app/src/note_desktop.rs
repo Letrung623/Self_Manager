@@ -1,6 +1,3 @@
-//! Floating notes behave like paper on the desk: no taskbar button, no place in Alt+Tab, and still
-//! there when Win+D shows the desktop.
-
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::Duration;
 

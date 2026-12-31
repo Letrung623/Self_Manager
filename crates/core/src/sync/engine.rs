@@ -83,7 +83,6 @@ pub struct Peer {
     received_seq: i64,
 }
 
-/// BR-21: only addresses that cannot lie on the internet.
 pub fn is_local(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(a) => a.is_private() || a.is_link_local() || a.is_loopback(),
@@ -94,7 +93,6 @@ pub fn is_local(ip: IpAddr) -> bool {
     }
 }
 
-/// The other addresses of the /24 networks around `near`, at most `SEARCH_NETWORKS` of them.
 fn neighbours(near: &[IpAddr], port: u16) -> Vec<SocketAddr> {
     let mut networks: Vec<[u8; 3]> = Vec::new();
     for ip in near {
@@ -131,7 +129,6 @@ fn silence_limit(who: &Who) -> Duration {
     if who.ping_s > 0 && who.ping_s <= PING_EVERY.as_secs() { SILENCE_LIMIT } else { SLOW_PEER_SILENCE_LIMIT }
 }
 
-/// A peer that stopped reading must not hold the connection forever.
 async fn send_soon<W: AsyncWrite + Unpin>(w: &mut W, m: &Message) -> Result<(), Closed> {
     timeout(SLOW_PEER_SILENCE_LIMIT, wire::send(w, m)).await.unwrap_or(Err(Closed))
 }
@@ -166,7 +163,6 @@ impl SyncEngine {
             return Ok(());
         }
         let failed = |_| AppError::network("Không mở được kết nối mạng nội bộ", "listen_failed");
-        // The same port as last time lets a paired device redial without discovery.
         let mut tx = svc.pool.begin().await?;
         let last: u16 =
             db::get_meta(&mut tx, PORT_META).await?.and_then(|p| p.parse().ok()).unwrap_or(0);
@@ -210,7 +206,6 @@ impl SyncEngine {
                 engine.dial_soon();
             }
         });
-        // Without discovery, the addresses of the last connection still work.
         let discovery = svc.plat.discovery.clone();
         let stop = self.stop.subscribe();
         let _ = tokio::task::spawn_blocking(move || {
@@ -268,7 +263,6 @@ impl SyncEngine {
         acceptor: TlsAcceptor,
         mut stop: watch::Receiver<bool>,
     ) {
-        // Strangers on the network can hold at most this many half-open connections.
         let strangers = Arc::new(Semaphore::new(16));
         loop {
             let accepted = tokio::select! {
@@ -413,8 +407,6 @@ impl SyncEngine {
         neighbours(&near, port)
     }
 
-    /// Tries `addresses` at once, and `search` too when none of them answered within a second.
-    /// Only the device holding the certificate `fingerprint` is accepted, wherever it is.
     pub(super) async fn connect(
         &self,
         addresses: &[SocketAddr],
@@ -470,7 +462,6 @@ impl SyncEngine {
         match timeout(REPLY_LIMIT, wire::receive(&mut stream)).await {
             Ok(Ok(Message::Hello { who, clock, received_seq })) => {
                 let me = self.clone();
-                // Lives as long as the connection, so the dial loop must not wait for it.
                 tokio::spawn(async move {
                     me.session(stream, peer, true, address, (who, clock, received_seq)).await;
                 });
@@ -532,8 +523,6 @@ impl SyncEngine {
         self.session(stream, peer, false, back, theirs).await;
     }
 
-    /// Registers a connection. Of two simultaneous ones, both sides keep the one opened by the
-    /// smaller device id.
     fn register(
         &self,
         peer: &str,
@@ -543,7 +532,6 @@ impl SyncEngine {
     ) -> Option<(u64, Arc<Notify>)> {
         let opener = if i_opened { me } else { peer };
         let mut inner = self.inner();
-        // A handshake that was under way when `sync_stop` closed the connections.
         if *self.stop.borrow() {
             return None;
         }
@@ -659,8 +647,6 @@ impl SyncEngine {
         }
     }
 
-    /// `close` is only looked at between steps. Dropping this future halfway would leave a
-    /// database transaction open, or skip the rules that follow a merge.
     async fn exchange<S: Stream + 'static>(
         &self,
         stream: S,
@@ -672,7 +658,6 @@ impl SyncEngine {
     ) -> Option<End> {
         let mut changes = self.svc.upgrade()?.changes.subscribe();
         let (mut reader, mut writer) = tokio::io::split(stream);
-        // Reading never waits for writing, so two devices sending at once cannot block.
         let (queue, mut incoming) = mpsc::unbounded_channel();
         let reading = tokio::spawn(async move {
             while let Ok(m) = wire::receive(&mut reader).await {
@@ -697,7 +682,6 @@ impl SyncEngine {
         changes.mark_changed();
         loop {
             tokio::select! {
-                // Closing comes first: a change made after `sync_stop` must not be sent.
                 biased;
                 _ = close.notified() => return None,
                 changed = changes.changed() => {
@@ -883,7 +867,6 @@ impl From<Closed> for AppError {
 }
 
 impl CoreService {
-    /// The running engine, started on first use so that an unpaired app never opens a port.
     pub(crate) async fn engine(self: &Arc<Self>) -> AppResult<Arc<SyncEngine>> {
         let engine = match self.sync.get() {
             Some(e) => e.clone(),
@@ -975,11 +958,9 @@ impl CoreService {
     }
 
     async fn sync_export(&self, after: i64) -> AppResult<(Vec<merge::TableRow>, Vec<String>, i64)> {
-        // Under the lock, so that the counter and the rows belong together.
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
         let up_to = db::change_counter(&mut tx).await?;
-        // A peer that knows more than this device ever wrote met an older copy of it.
         let after = if after > up_to { 0 } else { after };
         let (rows, images) = merge::export_changes(&mut tx, after).await?;
         Ok((rows, images, up_to))
@@ -1036,7 +1017,6 @@ impl CoreService {
         Ok(())
     }
 
-    /// Device secrets of the diary keys in use, for paired devices only (BR-17).
     async fn sync_secrets(&self) -> AppResult<SecretMap> {
         let mut out = SecretMap::new();
         let mut tx = self.pool.begin().await?;
@@ -1125,7 +1105,6 @@ mod tests {
         let (svc, engine) = engine().await;
         svc.task_create("Sau khi dừng").await.unwrap();
         let peer = Peer { device_id: "b".into(), fingerprint: String::new(), received_seq: 0 };
-        // Changes are waiting too, so without an order this would send about half the time.
         for _ in 0..30 {
             let (ours, mut theirs) = tokio::io::duplex(1 << 20);
             let close = Notify::new();

@@ -179,8 +179,6 @@ async fn write(
     Ok(now)
 }
 
-/// Saves what the owner typed. `seen` holds the versions the owner had on screen: a version
-/// that a sync brought in meanwhile is not among them, so it stays and is combined later.
 pub async fn save(
     tx: &mut Transaction<'_, Sqlite>,
     date: &str,
