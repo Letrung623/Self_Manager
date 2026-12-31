@@ -259,7 +259,7 @@ Ngoài command của app, UI còn gọi plugin Tauri: `dialog` (`open`, `save` q
 | `note_window_close` | `{ id }` | Windows yêu cầu đóng một cửa sổ ghi chú nổi | Cửa sổ ghi chú nổi |
 | `note_folder_changed` | `NoteFolderStatus` | Tình trạng thư mục lưu ghi chú đổi (Windows) | Trang Ghi chú, vỏ desktop (hỏi khi mất file) |
 | `sync_status_changed` | `{ status: SyncStatus }` | Trạng thái sync đổi | Vỏ desktop (chip đồng bộ), Cài đặt |
-| `update_ready` | `{ version }` | Đã tải xong bản mới (Windows) | Vỏ desktop, Cài đặt |
+| `update_ready` | `{ version }` | Đã tải xong bản mới, hoặc vừa tắt tự cập nhật (`version: null`) (Windows) | Vỏ desktop, Cài đặt |
 | `ai_activity` | `{ client, tool, ok }` | App AI vừa gọi một tool ghi/xoá/hộp thoại qua MCP (Windows) | Vỏ desktop (toast) |
 | `ai_dialog_request` | `{ dialog: "backup_export" \| "backup_restore" \| "error_report" \| "timetable_import", client }` | Tool `ask_user_to_*` (Windows), sau khi đưa cửa sổ lên trước | Vỏ desktop → Cài đặt / Thời khoá biểu |
 | `ai_app_linked` | `{ linked, restart }` (danh sách tên app) | App vừa tự kết nối với app AI ([mcp](features/mcp.md) BR-MCP-11) | `App.svelte` (toast) |

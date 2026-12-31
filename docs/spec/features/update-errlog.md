@@ -57,7 +57,7 @@ Có từ bản 0.4.2, **mặc định bật**. Code: [`update/windows.rs`](../..
    focus ở trên đó. Chưa hiện khi đồng hồ Pomodoro đang chạy hoặc hộp chào mừng đang mở. Đã ẩn thì lần mở app sau mới hiện lại.
 3. "Cập nhật" → lưu và khoá nhật ký đang mở → `update.install`: đồng hồ đang chạy thì từ chối; làm mới bản sao hôm nay
    (BR-COPY-04); chạy bộ cài với `/P /UPDATE /R`; app thoát, bộ cài cài đè rồi mở bản mới.
-4. Cài đặt → "Cập nhật ứng dụng": công tắc (tắt thì không tự kiểm và không báo), "Kiểm tra ngay" `cd-kiem-tra-ban-moi`,
+4. Cài đặt → "Cập nhật ứng dụng": công tắc (tắt thì không tự kiểm và không báo, thông báo đang chờ cũng mất), "Kiểm tra ngay" `cd-kiem-tra-ban-moi`,
    và "Cập nhật" `cd-cai-ban-moi` khi đã có bản tải sẵn.
 
 ### Ghi lỗi

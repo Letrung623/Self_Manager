@@ -425,6 +425,20 @@ describe('Notes page', () => {
       }
     });
 
+    it('redoes with Ctrl+Shift+Z while Caps Lock is on', async () => {
+      core();
+      render(NotesPage);
+      await openNote('n1', 'sữa');
+      await fireEvent.click(byId('gc-gach-dong')!);
+      const first = text();
+      await fireEvent.click(byId('gc-dam')!);
+      const both = text();
+      await key(content(), 'Z', 90);
+      expect(text()).toBe(first);
+      await key(content(), 'z', 90, true);
+      expect(text()).toBe(both);
+    });
+
     it('takes back the title in the same order as the text', async () => {
       const c = core();
       render(NotesPage);

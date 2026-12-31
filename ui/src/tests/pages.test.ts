@@ -9,7 +9,7 @@ import DiaryPage from '../pages/DiaryPage.svelte';
 import PomodoroPage from '../pages/PomodoroPage.svelte';
 import TimetablePage from '../pages/TimetablePage.svelte';
 import CalendarScreen from '../mobile/CalendarScreen.svelte';
-import { setApiTransport } from '../lib/api';
+import { api, setApiTransport } from '../lib/api';
 import { closeConfirm, confirmState, toastState } from '../lib/uiState.svelte';
 import type { DataCopy, AiStatus, SmallTask, SyncStatus, Task, Timer } from '../lib/types';
 import { appError, fakeCore } from './fakeCore';
@@ -111,6 +111,25 @@ describe('Actually Output', () => {
     expect(note.textContent).toBe('Gửi cô Lan trước 9h');
     expect(byId('Viết báo cáo').getAttribute('aria-describedby')).toBe(note.id);
     expect(byId('Đọc sách').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('says so when a new due date in the detail dialog sends the task to Deadline', async () => {
+    toastState.visible = false;
+    const task = { id: 't1', title: 'Hẹn', quadrant: 'important', due_at: null, created_at: 1 } as Task;
+    let moved = false;
+    fakeCore({
+      'task.list': () => ({ ...empty, [moved ? 'deadline' : 'important']: [task] }),
+      'task.update': () => {
+        moved = true;
+        return { ...task, quadrant: 'deadline' };
+      }
+    });
+    render(ActuallyOutputPage);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Hẹn' }));
+    await fireEvent.click(byId('ct-luu'));
+    await waitFor(() =>
+      expect(toastState).toMatchObject({ visible: true, message: 'Còn dưới 3 ngày nên việc vào thẳng ô Deadline' })
+    );
   });
 
   it('deletes a task straight from its tile, the inbox and the done list', async () => {
@@ -680,6 +699,62 @@ describe('Timetable', () => {
     const core = await reopenOther(1);
     await waitFor(() => expect(byId('the-ngay-2').textContent).toContain('13:00–15:00'));
     expect(core.inputsOf('timetable.activate')).toEqual([{ id: 't2' }]);
+  });
+
+  it('shows the reopened timetable even when a reload of the previous one ends last', async () => {
+    const other = { ...tt, id: 't2', name: 'HK2', is_active: false };
+    let endReload = () => {};
+    let slow = false;
+    weekCore({
+      'timetable.list': () => ({ timetables: [tt, other] }),
+      'timetable.activate': () => ({ timetable: other, placements: [] }),
+      'timetable.get': ({ id }) => {
+        if (id === 't2') return { timetable: other, events: [event('e9', 'c2', 2, '13:00', '15:00')], can_activate: true };
+        const old = { timetable: tt, events, can_activate: true };
+        return slow ? new Promise((done) => (endReload = () => done(old))) : old;
+      }
+    });
+    const { component } = render(TimetablePage);
+    await waitFor(() => expect(byId('nut-chinh-sua-tkb')).toBeTruthy());
+    await fireEvent.click(byId('nut-chinh-sua-tkb'));
+    await waitFor(() => expect(byId('bang-su-kien')).toBeTruthy());
+    slow = true;
+    const reloading = component.reload();
+    await fireEvent.click(byId('nut-nhap-lai-lich'));
+    await fireEvent.click((await screen.findAllByText('Mở lại'))[1]);
+    await waitFor(() => expect(byId('the-ngay-2').textContent).toContain('13:00–15:00'));
+    endReload();
+    await reloading;
+    expect(byId('the-ngay-2').textContent).toContain('13:00–15:00');
+    expect(byId('the-ngay-1').textContent).toContain('Trống');
+  });
+
+  it('lists skipped rows of the import only, and no row number it does not know', async () => {
+    const other = { ...tt, id: 't2', name: 'HK2', is_active: false };
+    weekCore({
+      'timetable.list': () => ({ timetables: [tt, other] }),
+      'timetable.activate': () => ({ timetable: tt, placements: [] }),
+      'timetable.get': ({ id }) => ({ timetable: id === 't1' ? tt : other, events, can_activate: true }),
+      'timetable.import': () => ({
+        timetable: other,
+        events,
+        skipped: [
+          { row: 2, text: 'Đồ án', reason: 'no_time' },
+          { row: 0, text: 'Mạng', reason: 'duplicate' }
+        ]
+      })
+    });
+    const { component } = render(TimetablePage);
+    await waitFor(() => expect(byId('nut-chinh-sua-tkb')).toBeTruthy());
+    await component.reload('import');
+    vi.spyOn(api, 'pickFile').mockResolvedValue('C:/lich.csv');
+    await fireEvent.click(byId('nut-chon-file'));
+    await waitFor(() => expect(byId('bang-su-kien')).toBeTruthy());
+    const rows = () => [...document.querySelectorAll('li')].map((li) => li.textContent!.trim());
+    expect(rows()).toEqual(['Dòng 2: Đồ án (không có thứ hoặc tiết)', 'Mạng (trùng dòng khác)']);
+    await fireEvent.click(byId('nut-nhap-lai-lich'));
+    await fireEvent.click((await screen.findAllByText('Mở lại'))[0]);
+    await waitFor(() => expect(rows()).toEqual([]));
   });
 
   it('says why when a reopened timetable cannot be loaded', async () => {
