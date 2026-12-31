@@ -364,7 +364,7 @@
         <div class="dong-cai-dat" data-id="cd-dong-buoi-khuya">
           <div class="gian">
             <b>Mở rộng thời gian làm việc</b>
-            <p class="nho">Thêm Buổi khuya 21:11–06:00 vào lưới lịch để Lộ trình xếp được ban đêm.</p>
+            <p class="nho">Cho Lộ trình xếp việc vào Buổi khuya 21:11–06:00.</p>
           </div>
           <input
             type="checkbox"

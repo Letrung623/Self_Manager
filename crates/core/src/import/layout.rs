@@ -4,7 +4,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::cells::Cell;
 use super::{Draft, Parsed, SkipReason, SkippedRow};
-use crate::util::clock_to_event_min;
+use crate::util::{event_end_min, parse_hhmm};
 
 const PERIODS: [(i64, i64); 10] = [
     (420, 470),
@@ -340,7 +340,7 @@ fn parse_plain_list(cells: &[Cell]) -> Option<Parsed> {
             out.skipped.push(skip(number, &text, SkipReason::NoTime));
             continue;
         }
-        let time = |t: &str| parse_clock(t).and_then(|t| clock_to_event_min(&t));
+        let time = |t: &str| parse_clock(t).and_then(|t| parse_hhmm(&t));
         let (Some(weekday), Some(from), Some(to)) = (parse_weekday(&d), time(&s), time(&e)) else {
             out.skipped.push(skip(number, &text, SkipReason::Unreadable));
             continue;
@@ -349,7 +349,7 @@ fn parse_plain_list(cells: &[Cell]) -> Option<Parsed> {
             subject: one_line(&n),
             weekday: Some(weekday),
             start_min: Some(from),
-            end_min: Some(to),
+            end_min: Some(event_end_min(from, to)),
             room: (!room.is_empty()).then(|| one_line(&room)),
             needs_review: false,
         });

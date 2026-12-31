@@ -39,8 +39,8 @@ Hai máy đã ghép thì **cả hai cùng nhắc**.
 ## Quy tắc
 
 - **BR-REM-01 Sự kiện.** Nhắc mọi sự kiện của thời khoá biểu **đang dùng**, kể cả sự kiện do Lộ trình xếp, trước giờ bắt
-  đầu `remind_events_minutes` phút. Bỏ qua sự kiện thiếu thứ, giờ hoặc đầu việc. Sự kiện sau 00:00 thuộc buổi Khuya của
-  hôm trước (`start_min` ≥ 1440), nên nhắc vào ngày dương lịch kế tiếp.
+  đầu `remind_events_minutes` phút. Bỏ qua sự kiện thiếu thứ, giờ hoặc đầu việc. Sự kiện do bản ≤ 0.6.6 lưu với
+  `start_min` ≥ 1440 được nhắc vào ngày dương lịch kế tiếp.
 - **BR-REM-02 Hạn chót.** Nhắc trước 1 ngày và 1 giờ, cho việc chưa xong, chưa xoá, ở ô Deadline, Quan trọng, Không quan
   trọng lắm. Không nhắc việc ở cột nhập nhanh và ô Nhờ người khác. Mốc của hạn chót cố định, không chỉnh được.
 - **BR-REM-03 Mốc đã qua thì bỏ.** Việc tạo lúc còn 3 giờ chỉ có mốc 1 giờ. Đổi giờ thì nhắc theo giờ mới; xong hoặc xoá

@@ -73,7 +73,7 @@ Biến bản xuất lịch của trường (Excel, CSV, lịch .ics, bản in PD
   - CSV: dấu phân cách là ký tự xuất hiện nhiều nhất trong 5 dòng đầu trong `,` `;` tab; số cột mỗi dòng tự do.
   - XLSX: đọc mọi sheet, ô gộp được tính là một ô lớn, ô giờ kiểu Excel đổi sang HH:MM; giữ sheet cho nhiều sự kiện nhất.
   - ICS: mỗi `VEVENT` có `SUMMARY`, `DTSTART` có giờ (sự kiện cả ngày → `no_time`), `DTEND` hoặc `DURATION`;
-    giờ UTC (`…Z`) đổi theo múi giờ máy; giờ < 07:00 tính vào đêm của ngày trước; `RRULE … BYDAY=` sinh một sự kiện cho mỗi thứ;
+    giờ UTC (`…Z`) đổi theo múi giờ máy; sự kiện dài hơn 24 giờ → `unreadable`; `RRULE … BYDAY=` sinh một sự kiện cho mỗi thứ;
     `LOCATION` là phòng; không cần rà soát.
   - PDF: xem BR-TKB-26.
 - **BR-TKB-26 PDF.** Đọc bằng pdfium đi kèm app ([`PdfiumReader`](../../../crates/app/src/reading.rs), `<resource_dir>/resources/reading/pdfium.dll`, nạp lần đầu cần dùng),

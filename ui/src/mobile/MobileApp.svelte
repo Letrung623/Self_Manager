@@ -167,7 +167,7 @@
   let pull = $state(0);
   let swipe: { x: number; y: number; id: number; sideways: boolean } | null = null;
   let swallowClicksUntil = 0;
-  const OWN_GESTURE = 'input, textarea, select, [data-own-swipe], .man, .o-bat-len, .lich-cuon, .bang-cuon';
+  const OWN_GESTURE = 'input, textarea, select, [data-own-swipe], .man, .o-bat-len, .lich-cuon';
 
   function onSwipeStart(e: PointerEvent) {
     const own = (e.target as Element).closest(OWN_GESTURE);

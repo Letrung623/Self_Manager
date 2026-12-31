@@ -94,7 +94,7 @@ AI chỉ chạy khi người dùng bấm; chỉ ảnh được gửi đi; **khô
   và ghi tiết vào `room`. App lấy khối `{…}` ngoài cùng, chỉ đọc các trường này, tối đa 200 dòng; môn ≤ 100, phòng ≤ 200 ký tự.
   Thiếu môn → bỏ (`unreadable`); thiếu cả thứ lẫn giờ bắt đầu → bỏ (`no_time`); `start ≥ end` → coi như không có giờ.
   Thiếu thứ hoặc giờ → vẫn tạo sự kiện nhưng `needs_review = 1` (sự kiện thiếu thứ/giờ mang lỗi `incomplete`, phải sửa trước khi kích hoạt).
-  Không có dòng nào → "Không đọc được lịch trong file này", không tạo lịch. Giờ AI **không** đổi tiết sang giờ, **không** cộng 1440 cho giờ trước 07:00.
+  Không có dòng nào → "Không đọc được lịch trong file này", không tạo lịch. Giờ AI **không** đổi tiết sang giờ; giờ kết thúc không sau giờ bắt đầu thì bỏ cả hai để người dùng tự điền.
 - **BR-AI-09 AI cài sẵn** ([`agents.rs` core](../../../crates/core/src/ai/agents.rs), [`agents.rs` app](../../../crates/app/src/agents.rs)).
   Danh sách cố định: Claude Code (`claude`), Gemini CLI, Codex (`codex-acp`), GitHub Copilot CLI, Qwen Code, Kimi Code, OpenCode, Goose,
   Cursor Agent, Mistral Vibe (`vibe-acp`). Chỉ tìm `.exe`/`.cmd` trong `PATH`, `%USERPROFILE%\.local\bin`, `%APPDATA%\npm`; không tải,

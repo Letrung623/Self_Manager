@@ -31,16 +31,16 @@ Preconditions:
   playwright-cli -s=a eval "(() => { const b = Uint8Array.from(atob('$B64'), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([b], 'list.csv', { type: 'text/csv' })); const z = document.querySelector('[aria-label=\"Thả file lịch vào đây\"]'); z.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); z.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return 'dropped'; })()"
   ```
 
-  Result: the page moves to `Rà soát & chỉnh sửa · Lịch tạo ngày dd/mm/yyyy`. `[data-id=bang-su-kien]` reads `Sự kiện trong tuần 2` with two `Mạng máy tính` rows (Thứ 4 07:00–08:45, Thứ 5 09:50–11:35, room `G8.104`), each marked `kiểm tra lại giờ`.
+  Result: the page moves to `Rà soát & chỉnh sửa · Lịch tạo ngày dd/mm/yyyy`. `[data-id=bang-su-kien]` reads two `Mạng máy tính` rows (Thứ 4 07:00–08:45, Thứ 5 09:50–11:35, room `G8.104`), each marked `kiểm tra lại giờ`.
   A yellow card reads `Một số dòng trong file chưa xếp được tự động (1):` with `Dòng 2: Đồ án cơ sở ngành (không có thứ hoặc tiết)`: the fixture has one row with no weekday or period, and it is skipped on purpose.
   The query `select t.name, count(e.id) as events, sum(e.needs_review) as review from timetable t left join event e on e.timetable_id=t.id and e.deleted_at is null where t.deleted_at is null group by t.id` returns `events: 2`, `review: 2`.
 - **Refuse.** Before a real import, drop a file named `x.html` the same way. Result: a toast that starts with `Chỉ nhận file .xlsx, .csv, .ics, .pdf`, and the page stays on the import step.
 - **Activate.** Click `[data-id=nut-xong-xem-lich]`.
   Result: `[data-id=luoi-lich-tuan]` shows both sessions. The review query now returns `events: 2`, `review: 0`: activating clears `needs_review` on every event.
   `verify.ps1 db "select json_extract(s.value,'$') = t.id as active from setting s join timetable t on t.deleted_at is null where s.id='active_timetable_id'"` returns `active: 1`.
-- **By hand.** From the week view click `[data-id=nut-chinh-sua-tkb]`, `[data-id=nut-nhap-lai-lich]`, `role=button[name="+ Tạo lịch mới"]`, then `[data-id=nut-tu-nhap-tay]`. The edit screen opens with `Sự kiện trong tuần 0`.
-  Click `[data-id=nut-them-su-kien]`; the dialog `Sự kiện` is prefilled with the first category, Thứ 2, 07:00–09:30. Click `[data-id=sk-o-luu]`, then `[data-id=nut-xong-xem-lich]`.
-  Result: `[data-id=luoi-lich-tuan]` shows `07:00–09:30`. On a fresh instance with no category, first fill `[data-id=o-ten-dau-viec]` and click `[data-id=nut-them-dau-viec]`.
+- **By hand.** From the week view click `[data-id=nut-chinh-sua-tkb]`, `[data-id=nut-nhap-lai-lich]`, `role=button[name="+ Tạo lịch mới"]`, then `[data-id=nut-tu-nhap-tay]`. The edit screen opens with `Trống` on all seven day cards.
+  Click `[data-id=them-ngay-1]`; the dialog `Thêm sự kiện` is prefilled with the first category, Thứ 2, 07:00–09:30. Click `[data-id=sk-o-luu]`, then `[data-id=nut-xong-xem-lich]`.
+  Result: `[data-id=luoi-lich-tuan]` shows `07:00–09:30`; clicking the subject in `[data-id=loc-dau-viec]` leaves only its blocks at full opacity. Hours are two selects per field (`sk-o-bat-dau-gio`, `sk-o-bat-dau-phut`, `sk-o-ket-thuc-…`), use `select`, not `fill`. On a fresh instance with no category, `them-ngay-1` opens the subject dialog instead: fill `[data-id=dm-o-ten]`, click `[data-id=dm-o-luu]`, then `them-ngay-1` again.
 - **Proof.** Snapshot `[data-id=bang-su-kien]` and `[data-id=luoi-lich-tuan]` into `target/verify-evidence/timetable-import/` and save both query results.
 
 ## Gotchas

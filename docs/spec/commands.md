@@ -68,7 +68,7 @@ tiết của từng lệnh nằm trong file tính năng ở cột cuối.
 | `timetable.rename` | | `id`, `name` | `Timetable` | Đổi tên | [timetable](features/timetable.md) |
 | `timetable.delete` | | `id` | `{}` | Xoá mềm (không xoá TKB đang dùng) | [timetable](features/timetable.md) |
 | `timetable.activate` | | `id` | `TimetableActivateResponse` `{ timetable, placements }` | Dùng TKB này, xếp lại lộ trình | [timetable](features/timetable.md) |
-| `timetable.week` | | — | `WeekViewResponse` | Tuần hiện tại của TKB đang dùng (buổi, sự kiện, đầu việc) | [timetable](features/timetable.md) |
+| `timetable.week` | | — | `WeekViewResponse` | Tuần hiện tại của TKB đang dùng (sự kiện, đầu việc) | [timetable](features/timetable.md) |
 | `event.save` | | `id?`, `timetable_id`, `category_id`, `weekday`, `start`, `end` (`"HH:MM"`), `note?` | `EventSaveResponse` `{ event, moved }` | Tạo/sửa sự kiện; có thể dời khối lộ trình | [timetable](features/timetable.md) |
 | `event.delete` | | `id` | `{}` | Xoá mềm sự kiện | [timetable](features/timetable.md) |
 | `category.list` | | — | `{ categories: Category[] }` | Đầu việc | [timetable](features/timetable.md) |

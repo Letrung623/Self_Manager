@@ -8,7 +8,7 @@ use crate::error::{AppError, AppResult};
 use crate::platform::Platform;
 use crate::roadmap::{self, Placement};
 use crate::settings;
-use crate::util::{clean_optional_text, clean_required_text, clock_to_event_min, format_hhmm};
+use crate::util::{clean_optional_text, clean_required_text, event_end_min, format_hhmm, parse_hhmm, DAY_MIN};
 
 pub const MORNING_START: i64 = 7 * 60;
 pub const MORNING_END: i64 = 11 * 60 + 35;
@@ -51,29 +51,8 @@ impl EventSource {
 #[ts(export)]
 pub enum EventIssue {
     Incomplete,
-    OutsideDayPart,
     Overlap,
     TooShort,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum DayPartKey {
-    Morning,
-    Afternoon,
-    Evening,
-    Night,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct DayPart {
-    pub key: DayPartKey,
-    pub start: String,
-    pub end: String,
-    pub enabled: bool,
-    pub has_events: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -151,31 +130,41 @@ pub struct WeekViewResponse {
     pub timetable: Timetable,
     pub week_start: String,
     pub today: String,
-    pub day_parts: Vec<DayPart>,
     pub events: Vec<Event>,
     pub categories: Vec<Category>,
 }
 
-pub fn day_part_ranges(night_enabled: bool) -> Vec<(DayPartKey, i64, i64, bool)> {
-    vec![
-        (DayPartKey::Morning, MORNING_START, MORNING_END, true),
-        (DayPartKey::Afternoon, AFTERNOON_START, AFTERNOON_END, true),
-        (DayPartKey::Evening, EVENING_START, EVENING_END, true),
-        (DayPartKey::Night, NIGHT_START, NIGHT_END, night_enabled),
-    ]
-}
-
-pub fn fits_in_enabled_day_part(start_min: i64, end_min: i64, night_enabled: bool) -> bool {
-    for (_, ps, pe, enabled) in day_part_ranges(night_enabled) {
-        if enabled && start_min >= ps && end_min <= pe {
-            return true;
-        }
+/// The hours the roadmap may use, as (start, end) minutes from midnight.
+pub fn day_part_ranges(night_enabled: bool) -> Vec<(i64, i64)> {
+    let mut parts = vec![
+        (MORNING_START, MORNING_END),
+        (AFTERNOON_START, AFTERNOON_END),
+        (EVENING_START, EVENING_END),
+    ];
+    if night_enabled {
+        parts.push((NIGHT_START, NIGHT_END));
     }
-    false
+    parts
 }
 
-pub fn belongs_to_night(start_min: i64, end_min: i64) -> bool {
-    start_min >= NIGHT_START && end_min <= NIGHT_END
+/// A weekday (1 = Monday) with start and end minutes from its midnight.
+pub type WeekSpan = (i64, i64, i64);
+
+/// The same span with its start inside the weekday: 26:00 on Monday is 02:00 on Tuesday.
+pub fn on_calendar_day((weekday, start, end): WeekSpan) -> WeekSpan {
+    let days = start.div_euclid(DAY_MIN);
+    ((weekday - 1 + days).rem_euclid(7) + 1, start - days * DAY_MIN, end - days * DAY_MIN)
+}
+
+/// Minutes two spans share in the repeating week, so Sunday night meets Monday morning.
+pub fn shared_minutes(a: WeekSpan, b: WeekSpan) -> i64 {
+    const WEEK_MIN: i64 = 7 * DAY_MIN;
+    let absolute = |(wd, s, e): WeekSpan| ((wd - 1) * DAY_MIN + s, (wd - 1) * DAY_MIN + e);
+    let ((a0, a1), (b0, b1)) = (absolute(a), absolute(b));
+    [-WEEK_MIN, 0, WEEK_MIN]
+        .iter()
+        .map(|shift| (a1.min(b1 + shift) - a0.max(b0 + shift)).max(0))
+        .sum()
 }
 
 pub type EventDbRow = (
@@ -195,7 +184,6 @@ pub type EventDbRow = (
 pub fn compute_event_issues(
     row: &EventDbRow,
     all_rows: &[EventDbRow],
-    night_enabled: bool,
 ) -> Vec<EventIssue> {
     let mut issues = Vec::new();
     let (Some(wd), Some(s), Some(e), Some(_cat)) = (row.3, row.4, row.5, row.2.as_ref()) else {
@@ -207,16 +195,12 @@ pub fn compute_event_issues(
         issues.push(EventIssue::TooShort);
     }
 
-    if !fits_in_enabled_day_part(s, e, night_enabled) {
-        issues.push(EventIssue::OutsideDayPart);
-    }
-
     let has_overlap = all_rows.iter().any(|other| {
         if other.0 == row.0 {
             return false;
         }
         if let (Some(owd), Some(os), Some(oe)) = (other.3, other.4, other.5) {
-            owd == wd && s < oe && os < e
+            shared_minutes((wd, s, e), (owd, os, oe)) > 0
         } else {
             false
         }
@@ -231,9 +215,8 @@ pub fn compute_event_issues(
 pub fn row_to_event(
     row: &EventDbRow,
     all_rows: &[EventDbRow],
-    night_enabled: bool,
 ) -> Event {
-    let issues = compute_event_issues(row, all_rows, night_enabled);
+    let issues = compute_event_issues(row, all_rows);
     Event {
         id: row.0.clone(),
         timetable_id: row.1.clone(),
@@ -253,15 +236,25 @@ pub async fn fetch_events_for_timetable(
     tx: &mut Transaction<'_, Sqlite>,
     timetable_id: &str,
 ) -> AppResult<Vec<EventDbRow>> {
-    let rows: Vec<EventDbRow> = sqlx::query_as(
+    let mut rows: Vec<EventDbRow> = sqlx::query_as(
         "SELECT id, timetable_id, category_id, weekday, start_min, end_min, note, source, roadmap_item_id, needs_review, versions
          FROM event
-         WHERE timetable_id = ? AND deleted_at IS NULL
-         ORDER BY COALESCE(weekday, 99) ASC, COALESCE(start_min, 9999) ASC, id ASC",
+         WHERE timetable_id = ? AND deleted_at IS NULL",
     )
     .bind(timetable_id)
     .fetch_all(&mut **tx)
     .await?;
+    // Up to 0.6.6 an event before 07:00 was stored as the night of the weekday before.
+    for r in &mut rows {
+        if let (Some(wd), Some(s), Some(e)) = (r.3, r.4, r.5) {
+            let (wd, s, e) = on_calendar_day((wd, s, e));
+            (r.3, r.4, r.5) = (Some(wd), Some(s), Some(e));
+        }
+    }
+    rows.sort_by(|a, b| {
+        let key = |r: &EventDbRow| (r.3.unwrap_or(i64::MAX), r.4.unwrap_or(i64::MAX));
+        key(a).cmp(&key(b)).then_with(|| a.0.cmp(&b.0))
+    });
     Ok(rows)
 }
 
@@ -552,11 +545,10 @@ pub async fn get_timetable(
     })?;
 
     let active_id = settings::get_active_timetable_id(tx).await?;
-    let s = settings::load_settings(tx).await?;
     let raw_events = fetch_events_for_timetable(tx, &tid).await?;
     let events: Vec<Event> = raw_events
         .iter()
-        .map(|r| row_to_event(r, &raw_events, s.night_enabled))
+        .map(|r| row_to_event(r, &raw_events))
         .collect();
     let can_activate = events.iter().all(|e| e.issues.is_empty());
 
@@ -688,11 +680,10 @@ pub async fn activate_timetable(
         AppError::not_found("Không tìm thấy thời khóa biểu này", "timetable_not_found")
     })?;
 
-    let s = settings::load_settings(tx).await?;
     let raw_events = fetch_events_for_timetable(tx, &tid).await?;
     let mut conflict_ids = Vec::new();
     for r in &raw_events {
-        if !compute_event_issues(r, &raw_events, s.night_enabled).is_empty() {
+        if !compute_event_issues(r, &raw_events).is_empty() {
             conflict_ids.push(r.0.clone());
         }
     }
@@ -772,27 +763,19 @@ pub async fn save_event(
         );
     }
 
-    let start_min = clock_to_event_min(&input.start).ok_or_else(|| {
+    let start_min = parse_hhmm(&input.start).ok_or_else(|| {
         AppError::validation("Giờ bắt đầu không hợp lệ", "invalid_start").with_field("start")
     })?;
-    let end_min = clock_to_event_min(&input.end).ok_or_else(|| {
+    let end_min = parse_hhmm(&input.end).ok_or_else(|| {
         AppError::validation("Giờ kết thúc không hợp lệ", "invalid_end").with_field("end")
     })?;
-    if end_min <= start_min || (end_min - start_min) < 15 {
+    let end_min = event_end_min(start_min, end_min);
+    if end_min - start_min < 15 {
         return Err(AppError::validation(
             "Sự kiện phải kéo dài ít nhất 15 phút",
             "event_too_short",
         )
         .with_field("end"));
-    }
-
-    let s = settings::load_settings(tx).await?;
-    if !fits_in_enabled_day_part(start_min, end_min, s.night_enabled) {
-        return Err(AppError::validation(
-            "Giờ phải nằm trọn trong một buổi",
-            "outside_day_part",
-        )
-        .with_field("start"));
     }
 
     let note = clean_optional_text(input.note, 200, "note")?;
@@ -822,21 +805,18 @@ pub async fn save_event(
         EventSource::Import | EventSource::Manual => EventSource::Manual,
     };
 
-    let same_day_events = fetch_events_for_timetable(tx, &input.timetable_id).await?;
+    let other_events = fetch_events_for_timetable(tx, &input.timetable_id).await?;
     let mut fixed_conflicts = Vec::new();
     let mut displaced_roadmap: Vec<(String, String, String)> = Vec::new();
 
-    for ev in &same_day_events {
+    for ev in &other_events {
         if input.id.as_deref() == Some(ev.0.as_str()) {
             continue;
         }
-        if ev.3 != Some(input.weekday) {
-            continue;
-        }
-        let (Some(os), Some(oe)) = (ev.4, ev.5) else {
+        let (Some(owd), Some(os), Some(oe)) = (ev.3, ev.4, ev.5) else {
             continue;
         };
-        if start_min < oe && os < end_min {
+        if shared_minutes((input.weekday, start_min, end_min), (owd, os, oe)) > 0 {
             if ev.7 == "roadmap" && new_source != EventSource::Roadmap {
                 if let Some(ref rm_id) = ev.8 {
                     displaced_roadmap.push((ev.0.clone(), rm_id.clone(), ev.10.clone()));
@@ -974,7 +954,7 @@ pub async fn save_event(
 
     let all_rows = fetch_events_for_timetable(tx, &input.timetable_id).await?;
     let saved_row = all_rows.iter().find(|r| r.0 == saved_id).unwrap();
-    let event = row_to_event(saved_row, &all_rows, s.night_enabled);
+    let event = row_to_event(saved_row, &all_rows);
 
     Ok(EventSaveResponse { event, moved })
 }
@@ -1040,60 +1020,11 @@ pub async fn week_view(
         )
     })?;
 
-    let s = settings::load_settings(tx).await?;
     let raw_events = fetch_events_for_timetable(tx, &tid).await?;
     let events: Vec<Event> = raw_events
         .iter()
-        .map(|r| row_to_event(r, &raw_events, s.night_enabled))
+        .map(|r| row_to_event(r, &raw_events))
         .collect();
-
-    let has_in_range = |ps: i64, pe: i64| -> bool {
-        raw_events.iter().any(|r| {
-            if let (Some(es), Some(ee)) = (r.4, r.5) {
-                es >= ps && ee <= pe
-            } else {
-                false
-            }
-        })
-    };
-
-    let morning_has = has_in_range(MORNING_START, MORNING_END);
-    let afternoon_has = has_in_range(AFTERNOON_START, AFTERNOON_END);
-    let evening_has = has_in_range(EVENING_START, EVENING_END);
-    let night_has = has_in_range(NIGHT_START, NIGHT_END);
-
-    let mut day_parts = vec![
-        DayPart {
-            key: DayPartKey::Morning,
-            start: "07:00".to_string(),
-            end: "11:35".to_string(),
-            enabled: true,
-            has_events: morning_has,
-        },
-        DayPart {
-            key: DayPartKey::Afternoon,
-            start: "13:00".to_string(),
-            end: "17:30".to_string(),
-            enabled: true,
-            has_events: afternoon_has,
-        },
-        DayPart {
-            key: DayPartKey::Evening,
-            start: "18:30".to_string(),
-            end: "21:00".to_string(),
-            enabled: true,
-            has_events: evening_has,
-        },
-    ];
-    if s.night_enabled || night_has {
-        day_parts.push(DayPart {
-            key: DayPartKey::Night,
-            start: "21:11".to_string(),
-            end: "06:00".to_string(),
-            enabled: s.night_enabled,
-            has_events: night_has,
-        });
-    }
 
     let today = plat.clock.today();
     let offset_from_mon = today.weekday().num_days_from_monday() as i64;
@@ -1105,7 +1036,6 @@ pub async fn week_view(
         timetable,
         week_start: week_start.format("%Y-%m-%d").to_string(),
         today: today.format("%Y-%m-%d").to_string(),
-        day_parts,
         events,
         categories,
     })

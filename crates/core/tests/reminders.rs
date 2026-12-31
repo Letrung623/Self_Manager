@@ -119,18 +119,16 @@ async fn the_owner_picks_how_long_before_an_event() {
 }
 
 #[tokio::test]
-async fn an_event_after_midnight_rings_on_the_next_calendar_day() {
+async fn an_early_event_rings_on_its_own_day_from_the_evening_before() {
     let (svc, clock) = setup().await;
-    set(&svc, SettingsPatch { night_enabled: Some(true), ..Default::default() }).await;
     let tt = svc.timetable_create(Some("Đêm")).await.unwrap();
-    event(&svc, &tt.id, "Trực", WEDNESDAY, "00:10", "02:00", None).await;
-    event(&svc, &tt.id, "Gác", WEDNESDAY, "05:00", "06:00", None).await;
+    event(&svc, &tt.id, "Trực", WEDNESDAY + 1, "00:10", "02:00", None).await;
+    event(&svc, &tt.id, "Gác", WEDNESDAY + 1, "05:00", "06:00", None).await;
     svc.timetable_activate(&tt.id).await.unwrap();
     let plan = upcoming(&svc, DAY).await;
     assert_eq!(plan.iter().map(|r| r.at_ms).collect::<Vec<_>>(), [at(16, 23, 55), at(17, 4, 45)]);
     assert_eq!(plan[1].body, "05:00–06:00");
 
-    // Asked again after midnight, the event of the evening before is still ahead.
     clock.set_ms(at(17, 1, 0));
     assert_eq!(upcoming(&svc, DAY).await[0].at_ms, at(17, 4, 45));
 }

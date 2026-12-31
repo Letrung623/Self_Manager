@@ -42,8 +42,7 @@ import type {
   TimetableEvent,
   TimetableImportResponse,
   Timer,
-  TimerPart,
-  DayPart
+  TimerPart
 } from './types';
 
 export type TransportFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -238,7 +237,6 @@ export const api = {
       timetable: Timetable;
       week_start: string;
       today: string;
-      day_parts: DayPart[];
       events: TimetableEvent[];
       categories: Category[];
     }>('timetable.week'),

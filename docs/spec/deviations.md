@@ -58,6 +58,7 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 
 | Tính năng | Khác spec gốc | File |
 |---|---|---|
+| Thời khoá biểu | Sự kiện đặt vào giờ bất kỳ, không cần nằm trong một buổi; lưới tuần liền mạch, bỏ chú giải buổi; `timetable.week` không còn `day_parts` | [timetable.md](features/timetable.md) |
 | Actually Output | Điện thoại cho từ chối việc bị đẩy sang Deadline khi còn ≤ 3 ngày: nút "Hủy" trong 5 giây, việc ở lại ô đã chọn tới hạn (gốc: BR-01 luôn đẩy) | [actually-output.md](features/actually-output.md) |
 | Phạt | Popup hiện từng phạt một kèm "Còn N hình phạt nữa", chỉ khi trang Actually Output mở | [penalties.md](features/penalties.md) |
 | Phạt | Huỷ phạt chạy sau mọi lần gộp dữ liệu, kể cả khôi phục sao lưu | [penalties.md](features/penalties.md) |
@@ -85,7 +86,6 @@ Chi tiết từng mục nằm ở mục "Ghi chú" của file tính năng đư�
 | K-06 | Mục tiêu dài 201–300 ký tự bấm "→ Actually Output" bị lỗi (tên việc tối đa 200) | [goals.md](features/goals.md) |
 | K-07 | "Xếp lại" ở Lộ trình báo `no_active_timetable` khi chưa có TKB đang dùng (lưu thì tự tạo TKB) | [roadmap.md](features/roadmap.md) |
 | K-08 | Đổi ưu tiên/thời lượng việc dài hạn chỉ xếp lại TKB đang dùng; chỉ đổi tên việc thiếu buổi vẫn hiện "Lịch của bạn đã full" | [roadmap.md](features/roadmap.md) |
-| K-09 | Tắt buổi Khuya khi còn sự kiện đêm: điện thoại không hiện các sự kiện đó, lịch bị lỗi `outside_day_part`, không kích hoạt lại được | [timetable.md](features/timetable.md) |
 | K-10 | "Mở lại" trong "Các lịch đã tạo" thất bại im lặng nếu lịch còn lỗi | [timetable.md](features/timetable.md) |
 | K-11 | Nhập TKB bằng AI không đổi tiết → giờ, không cộng 1440 cho giờ trước 07:00 như nhập file | [timetable-import.md](features/timetable-import.md) |
 | K-12 | Mật khẩu sao lưu dài > 200 ký tự vẫn báo "Mật khẩu cần ít nhất 8 ký tự" | [backup.md](features/backup.md) |

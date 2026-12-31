@@ -356,8 +356,8 @@ sessions stay. Selecting the current one changes nothing.",
         name: "save_event",
         title: "Add or edit an event",
         description: "Add an event to a timetable, or edit one when id is given. weekday: 1 = Monday … \
-7 = Sunday. start and end are \"HH:MM\"; times before 07:00 count as the night after. At least 15 \
-minutes, inside an enabled part of the day (the night part only if night_enabled in settings).",
+7 = Sunday. start and end are \"HH:MM\"; any time of the day, at least 15 minutes. An end earlier than \
+the start is on the next day.",
         effect: Effect::Write,
         schema: || {
             object(

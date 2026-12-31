@@ -9,7 +9,7 @@ use crate::error::{AppError, AppResult};
 use crate::platform::Platform;
 use crate::settings;
 use crate::timetable::{
-    self, belongs_to_night, day_part_ranges, fetch_events_for_timetable,
+    self, day_part_ranges, fetch_events_for_timetable, on_calendar_day, shared_minutes,
 };
 use crate::util::{clean_required_text, format_hhmm};
 
@@ -102,13 +102,8 @@ pub async fn compute_figures(
     timetable_id: Option<&str>,
     night_enabled: bool,
 ) -> AppResult<TimeFigures> {
-    let mut per_day_total = 0_i64;
-    for (_, ps, pe, enabled) in day_part_ranges(night_enabled) {
-        if enabled {
-            per_day_total += pe - ps;
-        }
-    }
-    let total_min = per_day_total * 7;
+    let parts = day_part_ranges(night_enabled);
+    let total_min = parts.iter().map(|(ps, pe)| pe - ps).sum::<i64>() * 7;
 
     let mut fixed_min = 0_i64;
     let mut roadmap_min = 0_i64;
@@ -116,16 +111,13 @@ pub async fn compute_figures(
     if let Some(tid) = timetable_id {
         let rows = fetch_events_for_timetable(tx, tid).await?;
         for r in rows {
-            let (Some(s), Some(e)) = (r.4, r.5) else {
+            let (Some(wd), Some(s), Some(e)) = (r.3, r.4, r.5) else {
                 continue;
             };
-            if e <= s {
-                continue;
-            }
-            if !night_enabled && belongs_to_night(s, e) {
-                continue;
-            }
-            let dur = e - s;
+            let dur: i64 = (1..=7)
+                .flat_map(|day| parts.iter().map(move |&(ps, pe)| (day, ps, pe)))
+                .map(|part| shared_minutes((wd, s, e), part))
+                .sum();
             if r.7 == "roadmap" {
                 roadmap_min += dur;
             } else {
@@ -160,12 +152,15 @@ async fn slots_for_item_in_timetable(
 
     Ok(rows
         .into_iter()
-        .filter_map(|(eid, wd, s, e)| Some(Slot {
-            event_id: eid,
-            weekday: wd?,
-            start: format_hhmm(s?),
-            end: format_hhmm(e?),
-        }))
+        .filter_map(|(eid, wd, s, e)| {
+            let (weekday, start, end) = on_calendar_day((wd?, s?, e?));
+            Some(Slot {
+                event_id: eid,
+                weekday,
+                start: format_hhmm(start),
+                end: format_hhmm(end),
+            })
+        })
         .collect())
 }
 
@@ -206,11 +201,7 @@ pub async fn place_item_in_timetable(
         .filter_map(|r| Some((r.3?, r.4?, r.5?)))
         .collect();
 
-    let enabled_parts: Vec<(i64, i64)> = day_part_ranges(s.night_enabled)
-        .into_iter()
-        .filter(|(_, _, _, en)| *en)
-        .map(|(_, ps, pe, _)| (ps, pe))
-        .collect();
+    let enabled_parts = day_part_ranges(s.night_enabled);
 
     let mut newly_placed = Vec::new();
     let now_ms = plat.clock.now_ms();
@@ -222,12 +213,9 @@ pub async fn place_item_in_timetable(
             for &(ps, pe) in &enabled_parts {
                 let mut start = ps;
                 while start + session_minutes <= pe {
-                    let end = start + session_minutes;
-                    let overlaps = occupied
-                        .iter()
-                        .any(|&(owd, os, oe)| owd == wd && start < oe && os < end);
-                    if !overlaps {
-                        all_candidates.push((wd, start, end));
+                    let span = on_calendar_day((wd, start, start + session_minutes));
+                    if occupied.iter().all(|&taken| shared_minutes(span, taken) == 0) {
+                        all_candidates.push(span);
                     }
                     start += 15;
                 }

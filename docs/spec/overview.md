@@ -54,7 +54,7 @@ Gom vào một app những thứ một sinh viên cần để làm việc có k�
 | Thời khoá biểu (TKB) | Lịch tuần, lặp lại mỗi tuần | `timetable` |
 | Sự kiện | Một khối trong TKB | `event` (`source`: `manual` / `import` / `roadmap`) |
 | Đầu việc | Danh mục sự kiện, có tên và màu | `category` |
-| Buổi (Sáng, Chiều, Tối, Khuya) | Phần trong ngày | `day_part`: `morning` / `afternoon` / `evening` / `night` |
+| Buổi (Sáng, Chiều, Tối, Khuya) | Giờ Lộ trình được phép tự xếp | `day_part_ranges` |
 | Việc dài hạn / Lộ trình | Việc được tự xếp mỗi tuần | `roadmap_item` |
 | Mục tiêu năm / 3 tháng / tuần | Ba cấp mục tiêu | `goal.level`: `year` / `quarter` / `week` |
 | Trang nhật ký | Một trang cho mỗi ngày | `diary_entry` |
