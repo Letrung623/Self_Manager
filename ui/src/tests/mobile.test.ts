@@ -581,6 +581,21 @@ describe('Deleting, closing and ordering on the phone', () => {
     expect(core.inputsOf('task.delete')).toEqual([{ id: 't1' }, { id: 't2' }]);
   });
 
+  it('names the board a restored task really landed in', async () => {
+    fakeCore({
+      'task.list': () => ({
+        ...emptyTasks,
+        done: [task('t2', 'Cũ', { completed_at: 1, completed_from: 'important' })],
+        done_count: 1
+      }),
+      'task.restore': () => task('t2', 'Cũ', { quadrant: 'deadline' })
+    });
+    render(TodayScreen);
+    await fireEvent.click(await waitFor(() => byId('nut-da-xong')!));
+    await fireEvent.click(byId('nut-hoan-t2')!);
+    await waitFor(() => expect(toastState.message).toBe('Đã trả “Cũ” về ô Deadline'));
+  });
+
   async function pullDown(sheet: HTMLElement, px: number) {
     const at = (y: number) => ({ touches: [{ clientX: 100, clientY: y }] });
     await fireEvent.touchStart(sheet, at(300));

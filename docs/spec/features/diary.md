@@ -36,7 +36,7 @@ chung một nhật ký và cùng một PIN.
 4. Ô `[data-id=o-viet-nhat-ky]` (placeholder "Hôm nay thế nào?"). Gõ → sau 1 giây không gõ thì
    `diary.save`. Chip trạng thái: "✎ Đang lưu...", "✎ Đang viết · đã lưu HH:MM", hoặc "✎ Đang viết".
 5. Ngày đã mở được giữ nguyên dù qua 00:00. UI hỏi lại `app.state` mỗi 15 giây; khi ngày khác ngày
-   đang mở thì hiện nút "Mở trang ngày mới (dd/mm/yyyy)".
+   đang mở thì hiện nút "Mở trang ngày mới (dd/mm/yyyy)". Bấm nút thì lưu trang cũ trước; lưu lỗi thì ở lại trang cũ.
 6. Trong lúc đang mở, `data_changed` (ví dụ đồng bộ mang chữ máy khác về) chỉ nạp lại trang hôm nay
    khi không có chữ chưa lưu và không đang lưu.
 

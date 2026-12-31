@@ -88,7 +88,7 @@ tới app AI. Xem [mcp.md](mcp.md) BR-MCP-06.
 
 | Command | Mã / reason | Thông điệp |
 |---|---|---|
-| export | `VALIDATION` / `backup_password_length` | "Mật khẩu cần ít nhất 8 ký tự" (cả khi > 200 ký tự) |
+| export | `VALIDATION` / `backup_password_length` | "Mật khẩu cần ít nhất 8 ký tự"; > 200 ký tự: "Mật khẩu tối đa 200 ký tự" |
 | export | `IO` / `backup_write_failed` | "Không ghi được file dự phòng ở chỗ này" (core) / "Không lưu được file dự phòng vào thư mục Downloads" (app) |
 | export | `VALIDATION` / `backup_too_large` | "Dữ liệu nhiều ảnh quá nên không tạo được bản dự phòng, hãy xóa bớt ghi chú có ảnh" (file > 512 MiB) |
 | inspect, restore | `IO` / `backup_read_failed` | "Không đọc được file này" |
@@ -133,7 +133,6 @@ Escape đóng cả hai hộp. Điện thoại dùng chung trang Cài đặt (Th�
 ## Ghi chú
 
 - Android: đã thử lưu và khôi phục qua hộp chọn file trên máy ảo API 37 (25/12/2026). Nhánh xin quyền cho Android 9 trở xuống chưa thử.
-- Thông điệp core khi mật khẩu > 200 ký tự vẫn là "cần ít nhất 8 ký tự".
 - Lệch spec gốc:
   - UC-19 mở hộp thoại lưu của hệ thống; code tự lưu vào Downloads (BR-BAK-11).
   - BR-22 không nhắc khoá AI; code loại `ai_key` khỏi file.

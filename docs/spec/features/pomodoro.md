@@ -88,7 +88,7 @@ kèm chip "<done>/<total> việc".
 - **BR-POM-09 Phiên.** Chỉ pha `work` chạy hết mới tính một phiên: `focus_session.id = <run_id>:<cycle>`
   (ghi một lần), `minutes = max(1, phase_total_ms / 60000)`, `date` = ngày giờ máy lúc kết thúc pha.
   "Hôm nay: x/4" đếm phiên có `date` = hôm nay; mục tiêu cố định 4, x có thể vượt (5/4, chấm vẫn 4).
-- **BR-POM-10 Thời lượng.** Chuẩn bị 0–60, làm 1–180, nghỉ 1–60 phút. Đổi khi đồng hồ đang `waiting` hoặc
+- **BR-POM-10 Thời lượng.** Chuẩn bị 0–60, làm 1–180, nghỉ 1–60 phút; ô để trống thì trở về số cũ, không lưu. Đổi khi đồng hồ đang `waiting` hoặc
   `paused` mà chưa chạy (còn đủ độ dài) → áp ngay cho pha hiện tại; còn lại áp từ pha sau cùng loại.
   Đặt chuẩn bị = 0 khi `prep` đang như vậy → về `idle`; chuẩn bị = 0 thì cũng không chọn được (BR-POM-14).
 - **BR-POM-11 Chuông và thông báo** ([`NotifyAlarm`](../../../crates/app/src/platform.rs)):

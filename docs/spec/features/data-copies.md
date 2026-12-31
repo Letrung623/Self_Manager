@@ -16,6 +16,7 @@ Mất dữ liệu (gỡ app, xoá nhầm, file hỏng) thì lấy lại được
 - **Tự lưu.** Lúc mở app rồi mỗi giờ, app cập nhật bản sao của hôm nay.
 - **App trống mà còn bản sao.** Trước hộp chào mừng, app hỏi "Tìm thấy dữ liệu cũ của bạn", kèm giờ lưu và số việc, lịch, trang
   nhật ký. "Khôi phục" → app tự mở lại với dữ liệu đó. "Hủy" → hộp chào mừng; lần mở sau app còn trống thì hỏi lại.
+  Khôi phục lỗi → toast lý do rồi hộp chào mừng.
 - **Người dùng mới** không có bản sao nào nên không bị hỏi. Cài đặt không có mục nào cho phần này (chủ dự án quyết định 25/12/2026).
 
 ## Quy tắc

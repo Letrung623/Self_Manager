@@ -56,7 +56,7 @@ hiện "✓ <tổng số>" và "Những việc đã xong". Mở ra: mỗi dòng 
 "↩ Hoàn lại"; bỏ tick checkbox cũng là Hoàn lại. Mới nhất lên đầu, mỗi trang 50 dòng, nút
 "Xem thêm việc đã xong" tải trang tiếp. Kéo một dòng đã xong lên một ô = hoàn lại vào ô đó (ô
 Quan trọng / Không quan trọng lắm vẫn hỏi hạn chót).
-- Hoàn lại không chọn ô: về `completed_from`, toast "Đã trả “<tên>” về ô <ô gốc>".
+- Hoàn lại không chọn ô: về `completed_from`, toast "Đã trả “<tên>” về ô <ô việc thật sự vào>" (còn ≤ 3 ngày thì vào Deadline).
 
 **Chi tiết việc.** Bấm tên việc (cả ở inbox) → dialog `[data-id=o-chi-tiet-viec]` "Chi tiết việc":
 "Tên việc" `ct-ten`, "Hạn chót" `ct-han-ngay` + "Giờ" `ct-han-gio`, "Nhờ ai" `ct-nho-ai` (chỉ khi việc ở

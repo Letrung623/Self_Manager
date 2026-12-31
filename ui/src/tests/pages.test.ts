@@ -10,7 +10,7 @@ import PomodoroPage from '../pages/PomodoroPage.svelte';
 import TimetablePage from '../pages/TimetablePage.svelte';
 import CalendarScreen from '../mobile/CalendarScreen.svelte';
 import { setApiTransport } from '../lib/api';
-import { closeConfirm, confirmState } from '../lib/uiState.svelte';
+import { closeConfirm, confirmState, toastState } from '../lib/uiState.svelte';
 import type { DataCopy, AiStatus, SmallTask, SyncStatus, Task, Timer } from '../lib/types';
 import { appError, fakeCore } from './fakeCore';
 
@@ -239,6 +239,19 @@ describe('Ordering and closing on Actually Output', () => {
     completed_from: null, source_goal_id: null, created_at: 1
   });
 
+  it('names the board a restored task really landed in', async () => {
+    const done = { ...task('a', 'important'), completed_at: 1, completed_from: 'important' as const };
+    fakeCore({
+      'task.list': () => ({ ...empty, done: [done], done_count: 1 }),
+      'task.restore': () => task('a', 'deadline')
+    });
+    render(ActuallyOutputPage);
+    await waitFor(() => expect(byId('nut-mo-da-xong').textContent).toContain('1'));
+    await fireEvent.click(byId('nut-mo-da-xong'));
+    await fireEvent.click(await screen.findByText('↩ Hoàn lại'));
+    await waitFor(() => expect(toastState.message).toBe('Đã trả “a” về ô Deadline'));
+  });
+
   it('reorders inside a board without asking a due date again', async () => {
     const core = fakeCore({
       'task.list': () => ({ ...empty, important: [task('a', 'important'), task('b', 'important')], inbox: [task('c', 'inbox'), task('d', 'inbox')] }),
@@ -388,6 +401,24 @@ describe('Pomodoro', () => {
     ]);
   });
 
+  it('puts the old length back when a time box is left empty', async () => {
+    const core = fakeCore({
+      'smallTask.list': () => ({
+        date: '2026-12-17', items: [], total: 0, done: 0, current_id: null, can_undo: false, reward_text: null
+      }),
+      'settings.get': () => settings,
+      'settings.update': () => settings,
+      'timer.get': () => idle
+    });
+    render(PomodoroPage);
+    const box = await screen.findByLabelText<HTMLInputElement>('Số phút chuẩn bị');
+    await waitFor(() => expect(box.value).toBe('10'));
+    await fireEvent.input(box, { target: { value: ' ' } });
+    await fireEvent.blur(box);
+    await waitFor(() => expect(box.value).toBe('10'));
+    expect(core.inputsOf('settings.update')).toEqual([]);
+  });
+
   const idle: Timer = {
     status: 'idle',
     phase: null,
@@ -516,6 +547,40 @@ describe('Diary', () => {
     expect(core.inputsOf('diary.recover')).toEqual([
       { code: 'ABCD-EFGH-JKMN-PQRS', new_pin: '333333' }
     ]);
+  });
+
+  async function typeThenOpenNewDay(save: () => unknown) {
+    let today = '2026-12-17';
+    const core = fakeCore({
+      'diary.status': () => status('unlocked'),
+      'app.state': () => ({ ...appState, today }),
+      'diary.get': ({ date }) => ({ date, text: '', saved_at: null }),
+      'diary.list': () => ({ lines: [], next: null }),
+      'diary.save': save
+    });
+    const { component } = render(DiaryPage);
+    await waitFor(() => expect(byId('o-viet-nhat-ky')).toBeTruthy());
+    today = '2026-12-18';
+    await component.reload();
+    await fireEvent.input(byId('o-viet-nhat-ky'), { target: { value: 'câu cuối' } });
+    await fireEvent.click(await screen.findByText(/Mở trang ngày mới/));
+    return core;
+  }
+
+  it('saves what was just typed before it opens the new day', async () => {
+    const core = await typeThenOpenNewDay(() => ({ saved_at: 1 }));
+    await waitFor(() => expect(core.inputsOf('diary.get')).toContainEqual({ date: '2026-12-18' }));
+    expect(core.inputsOf('diary.save')).toEqual([{ date: '2026-12-17', text: 'câu cuối' }]);
+  });
+
+  it('stays on the old page when that page cannot be saved', async () => {
+    const core = await typeThenOpenNewDay(() => {
+      throw appError('IO', 'Không lưu được');
+    });
+    await waitFor(() => expect(core.inputsOf('diary.save')).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(core.inputsOf('diary.get')).not.toContainEqual({ date: '2026-12-18' });
+    expect((byId('o-viet-nhat-ky') as HTMLTextAreaElement).value).toBe('câu cuối');
   });
 });
 
@@ -805,6 +870,14 @@ describe('App shell', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
     await screen.findByRole('dialog', { name: WELCOME });
     expect(core.inputsOf('copies.restore')).toEqual([]);
+  });
+
+  it('welcomes the owner when the old data cannot be restored', async () => {
+    firstRunCore({ name: '2026-12-17', saved_at: 0, tasks: 27, events: 23, diary_pages: 2 });
+    render(App);
+    await screen.findByRole('dialog', { name: 'Tìm thấy dữ liệu cũ của bạn' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Khôi phục' }));
+    await screen.findByRole('dialog', { name: WELCOME });
   });
 });
 

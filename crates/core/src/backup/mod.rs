@@ -1,8 +1,3 @@
-//! Password-encrypted backup file (UC-19, BR-22). Restoring is a merge, never a replacement.
-//!
-//! Layout: magic `SMBK`, format version (u16 LE), Argon2id m, t, p (u32 LE each), salt, nonce,
-//! then one XChaCha20-Poly1305 block. Everything before the block is its associated data.
-
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -126,18 +121,19 @@ fn backup_primary(rows: &[TableRow]) -> Option<&TableRow> {
 
 impl CoreService {
     pub async fn backup_export(&self, password: &str, destination: &str) -> AppResult<bool> {
-        if !(8..=200).contains(&password.chars().count()) {
-            return Err(AppError::validation(
-                "Mật khẩu cần ít nhất 8 ký tự",
-                "backup_password_length",
-            )
-            .with_field("password"));
+        let length = password.chars().count();
+        if !(8..=200).contains(&length) {
+            let message = if length < 8 {
+                "Mật khẩu cần ít nhất 8 ký tự"
+            } else {
+                "Mật khẩu tối đa 200 ký tự"
+            };
+            return Err(AppError::validation(message, "backup_password_length").with_field("password"));
         }
         let (content, has_code) = {
             let _guard = self.write_lock.lock().await;
             let mut tx = self.pool.begin().await?;
             let mut rows = merge::export_rows(&mut tx, 0).await?;
-            // An AI key never leaves through a file: after a restore it is entered again.
             rows.retain(|r| r.table != "ai_key");
             for r in rows.iter_mut().filter(|r| r.table == "diary_key") {
                 r.row.insert("pin_wrap".into(), Value::Null);
@@ -159,7 +155,6 @@ impl CoreService {
             ));
         }
 
-        // Write beside the target first, so a failure never damages an older backup.
         let dest = Path::new(destination);
         let mut part = dest.as_os_str().to_owned();
         part.push(".part");
@@ -246,8 +241,6 @@ impl CoreService {
         Ok(summary)
     }
 
-    /// Opens the file's diary with its recovery code and leaves its key in the OS key store:
-    /// the next unlock has the key of this device's diary and moves the pages over.
     async fn take_foreign_diary(
         &self,
         rows: &mut [TableRow],
@@ -272,8 +265,6 @@ impl CoreService {
         })?;
         self.plat.secrets.set_secret(&diary::pending_secret_name(&key.id), opened.as_ref())?;
 
-        // Their own row ids, so that they never replace a page this device already has. The
-        // ciphertext names its writer, hence the matching suffix is removed again when read.
         let tag = &key.id[key.id.len().saturating_sub(8)..];
         for r in rows.iter_mut() {
             if r.table == "diary_key" && col(r, "id") == key.id {

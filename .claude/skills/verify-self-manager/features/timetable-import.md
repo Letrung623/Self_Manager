@@ -9,7 +9,8 @@ the week. File import reads the file on the machine with no network.
 - `tkb-drop-file` imports a dropped schedule file and opens the review step.
 - `tkb-review` lists the imported events, marking unsure times `kiểm tra lại giờ`.
 - `tkb-activate` saves with `Xong → Xem lịch` and shows the week grid.
-- `tkb-manual` adds events by hand (`Tự nhập tay →`, `+ Thêm sự kiện`).
+- `tkb-manual` adds events by hand (`Tự nhập tay →`, `[data-id=them-ngay-1]` … `them-ngay-7`) at any hour, also past midnight: an end before the start means the next day (`[data-id=sk-o-qua-dem]` says so).
+- `tkb-highlight` picks a subject in `[data-id=loc-dau-viec]` under the week and dims the others; the same button again clears it.
 
 ## How to get to it (user POV)
 
@@ -31,7 +32,7 @@ Preconditions:
   playwright-cli -s=a eval "(() => { const b = Uint8Array.from(atob('$B64'), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([b], 'list.csv', { type: 'text/csv' })); const z = document.querySelector('[aria-label=\"Thả file lịch vào đây\"]'); z.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); z.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return 'dropped'; })()"
   ```
 
-  Result: the page moves to `Rà soát & chỉnh sửa · Lịch tạo ngày dd/mm/yyyy`. `[data-id=bang-su-kien]` reads two `Mạng máy tính` rows (Thứ 4 07:00–08:45, Thứ 5 09:50–11:35, room `G8.104`), each marked `kiểm tra lại giờ`.
+  Result: the page moves to `Rà soát & chỉnh sửa · Lịch tạo ngày dd/mm/yyyy`. `[data-id=bang-su-kien]` holds one card per day; `[data-id=the-ngay-3]` and `[data-id=the-ngay-4]` have a `Mạng máy tính` row (07:00–08:45 and 09:50–11:35, room `G8.104`), each marked `kiểm tra lại giờ`.
   A yellow card reads `Một số dòng trong file chưa xếp được tự động (1):` with `Dòng 2: Đồ án cơ sở ngành (không có thứ hoặc tiết)`: the fixture has one row with no weekday or period, and it is skipped on purpose.
   The query `select t.name, count(e.id) as events, sum(e.needs_review) as review from timetable t left join event e on e.timetable_id=t.id and e.deleted_at is null where t.deleted_at is null group by t.id` returns `events: 2`, `review: 2`.
 - **Refuse.** Before a real import, drop a file named `x.html` the same way. Result: a toast that starts with `Chỉ nhận file .xlsx, .csv, .ics, .pdf`, and the page stays on the import step.
@@ -48,7 +49,7 @@ Preconditions:
 - `Chọn file` and `Chọn ảnh` use native dialogs. Only the drop zones are reachable. The drop path sends the same bytes the app would read, so it exercises the real import.
 - `Xong → Xem lịch` stays disabled while any event has a problem. A `kiểm tra lại giờ` mark is not a problem.
 - Rows are written at import time, before `Xong → Xem lịch`. The review step edits rows that already exist. Saving an edited row also clears its `needs_review`.
-- `Các lịch đã tạo` also renames and deletes timetables. The edit screen's right column adds, renames and deletes categories; an event by hand needs one first.
+- `Các lịch đã tạo` also renames and deletes timetables. The edit screen's `[data-id=danh-muc-dau-viec]` row adds, renames and deletes subjects; an event by hand needs one first.
 - `Mở lại` in `Các lịch đã tạo` also activates that timetable, unless one of its events has a problem: then it only opens the review step.
 - `setting` has columns `id` and `value`, and `value` is JSON (`"\"…\""`). Compare with `json_extract(value,'$')`.
 - The fixtures in `crates/core/tests/fixtures/` (`list.csv`, `grid.xlsx`, `week.ics`, …) are the known-good inputs.

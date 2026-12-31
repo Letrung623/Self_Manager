@@ -15,6 +15,9 @@ background for about a minute, and whenever the user leaves the Diary page.
 - `diary-wrong-pin` refuses a wrong PIN with `Sai mã PIN` and counts it in `pin_attempt`.
 - `diary-recover` unlocks with the recovery code and sets a new PIN (`Quên PIN? Dùng mã khôi phục`).
 - `diary-past` lists earlier pages (`[data-id=xem-lai-nay]`) and edits one (`nut-chinh-sua-ngay-cu`, `o-sua-ngay-cu`, `nut-luu-sua-cu`). A fresh instance has no earlier page, so the recipe seeds one.
+- `diary-new-day` offers `Mở trang ngày mới (dd/mm/yyyy)` when midnight passes with a page open; it saves the open page first and stays on it when that fails.
+- `diary-erase` starts over without the code: `XOA NHAT KY` typed in the recovery dialog erases every page and shows a new recovery code.
+- `diary-unify` asks for both PINs when two paired devices each had a diary (`needs_unify`).
 - `diary-leave-locks` locks the diary when another page is opened from the sidebar.
 
 ## How to get to it (user POV)
@@ -54,6 +57,7 @@ Preconditions:
 
 ## Gotchas
 
+- The past list shows a page of lines at a time (`Xem thêm`). In a window of 900 px or less it is behind `[data-id=nut-xem-lai-nay]`.
 - The app locks the diary once no window of the app has been in front for 60 seconds. From then on it relocks about a second after each unlock until the window is in front again. There is no error and no failed attempt is recorded: the lock screen just comes back. A window driven over CDP is usually behind others, so do the diary steps first and quickly, or use `focus`.
 - To prove the lock: run `verify.ps1 focus`, unlock, and keep the window in front for over a minute; the diary stays open. Then bring another window in front: it locks 55 to 60 seconds later. Builds up to 0.4.2 locked it even in front.
 - A diary drive that relocks or half-finishes a PIN leaves an unknown state. Start a fresh instance rather than clicking on.

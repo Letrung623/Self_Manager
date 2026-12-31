@@ -36,7 +36,6 @@
     type Place
   } from './moveTask';
 
-  /** The height of a row with a title and a due date, until the dragged one is in the list to be measured. */
   const ROW_PX = 72;
 
   const KEEP_OFFER_MS = 5000;
@@ -67,7 +66,6 @@
   let slideFrom = $state(0);
 
   let swipeStart: { x: number; y: number } | null = null;
-  /** `held`: lifted, not moved yet. `placed`: let go, and shown where it landed until that is saved or dropped. */
   type Drag = {
     task: Task;
     phase: 'held' | 'moving' | 'placed';
@@ -77,8 +75,6 @@
     at: Place | null;
     boardHeight: number;
   };
-  /** A finger resting on a task in the matrix turns into a drag after HOLD_MS; moving first is a scroll
-   * or a swipe. A waiting task has no timer: it is dragged as soon as the finger moves. */
   let press: { task: Task; x: number; y: number; pointer: number; timer?: ReturnType<typeof setTimeout> } | null = null;
   let drag = $state<Drag | null>(null);
   let dragPointer = -1;
@@ -247,14 +243,12 @@
     return null;
   }
 
-  /** The page margin beside the board counts as the board: a thumb at the edge of the screen is there. */
   function overBoard(at: Drag) {
     const box = matrix.getBoundingClientRect();
     const view = section.closest('.cuon')?.getBoundingClientRect() ?? box;
     return spans(Math.max(box.top, view.top), Math.min(box.bottom, view.bottom), at.y);
   }
 
-  /** Reads layout heights, not where the rows are drawn: they may still be sliding. */
   function slotUnder(at: Drag): number {
     if (!list) return 0;
     const heights = new Map<string, number>();
@@ -276,7 +270,6 @@
 
   let frame = 0;
   let lastFrame = 0;
-  /** What the finger asks to open: the board of the tab under it, or a step to the board beside this one. */
   let pull: Board | -1 | 0 | 1 = 0;
   let flipAt = 0;
 
@@ -339,7 +332,6 @@
     goHome();
   }
 
-  /** The task that will stand before a dropped one; null for the first place. */
   const afterIn = (at: Place) => data[at.board].filter((t) => t.id !== drag?.task.id)[at.slot - 1]?.id ?? null;
 
   function letGo() {
@@ -347,14 +339,12 @@
     if (reloadAfterDrag) reload();
   }
 
-  /** A task that was not dropped anywhere stays in its board, so show that board again. */
   function goHome() {
     const home = drag?.task.quadrant;
     letGo();
     if (home && home !== 'inbox') showBoard(home);
   }
 
-  /** Where the lifted card glides to: the gap in the list, or back to the waiting task. */
   function landing(card: HTMLElement): { x: number; y: number } | null {
     const row = list?.querySelector<HTMLElement>(`[data-row="${card.dataset.of}"]`);
     if (row && list) {
@@ -415,7 +405,6 @@
     }
   }
 
-  /** Moves a task to the place it was dropped in, or to the end of the board when it was not dragged there. */
   async function moveTo(task: Task, target: Board, dueAt?: number) {
     const place = drag?.at?.board === target ? drag.at : null;
     const after = place && data[target].length > 0 ? afterIn(place) : undefined;
@@ -431,7 +420,6 @@
     if (res.quadrant !== 'inbox') showBoard(res.quadrant);
   }
 
-  /** The task before this one in its board, to put it back there. */
   function placeOf(task: Task) {
     const column = data[task.quadrant];
     return column[column.findIndex((t) => t.id === task.id) - 1]?.id ?? null;
@@ -563,8 +551,8 @@
 
   async function restore(task: Task) {
     try {
-      await api.taskRestore(task.id);
-      showToast(`Đã trả “${task.title}” về ô ${quadrantLabel(task.completed_from)}`);
+      const back = await api.taskRestore(task.id);
+      showToast(`Đã trả “${task.title}” về ô ${quadrantLabel(back.quadrant)}`);
       await reload();
     } catch (e) {
       showToast(errorMessage(e));

@@ -19,7 +19,7 @@ designs the app's look ([theme.md](./theme.md)).
 ## How to get to it (user POV)
 
 - Choose `Cài đặt` (`[data-id=menu-cai-dat]`), then the section `Đọc ảnh bằng AI` (`[data-id=cd-doc-anh-ai]`) or `AI có sẵn trên máy` (`[data-id=cd-ai-tren-may]`).
-- The Timetable page's `Nhập từ ảnh (AI)` card links back with `Mở Cài đặt` when neither is set, or when the key has not reached this device yet.
+- The Timetable page's `Nhập từ ảnh (AI)` card links back with `Mở Cài đặt` (`[data-id=nut-cai-dat-ai]`) when neither is set, or when the key has not reached this device yet.
 
 ## Driving it with playwright-cli
 

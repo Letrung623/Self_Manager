@@ -229,11 +229,13 @@ fn from_ics(bytes: &[u8], offset_secs: i32) -> AppResult<Parsed> {
             skip(SkipReason::Unreadable);
             continue;
         };
-        if end - start > Duration::days(1) {
+        if end - start >= Duration::days(1) {
             skip(SkipReason::Unreadable);
             continue;
         }
         let minute = i64::from(start.hour() * 60 + start.minute());
+        let days_moved = ics_time(raw_start.trim_end_matches('Z'), 0)
+            .map_or(0, |written| (start.date() - written.date()).num_days());
         let byday = get("RRULE")
             .and_then(|r| {
                 r.split(';').find_map(|p| p.strip_prefix("BYDAY=").map(str::to_string))
@@ -244,7 +246,7 @@ fn from_ics(bytes: &[u8], offset_secs: i32) -> AppResult<Parsed> {
                         ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
                             .iter()
                             .position(|n| d.trim().ends_with(n))
-                            .map(|p| p as i64 + 1)
+                            .map(|p| (p as i64 + days_moved).rem_euclid(7) + 1)
                     })
                     .collect::<Vec<_>>()
             })
